@@ -3,13 +3,13 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-11-27T14:17:39Z (snapshot; compare against live labels)_
+_Generated: 2026-11-30T20:08:12Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
 
-- **#752**: test(sim): move the TC companion tests into their own module
-- **#757**: chore: resync installed Loom surfaces
+- **#768**: test: split shell runner and submission identity tests into their own suite
+- **#776**: chore(loom): resync installed Loom to v0.20.59
 
 ## Very Important
 
@@ -30,14 +30,14 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a h
 Human-approved issues ready for implementation (`loom:issue`).
 
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
+- **#777**: Record that test-guide-docs-pinned-paths.sh is an expected red while the .loom/resync-ignore Guide pins stand
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#751**: Move the temperature-coefficient companion tests out of the harness transformer suite
-- **#755**: Refresh the dispatch checkout’s Loom resolver so large defaults no longer break issue filing
+- **#766**: Move the shell-runner and submission-identity tests out of test_harness_transformers.py
 
 ## PRs Awaiting Review
 
@@ -49,8 +49,8 @@ _None._
 
 PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
-- **#752**: test(sim): move the TC companion tests into their own module
-- **#757**: chore: resync installed Loom surfaces
+- **#768**: test: split shell runner and submission identity tests into their own suite
+- **#776**: chore(loom): resync installed Loom to v0.20.59
 
 ## Proposed
 
@@ -67,7 +67,7 @@ Issues carrying `loom:curated`.
 - **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)*
-- **#755**: Refresh the dispatch checkout’s Loom resolver so large defaults no longer break issue filing *(curated)*
+- **#777**: Record that test-guide-docs-pinned-paths.sh is an expected red while the .loom/resync-ignore Guide pins stand *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -86,8 +86,8 @@ _None._
 | Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`) | 1 |
-| In Progress (`loom:building`) | 3 |
+| Ready (`loom:issue`) | 2 |
+| In Progress (`loom:building`) | 2 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 2 |
 | Curated | 12 |
