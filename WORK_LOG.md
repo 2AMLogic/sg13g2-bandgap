@@ -12,6 +12,11 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-11-30
 
+- **PR #780**: docs: record pin-skew Guide test suites as expected red in resync-ignore
+- **PR #768**: test: split shell runner and submission identity tests into their own suite
+- **Issue #777** (closed): Record that test-guide-docs-pinned-paths.sh is an expected red while the .loom/resync-ignore Guide pins stand
+- **Issue #766** (closed): Move the shell-runner and submission-identity tests out of test_harness_transformers.py
+- **Issue #755** (closed): Refresh the dispatch checkout’s Loom resolver so large defaults no longer break issue filing
 - **PR #773**: chore: restate the unmet upstream gate on the Guide resync pins
 - **PR #770**: chore: resync installed Loom surfaces
 - **Issue #771** (closed): Re-evaluate the .loom/resync-ignore Guide pins — #754 is closed and the installed daemon is 0.20.37
