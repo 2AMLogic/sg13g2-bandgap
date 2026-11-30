@@ -10,6 +10,18 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-11-30
+
+- **PR #773**: chore: restate the unmet upstream gate on the Guide resync pins
+- **PR #770**: chore: resync installed Loom surfaces
+- **Issue #771** (closed): Re-evaluate the .loom/resync-ignore Guide pins — #754 is closed and the installed daemon is 0.20.37
+
+### 2026-11-29
+
+- **PR #752**: test(sim): move the TC companion tests into their own module
+- **Issue #774** (closed): Record the #14785 open-PR-inventory drift (and one remote spelling) in the .loom/resync-ignore Guide-pin block
+- **Issue #751** (closed): Move the temperature-coefficient companion tests out of the harness transformer suite
+
 ### 2026-11-27
 
 - **Issue #767** (closed): Remove stale pre-fold floorplan notes from the SG13CMOS5L core generator
