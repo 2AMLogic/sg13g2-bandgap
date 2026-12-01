@@ -8,7 +8,12 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Archives
 
+- [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
+
+### 2026-12-01
+
+- **PR #776**: chore(loom): resync installed Loom to v0.20.59
 
 ### 2026-11-30
 
@@ -507,29 +512,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #277** (closed): Infra: the EDA batch fleet image carries no ihp-sg13g2 PDK (and no OSDI build step), so klt sim cannot run this repo's corner grids
 - **Issue #269** (closed): TC row: the trim-bearing, aids-free core reads 20.2-45.7 ppm/C box TC - target still met, <20 ppm/C stretch is not
 - **Issue #267** (closed): Second trim degree of freedom: the 1-point R1 trim converts offset into TC at a measured 0.058%/code, which is what sets the trimmed line
-
-### 2026-10-01
-
-- **PR #266**: feat: trim network for the core's R1/R2 divider (DR-0011 Trim row) + evidence
-- **PR #274**: test(sim): refresh 9 schematic-DUT experiments against the trim-bearing core
-- **PR #276**: layout: re-draw the summing resistor as #229's trim ladder, re-run DRC/LVS/PEX
-- **PR #279**: sim: settle the corner-grid harness (klt sim) and the D2 mask-option disposition (#275)
-- **Issue #275** (closed): Re-run the five PEX experiments against the trim-bearing extraction (#272's scope item 3/4) — needs a corner-grid harness this host may run
-- **Issue #272** (closed): Re-layout and re-extract the block against the trim-bearing core, then refresh the 5 PEX experiments
-- **Issue #264** (closed): Refresh sim/ evidence against the trim-bearing core netlist (post-#229)
-- **Issue #229** (closed): Design the trim network obligated by the re-cast Output-reference row (DR-0009: range >= +/-15%, <= 0.25%/step, 1-point @ 27C)
-
-### 2026-09-30
-
-- **PR #230**: ratification: re-cast the Output-reference row (DR-0010)
-- **PR #263**: spec: renumber duplicate decision record 0010 -> 0011
-- **Issue #262** (closed): spec: duplicate decision-record number 0010 on main (hygiene CI failing since PR #230 merge)
-- **Issue #231** (closed): Apply the two ratification keys to PR #230 (DR-0009, Output-reference re-cast) — non-author
-- **Issue #221** (closed): Output-reference row: decide its disposition (re-target vs. defend ±1% untrimmed) — both ratification keys escalated it
-
-### 2026-09-29
-
-- **PR #259**: chore: resync installed Loom surfaces (--force past obsolete local edits)
-- **PR #261**: Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
-- **Issue #260** (closed): Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
 

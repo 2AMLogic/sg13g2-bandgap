@@ -2,6 +2,20 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-09-30
+
+- **PR #230**: ratification: re-cast the Output-reference row (DR-0010)
+- **PR #263**: spec: renumber duplicate decision record 0010 -> 0011
+- **Issue #262** (closed): spec: duplicate decision-record number 0010 on main (hygiene CI failing since PR #230 merge)
+- **Issue #231** (closed): Apply the two ratification keys to PR #230 (DR-0009, Output-reference re-cast) — non-author
+- **Issue #221** (closed): Output-reference row: decide its disposition (re-target vs. defend ±1% untrimmed) — both ratification keys escalated it
+
+### 2026-09-29
+
+- **PR #259**: chore: resync installed Loom surfaces (--force past obsolete local edits)
+- **PR #261**: Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
+- **Issue #260** (closed): Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
+
 ### 2026-09-27
 
 - **PR #251**: docs(layout): condense SG13CMOS5L resolved-issue narrative in README to pointers
