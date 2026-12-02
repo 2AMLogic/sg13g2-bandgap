@@ -13,6 +13,11 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-02
 
+- **Issue #810** (closed): TC companion seam test: bench-delegation assertIn is satisfied by the hook's comment, not only its call
+- **PR #812**: test: assert TC bench delegation as a command line, not a comment
+- **Issue #807** (closed): Share TC companion CLI/CSV plumbing and deduplicate method-symmetric companion tests
+- **PR #811**: refactor: share the TC companion CSV/CLI plumbing and dedupe method-symmetric tests
+- **PR #809**: Bump Repo Skills 0.26.1 -> 0.27.3
 - **Issue #802** (closed): Share the final trim-net alias pass in the LVS reference generator
 - **PR #806**: refactor: share the net-merge alias pass in LVS reference generation
 - **Issue #796** (closed): guide-work-plan.sh verify-body does not validate its HASH argument
