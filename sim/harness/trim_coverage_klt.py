@@ -13,6 +13,8 @@ without touching them:
 * `prepare` writes one request + body variant per (process, supply,
   temperature) -- the supply and the .nodeset seeds are baked into the body
   (the seeds differ per variant) -- and a manifest + expected-grid file;
+  `--mode sanity` writes the one anchor point instead, on the host by default
+  or as a fleet request (`--sanity-backend batch`) through that same writer;
 * `merge` (run after the runner's fixup_batch_report.py pass over each shard)
   relabels every point as `<process>_code<N>` (the grammar the committed
   records use for corner_label), injects the shard's supply, and merges with
@@ -88,6 +90,38 @@ def body_text(template: str, osdi: str, label: str, vdd: float, temp: int,
     return fill_deck(template, mapping, "body")
 
 
+def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
+                         a: argparse.Namespace, *, label: str, vdd: float, temp: int,
+                         codes: tuple[int, ...], body_name: str, req_name: str) -> None:
+    """Write one fleet-shaped body + request for (label, vdd, temp, codes): the
+    body against the runner image's OSDI root, ending in the per-process
+    `.lib` bridge, and the request pointing at it. The one writer behind
+    `prepare --mode batch` and the batch-backed sanity point (issue #813)."""
+    hbt, mos, res = bundle.CORNER_SECTIONS[label]
+    models_dir = f"{a.batch_pdk_root}/{a.pdk}/libs.tech/ngspice/models"
+    osdi = f"{a.batch_osdi_root}/{a.pdk}/libs.tech/ngspice/osdi"
+    text = body_text(body_tmpl, osdi, label, vdd, temp, a.msense_w, seeds, a.seed_csv)
+    text += f"""
+* Batch mode only (the per-process bridge, issue #278): the two families the
+* request's single models.lib cannot reach, as selection-form `.lib` cards
+* against the image's baked PDK root. Corner: {label}; supply: {vdd:.2f} V;
+* temperature: {temp} C.
+.lib "{models_dir}/cornerMOShv.lib" {mos}
+.lib "{models_dir}/cornerRES.lib" {res}
+"""
+    body = work / body_name
+    body.write_text(text)
+    req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
+                     .replace("@@CORNER_BUNDLE@@", "UNUSED-BATCH"))
+    req["backend"] = "batch"
+    req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
+    req["corners"]["process"] = [hbt]
+    req["corners"]["temperature_c"] = [temp]
+    req["corners"]["params"] = {"trim_code": list(codes)}
+    req["batch"] = {"provision_script_path": a.provision}
+    (work / req_name).write_text(json.dumps(req, indent=2) + "\n")
+
+
 def prepare(a: argparse.Namespace) -> None:
     work = Path(a.work)
     req_tmpl = Path(a.request_template).read_text()
@@ -95,6 +129,13 @@ def prepare(a: argparse.Namespace) -> None:
     seeds = load_seeds(a.seed_csv)
 
     if a.mode == "sanity":
+        if a.sanity_backend == "batch":
+            # The same anchor point on the fleet: the batch-shaped request
+            # (baked PDK root), through the grid's writer.
+            _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label="typ", vdd=3.30,
+                                 temp=TEMP_TRIM_C, codes=(128,),
+                                 body_name="body-sanity-batch.spice", req_name="request.json")
+            return
         # One typ/27C/3.30V point at the default code: the anchor.
         body = work / "body.spice"
         body.write_text(body_text(body_tmpl, a.osdi_dir, "typ", 3.30, TEMP_TRIM_C,
@@ -107,32 +148,12 @@ def prepare(a: argparse.Namespace) -> None:
         (work / "request.json").write_text(json.dumps(req, indent=2) + "\n")
         return
 
-    models_dir = f"{a.batch_pdk_root}/{a.pdk}/libs.tech/ngspice/models"
-    osdi = f"{a.batch_osdi_root}/{a.pdk}/libs.tech/ngspice/osdi"
     rows: list[str] = []
     for label, vdd, temp, codes in shard_plan():
-        hbt, mos, res = bundle.CORNER_SECTIONS[label]
         sid = shard_id(label, vdd, temp)
-        text = body_text(body_tmpl, osdi, label, vdd, temp, a.msense_w, seeds, a.seed_csv)
-        text += f"""
-* Batch mode only (the per-process bridge, issue #278): the two families the
-* request's single models.lib cannot reach, as selection-form `.lib` cards
-* against the image's baked PDK root. Corner: {label}; supply: {vdd:.2f} V;
-* temperature: {temp} C.
-.lib "{models_dir}/cornerMOShv.lib" {mos}
-.lib "{models_dir}/cornerRES.lib" {res}
-"""
-        body = work / f"body-{sid}.spice"
-        body.write_text(text)
-        req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
-                         .replace("@@CORNER_BUNDLE@@", "UNUSED-BATCH"))
-        req["backend"] = "batch"
-        req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
-        req["corners"]["process"] = [hbt]
-        req["corners"]["temperature_c"] = [temp]
-        req["corners"]["params"] = {"trim_code": list(codes)}
-        req["batch"] = {"provision_script_path": a.provision}
-        (work / f"request-{sid}.json").write_text(json.dumps(req, indent=2) + "\n")
+        _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label=label, vdd=vdd, temp=temp,
+                             codes=codes, body_name=f"body-{sid}.spice",
+                             req_name=f"request-{sid}.json")
         rows.append("\t".join([
             sid, label, f"{vdd:.2f}", str(temp), f"request-{sid}.json", f"report-{sid}.json",
             f"artifacts-{sid}", f"body-fixed-{sid}.spice", f"report-{sid}-fixed.json",
@@ -265,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("prepare")
     p.add_argument("--mode", choices=("sanity", "batch"), required=True)
+    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
     p.add_argument("--request-template", required=True)
     p.add_argument("--body-template", required=True)
     p.add_argument("--work", required=True)

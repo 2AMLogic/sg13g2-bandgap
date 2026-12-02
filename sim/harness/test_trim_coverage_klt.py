@@ -9,6 +9,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,11 +21,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import enrich_ac_report as acr  # noqa: E402
 import enrich_pvt_report as epr  # noqa: E402
 import enrich_supply_bench_report as esbr  # noqa: E402
+import klt_corner_bundle as bundle  # noqa: E402
 import seed_deck  # noqa: E402
 import trim_coverage_klt as tc  # noqa: E402
 import trim_mc_klt as tm  # noqa: E402
 
 HARNESS_DIR = Path(__file__).resolve().parent
+SIM_DIR = HARNESS_DIR.parent
+RUNNER = SIM_DIR / "trim-coverage" / "run_klt_sim.sh"
 
 #: Fixture for the shell startup-seed lookups (issue #739): an older record,
 #: then the newest one with both companion kinds an enrichment derives from
@@ -112,6 +116,185 @@ class GridTests(unittest.TestCase):
     def test_missing_seed_row_refused(self):
         with self.assertRaises(SystemExit):
             tc.seed_row({}, "typ", 27, "3.30", "s.csv")
+
+
+class PrepareTests(unittest.TestCase):
+    """Issue #813: `prepare` writes the fleet-backed sanity point itself
+    (`--mode sanity --sanity-backend batch`) through the one batch body/request
+    writer the grid uses, instead of sim/trim-coverage/run_klt_sim.sh rendering
+    a host-shaped request and rewriting it in an inline heredoc."""
+
+    #: Every token `prepare` fills and none of the DUT: the committed body is
+    #: the whole core; the writer owns the substitutions, not the circuit.
+    BODY_TMPL = ("* body\n"
+                 ".control\n"
+                 "pre_osdi @@OSDI_DIR@@/psp103.osdi\n"
+                 ".endc\n"
+                 ".nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ "
+                 "v(vref)=@@VREF_SEED@@\n"
+                 "Vvdd vdd 0 dc @@VDD@@\n"
+                 "XMSENSE det sns1 vss vss sg13_hv_nmos w=@@MSENSE_W@@ l=0.5u\n")
+    REQUEST_TMPL = json.dumps({
+        "_comment": "prepare fixture",
+        "engine": "ngspice",
+        "netlist": "@@BODY@@",
+        "netlist_source": "schematic",
+        "models": {"lib": "@@CORNER_BUNDLE@@"},
+        "corners": {"process": ["typ"], "temperature_c": [27],
+                    "params": {"trim_code": list(tc.CODES)}},
+        "analysis": {"kind": "op", "args": ""},
+        "measurements": [{"name": "vref_v", "expr": "v(vref)"}],
+        "options": {"timeout_s": 900, "keep_artifacts": True},
+    }, indent=2) + "\n"
+    PDK = "ihp-sg13g2"
+    #: the backend-specific arguments the runner passes, per sanity backend
+    BATCH = ("--pdk", PDK, "--batch-pdk-root", "/submit/pdk",
+             "--batch-osdi-root", "/opt/pdk", "--provision", "/prov.sh")
+    LOCAL = ("--osdi-dir", "/host/osdi", "--bundle", "/host/sg13g2_corners.lib")
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        (self.work / "body.tmpl").write_text(self.BODY_TMPL)
+        (self.work / "request.tmpl").write_text(self.REQUEST_TMPL)
+        # A PASS seed row for every (process, temperature, supply) in the grid.
+        self.seed_csv = self.work / "s.csv"
+        with self.seed_csv.open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["corner_label", "temp_c", "vdd_v", "status", "fb_final_v",
+                        "sns1_final_v", "sns2_final_v", "vref_final_v"])
+            for label, vdd, temp, _ in tc.shard_plan():
+                w.writerow([label, str(temp), f"{vdd:.2f}", "PASS", "2", "0.7", "0.7", "1.05"])
+
+    def prepare(self, *flags: str) -> None:
+        """`prepare` through the real CLI: the fixture templates, a 10u XMSENSE
+        and `flags` (the mode, the sanity backend, the backend's arguments)."""
+        rc = tc.main(["prepare", *flags,
+                      "--request-template", str(self.work / "request.tmpl"),
+                      "--body-template", str(self.work / "body.tmpl"),
+                      "--work", str(self.work), "--seed-csv", str(self.seed_csv),
+                      "--msense-w", "10u"])
+        self.assertEqual(rc, 0)
+
+    def request(self, name: str) -> dict:
+        return json.loads((self.work / name).read_text())
+
+    def lib_cards(self, label: str) -> str:
+        """The two selection-form `.lib` cards the batch bridge ends a body
+        with: the corner's MOS-hv and resistor sections (never its HBT one,
+        which rides the request's models.lib), under the submitting PDK root."""
+        models = f"/submit/pdk/{self.PDK}/libs.tech/ngspice/models"
+        _hbt, mos, res = bundle.CORNER_SECTIONS[label]
+        return (f'.lib "{models}/cornerMOShv.lib" {mos}\n'
+                f'.lib "{models}/cornerRES.lib" {res}\n')
+
+    def batch_osdi(self) -> str:
+        return f"pre_osdi /opt/pdk/{self.PDK}/libs.tech/ngspice/osdi/psp103.osdi\n"
+
+    def test_sanity_defaults_to_the_host_shape(self):
+        """No --sanity-backend: the local single unit, as before -- the host's
+        OSDI dir and corner bundle, no backend/batch keys, code 128 only."""
+        self.prepare("--mode", "sanity", *self.LOCAL)
+        body = (self.work / "body.spice").read_text()
+        self.assertIn("pre_osdi /host/osdi/psp103.osdi\n", body)
+        self.assertIn("Vvdd vdd 0 dc 3.3\n", body)
+        self.assertNotIn(".lib ", body)
+        req = self.request("request.json")
+        self.assertEqual(req["netlist"], str(self.work / "body.spice"))
+        self.assertEqual(req["models"], {"lib": "/host/sg13g2_corners.lib"})
+        self.assertEqual(req["corners"], {"process": ["typ"], "temperature_c": [27],
+                                          "params": {"trim_code": [128]}})
+        self.assertNotIn("backend", req)
+        self.assertNotIn("batch", req)
+        self.assertFalse((self.work / "body-sanity-batch.spice").exists())
+
+    def test_sanity_batch_is_the_fleet_shape(self):
+        """--sanity-backend batch: the same point on the fleet -- the runner
+        image's OSDI root, the typ corner's MOS/resistor sections as `.lib`
+        cards under the submitting PDK root, its HBT section as the process,
+        and the provision script; still one unit, code 128 at 27 C."""
+        self.prepare("--mode", "sanity", "--sanity-backend", "batch", *self.BATCH)
+        hbt = bundle.CORNER_SECTIONS["typ"][0]
+        body = (self.work / "body-sanity-batch.spice").read_text()
+        self.assertIn(self.batch_osdi(), body)
+        self.assertNotIn("/host/osdi", body)
+        self.assertIn("Vvdd vdd 0 dc 3.3\n", body)
+        self.assertTrue(body.endswith(self.lib_cards("typ")), body)
+        req = self.request("request.json")
+        self.assertEqual(req["netlist"], str(self.work / "body-sanity-batch.spice"))
+        self.assertEqual(req["backend"], "batch")
+        self.assertEqual(req["models"], {"pdk": self.PDK,
+                                         "lib": "libs.tech/ngspice/models/cornerHBT.lib"})
+        self.assertEqual(req["corners"], {"process": [hbt], "temperature_c": [27],
+                                          "params": {"trim_code": [128]}})
+        self.assertEqual(req["batch"], {"provision_script_path": "/prov.sh"})
+        # Nothing host-shaped is rendered on the way (the old heredoc's input):
+        # the fleet request and its body are written directly.
+        self.assertFalse((self.work / "body.spice").exists())
+
+    def test_sanity_batch_and_the_grid_share_one_writer(self):
+        """The sanity point's body is byte-for-byte the grid's typ/3.30V/27C
+        body, and its request differs from that shard's only in the netlist it
+        names and the single code it runs."""
+        self.prepare("--mode", "batch", *self.BATCH)
+        self.prepare("--mode", "sanity", "--sanity-backend", "batch", *self.BATCH)
+        sid = tc.shard_id("typ", 3.30, tc.TEMP_TRIM_C)
+        self.assertEqual((self.work / "body-sanity-batch.spice").read_bytes(),
+                         (self.work / f"body-{sid}.spice").read_bytes())
+        sanity, grid = self.request("request.json"), self.request(f"request-{sid}.json")
+        self.assertEqual(list(sanity), list(grid))
+        self.assertEqual(sanity["corners"]["params"], {"trim_code": [128]})
+        self.assertEqual(grid["corners"]["params"], {"trim_code": list(tc.CODES)})
+        for req in (sanity, grid):
+            del req["netlist"]
+            del req["corners"]["params"]
+        self.assertEqual(sanity, grid)
+
+    def test_batch_grid_is_seventeen_shards(self):
+        """--mode batch: one body + request per shard_plan() entry, each with
+        its corner's sections and the runner's paths; the manifest the runner
+        iterates, one row per shard in grid order; the expected grid."""
+        self.prepare("--mode", "batch", *self.BATCH)
+        plan = tc.shard_plan()
+        sids = [tc.shard_id(label, vdd, temp) for label, vdd, temp, _ in plan]
+        self.assertEqual(len(sids), 17)
+        self.assertEqual(sorted(p.name for p in self.work.glob("request-*.json")),
+                         sorted(f"request-{s}.json" for s in sids))
+        self.assertEqual(sorted(p.name for p in self.work.glob("body-*.spice")),
+                         sorted(f"body-{s}.spice" for s in sids))
+        rows = [line.split("\t") for line in (self.work / "manifest.tsv").read_text().splitlines()]
+        self.assertEqual([r[0] for r in rows], sids)
+        for row, (label, vdd, temp, codes) in zip(rows, plan):
+            sid = tc.shard_id(label, vdd, temp)
+            self.assertEqual(row, [sid, label, f"{vdd:.2f}", str(temp), f"request-{sid}.json",
+                                   f"report-{sid}.json", f"artifacts-{sid}",
+                                   f"body-fixed-{sid}.spice", f"report-{sid}-fixed.json",
+                                   f"decks-fixed-{sid}", ",".join(map(str, codes))])
+            body = (self.work / f"body-{sid}.spice").read_text()
+            self.assertIn(self.batch_osdi(), body)
+            self.assertIn(f"Vvdd vdd 0 dc {vdd}\n", body)
+            self.assertTrue(body.endswith(self.lib_cards(label)), sid)
+            req = self.request(f"request-{sid}.json")
+            self.assertEqual(req["netlist"], str(self.work / f"body-{sid}.spice"))
+            self.assertEqual(req["backend"], "batch")
+            self.assertEqual(req["models"], {"pdk": self.PDK,
+                                             "lib": "libs.tech/ngspice/models/cornerHBT.lib"})
+            self.assertEqual(req["corners"], {"process": [bundle.CORNER_SECTIONS[label][0]],
+                                              "temperature_c": [temp],
+                                              "params": {"trim_code": list(codes)}})
+            self.assertEqual(req["batch"], {"provision_script_path": "/prov.sh"})
+        self.assertEqual(json.loads((self.work / "expected-grid.json").read_text()),
+                         {"points": tc.expected_points()})
+        self.assertEqual(len(tc.expected_points()), 15 * 11 + 2 * 2)
+
+    def test_sanity_backend_is_a_closed_choice(self):
+        """A typo'd KLT_SIM_SANITY_BACKEND is refused by the CLI, not run as
+        some other backend."""
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.prepare("--mode", "sanity", "--sanity-backend", "fleet", *self.BATCH)
+        self.assertEqual(sorted(p.name for p in self.work.iterdir()),
+                         ["body.tmpl", "request.tmpl", "s.csv"])
 
 
 class EnrichTests(unittest.TestCase):
@@ -279,6 +462,19 @@ class SharedSeamTests(unittest.TestCase):
 
     def test_load_seeds_is_not_re_implemented(self):
         self.assertIs(tc.load_seeds, tm.load_seeds)
+
+    def test_runner_hands_the_sanity_backend_to_prepare(self):
+        """Issue #813: the batch-backed sanity point is `prepare --mode sanity
+        --sanity-backend batch`, through the writer the grid uses. The runner
+        carries no inline Python and none of the corner-section literals: its
+        `python3 - <<'PY'` heredoc was the last section copy in a `klt sim`
+        runner (#702's scan of the .py files missed it)."""
+        text = RUNNER.read_text(encoding="utf-8")
+        self.assertIsNone(re.search(r"<<-?[ ]*['\"]?PY['\"]?[ ]*\n", text), text)
+        for sections in bundle.CORNER_SECTIONS.values():
+            for section in sections:
+                self.assertNotIn(section, text)
+        self.assertIn('--sanity-backend "${backend}"', text)
 
     def test_only_pass_rows_are_kept_keyed_by_corner_temp_vdd(self):
         with tempfile.TemporaryDirectory() as d:
