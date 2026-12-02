@@ -75,3 +75,8 @@ agents-skills/loom-guide/SKILL.md
 scripts/guide-work-plan.sh
 scripts/tests/test-guide-work-plan-receipt.sh
 scripts/tests/test-guide-operator-attention-fold.sh
+
+# #792: regression suite for the Guide docs-PR body receipt gate
+# (guide-work-plan.sh verify-body). Repo-owned beside the pinned helper;
+# retire when upstream ships verify-body and an equivalent suite.
+scripts/tests/test-guide-work-plan-verify-body.sh
