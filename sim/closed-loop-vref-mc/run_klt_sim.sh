@@ -20,44 +20,34 @@
 # request (batch.capacity_wait_s, KLT_SIM_CAPACITY_WAIT_S, default 1800). A refused
 # or failed submit is reported and stops the run: there is NO local fallback. Re-run
 # with the same KLT_SIM_WORK to resume (klt --resume skips units whose result verifies).
+#
+# The prepare / submit / record steps are sim/harness/mc_runner.sh's, shared with
+# closed-loop-vref-trim-mc (issue #816); this script keeps its own configuration,
+# probe gate and assemble call.
 set -euo pipefail
 
-# shellcheck disable=SC2034  # EXP/STEM are read by pex_runner.sh
+# shellcheck disable=SC2034  # EXP is read by pex_runner.sh
 EXP="closed-loop-vref-mc"
+# shellcheck disable=SC2034  # STEM is read by mc_runner.sh (mc_record)
 STEM="closed_loop_vref_mc"
 source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_runner.sh"
 
 VM_PY="${HARNESS_DIR}/vref_mc_klt.py"
-TM_PY="${HARNESS_DIR}/trim_mc_klt.py"
 TEMPLATE="${EXP_DIR}/testbench/tb_closed_loop_vref_mc.spice.tmpl"
-N="${KLT_SIM_N:-300}"
 SEED="${KLT_SIM_SEED:-20260909}"
 PROBE="${KLT_SIM_PROBE:-3}"
+# shellcheck disable=SC2034  # BATCH_OSDI_DIR is read by mc_runner.sh (mc_prepare)
 BATCH_OSDI_DIR="${BATCH_PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi"
-CAPACITY_WAIT_S="${KLT_SIM_CAPACITY_WAIT_S:-1800}"
-klt_sim_newest_seed_csv || exit $?
+# Selects SEED_CSV (and TM_PY, N, CAPACITY_WAIT_S, SUBMIT_KLT, MSENSE_W): DUT_SHA follows.
+# shellcheck source=mc_runner.sh
+source "${HARNESS_DIR}/mc_runner.sh"
 ANCHOR_CSV="$(ls -1 "${EXP_DIR}/records/"*-draws.csv | sort | head -1)"   # the committed pre-trim record
-
-# XMSENSE's width from the live startup netlist, cached in the work dir so
-# --record re-reads the value the --batch run dispatched with.
-klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
-
 DUT_SHA="core=$(dut_git_sha design/netlist/bandgap_core.spice) amp=$(dut_git_sha design/netlist/bandgap_amp.spice) startup=$(dut_git_sha design/netlist/bandgap_startup.spice) seeds=${SEED_CSV##*/}@$(dut_git_sha "${SEED_CSV#"${REPO_ROOT}/"}")"
-SUBMIT_KLT="${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}"
-
-vm_prepare() {
-  python3 "${VM_PY}" prepare --work "${WORK}" --template "${TEMPLATE}" \
-    --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" --dut-sha "${DUT_SHA}" --pdk "${PDK}" \
-    --local-pdk-root "${PDK_ROOT}" --local-osdi-dir "${OSDI_DIR}" \
-    --batch-pdk-root "${BATCH_PDK_ROOT}" --batch-osdi-dir "${BATCH_OSDI_DIR}" \
-    --provision "${BATCH_PROVISION_SCRIPT}" --capacity-wait-s "${CAPACITY_WAIT_S}" \
-    --seed "${SEED}" --n "${N}" "$@"
-}
 
 vm_sanity() {
   local backend="${KLT_SIM_SANITY_BACKEND:-batch}"
   rm -rf "${WORK}/artifacts-probe"
-  vm_prepare --probe "${PROBE}" --probe-backend "${backend}"
+  mc_prepare "${VM_PY}" --probe "${PROBE}" --probe-backend "${backend}"
   ( cd "${WORK}" && "${SUBMIT_KLT}" sim request-probe.json --backend "${backend}" \
       --format json -o artifacts-probe > report-probe.json ) || true
   python3 "${VM_PY}" check-probe --artifacts "${WORK}/artifacts-probe" \
@@ -66,15 +56,8 @@ vm_sanity() {
 
 vm_batch() {
   klt_sim_require_provision || exit $?
-  vm_prepare
-  local rc=0
-  echo "run_klt_sim.sh: $(ls "${WORK}"/request-mc-*.json | wc -l) requests on the fleet"
-  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set request-mc-*.json --max-in-flight 4 \
-      --resume --format json -o artifacts-mc > report-mc.json \
-      2> >(tee -a klt-stderr.log >&2) ) || rc=$?
-  # exit_code 4 = some unit errored/timed out (a FAIL row); anything else nonzero or a
-  # refusal means the request did not run: report it, never run it locally.
-  python3 "${TM_PY}" check-batch-set "${WORK}/report-mc.json" "${rc}"
+  mc_prepare "${VM_PY}"
+  mc_submit_stage mc
   python3 "${VM_PY}" assemble --work "${WORK}" --artifacts "${WORK}/artifacts-mc" \
     --template "${TEMPLATE}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" \
     --dut-sha "${DUT_SHA}" --pdk "${PDK}" --local-pdk-root "${PDK_ROOT}" \
@@ -84,20 +67,8 @@ vm_batch() {
   echo "run_klt_sim.sh: mint evidence with: KLT_SIM_WORK=${WORK} KLT_SIM_N=${N} run_klt_sim.sh --record"
 }
 
-vm_record() {
-  local rid
-  rid="$(date -u +%Y%m%d-%H%M%S)-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
-  python3 "${VM_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --n "${N}" -o "${WORK}/record-spec.json"
-  ( cd "${WORK}" && python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
-      --report "${WORK}/report-assembled.json" --spec "${WORK}/record-spec.json" \
-      --experiment "${EXP_DIR}" --record-id "${rid}" ) || [[ -f "${EXP_DIR}/records/${rid}.md" ]]
-  cp "${WORK}/draws.csv" "${EXP_DIR}/records/${rid}-draws.csv"
-  echo "run_klt_sim.sh: per-draw data -> records/${rid}-draws.csv"
-}
-
 case "${MODE}" in
 --sanity) vm_sanity ;;
 --batch) vm_batch ;;
---record) vm_record ;;
+--record) mc_record "${VM_PY}" ;;
 esac
