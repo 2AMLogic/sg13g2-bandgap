@@ -3,12 +3,13 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T08:39:07Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T10:52:13Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
+- **#789**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -28,7 +29,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#788**: Keep the tracker-state test offline when its mock GitHub CLI cannot execute
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -41,6 +42,8 @@ Human-approved issues (`loom:issue`) ready for implementation — excluding held
 Issues currently being built (`loom:building`).
 
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
+- **#796**: guide-work-plan.sh verify-body does not validate its HASH argument
+- **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
 
 ## PRs Awaiting Review
 
@@ -53,7 +56,7 @@ _None._
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#789**: chore(loom): resync installed Loom to v0.20.69
+- **#789**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 
 ## Proposed
 
@@ -70,14 +73,16 @@ Issues carrying `loom:curated`.
 - **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
-- **#788**: Keep the tracker-state test offline when its mock GitHub CLI cannot execute *(curated)*
+- **#792**: Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path *(curated)* *(held)*
+- **#796**: guide-work-plan.sh verify-body does not validate its HASH argument *(curated)*
+- **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#708**: Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap *(hermit)* *(held)*
 - **#718**: Simplify the Python verdict-constant guard with ast.Store *(hermit)* *(held)*
 - **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)* *(held)*
-- **#790**: Simplify the append-only fixture so both valid-base tests catch a missed edit *(hermit)*
+- **#802**: Share the final trim-net alias pass in the LVS reference generator *(hermit)*
 
 ## Epics
 
@@ -87,15 +92,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 2 |
-| Curated | 12 |
+| Curated | 14 |
 | Architect / Hermit proposals | 4 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
