@@ -3,12 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-01T16:40:27Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T08:39:07Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#783**: chore(loom): resync installed Loom to v0.20.65 *(held: champion critical-file hold)*
+- **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
 
 ## Very Important
 
@@ -28,7 +28,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#788**: Keep the tracker-state test offline when its mock GitHub CLI cannot execute
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -52,7 +52,8 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#783**: chore(loom): resync installed Loom to v0.20.65 *(held: champion critical-file hold)*
+- **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
+- **#789**: chore(loom): resync installed Loom to v0.20.69
 
 ## Proposed
 
@@ -69,12 +70,14 @@ Issues carrying `loom:curated`.
 - **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
+- **#788**: Keep the tracker-state test offline when its mock GitHub CLI cannot execute *(curated)*
 
 ## Proposed (Architect / Hermit)
 
 - **#708**: Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap *(hermit)* *(held)*
 - **#718**: Simplify the Python verdict-constant guard with ast.Store *(hermit)* *(held)*
 - **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)* *(held)*
+- **#790**: Simplify the append-only fixture so both valid-base tests catch a missed edit *(hermit)*
 
 ## Epics
 
@@ -87,12 +90,12 @@ _None._
 | Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 11 |
-| Architect / Hermit proposals | 3 |
+| Approved PRs awaiting merge | 2 |
+| Curated | 12 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
