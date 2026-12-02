@@ -70,6 +70,7 @@ Vsupply vdd 0 3.3
 
 SIM_WAIVER_FILE = "sim/evidence-freshness-waivers.json"
 SIM_RECORD_REL = f"sim/synthetic-experiment/records/{RECORD_ID}.md"
+SIM_RECORD_CSV_REL = f"sim/synthetic-experiment/records/{RECORD_ID}.csv"
 SIM_DUT_REL = "design/netlist/synthetic.spice"
 
 
@@ -284,8 +285,10 @@ def build_fixture(root: Path) -> None:
 
 def run_checker(root: Path, *extra: str) -> tuple[int, str]:
     proc = subprocess.run(
-        [sys.executable, str(CHECKER), "--root", str(root), "--skip-append-only", *extra],
-        capture_output=True, text=True, check=False,
+        [sys.executable, str(CHECKER), "--root", str(root), *extra],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     return proc.returncode, proc.stdout + proc.stderr
 
@@ -1295,102 +1298,31 @@ CASES = [
 ]
 
 
-def test_append_only(tmp: Path) -> str | None:
-    """Editing a committed record must fail against the merge base."""
-    root = tmp / "append-only"
-    root.mkdir()
+def build_append_only_fixture(root: Path) -> str:
+    """Commit a valid tree and a measurement edit, returning the first commit's SHA."""
     build_fixture(root)
-    _append_only_fixture(root)
 
-    proc = subprocess.run(
-        [sys.executable, str(CHECKER), "--root", str(root),
-         "--base-ref", "main~1", "--require-append-only"],
-        capture_output=True, text=True, check=False,
-    )
-    output = proc.stdout + proc.stderr
-    if proc.returncode == 0:
-        return f"expected non-zero exit, got 0\n{output}"
-    if "append-only" not in output:
-        return f"expected an append-only complaint, got:\n{output}"
-    return None
-
-
-def _append_only_fixture(root: Path) -> None:
-    """Commit the fixture, then edit a committed record on top of it.
-
-    Shared shape of the merge-base cases below: `main` holds the clean tree,
-    the head commit mutates one committed record — the diff the append-only
-    gate must catch whichever way the base arrives (ref name, raw sha, empty).
-    """
-    def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(root), *args], check=True,
-                       capture_output=True, text=True)
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
 
     git("init", "-q", "-b", "main")
     git("config", "user.email", "selftest@example.invalid")
     git("config", "user.name", "self test")
     git("add", "-A")
     git("commit", "-qm", "fixture")
+    base_sha = git("rev-parse", "HEAD")
 
-    record = root / "sim/synthetic-experiment/records" / f"{RECORD_ID}.csv"
-    record.write_text(RECORD_CSV.format(status_a="PASS", status_b="PASS") + "typ,27,3.30,PASS,9\n",
-                      encoding="utf-8")
-    git("add", "-A")
+    record = root / SIM_RECORD_CSV_REL
+    csv = record.read_text(encoding="utf-8")
+    record.write_text(csv.replace("1.240000e+00", "1.241000e+00", 1), encoding="utf-8")
+    git("add", SIM_RECORD_CSV_REL)
     git("commit", "-qm", "edit committed evidence")
-
-
-def test_append_only_merge_group_base_sha(tmp: Path) -> str | None:
-    """Merge-group shape (issue #614): the base arrives as a raw sha.
-
-    On merge_group runs the workflow passes the queue's trial-merge base
-    (github.event.merge_group.base_sha) as --base-ref — a raw sha, not a ref
-    name. The checker must resolve and compare it identically to `main~1`.
-    """
-    root = tmp / "append-only-mg-sha"
-    root.mkdir()
-    build_fixture(root)
-    _append_only_fixture(root)
-
-    rev = subprocess.run(["git", "-C", str(root), "rev-parse", "main~1"],
-                         capture_output=True, text=True, check=True)
-    base_sha = rev.stdout.strip()
-
-    proc = subprocess.run(
-        [sys.executable, str(CHECKER), "--root", str(root),
-         "--base-ref", base_sha, "--require-append-only"],
-        capture_output=True, text=True, check=False,
-    )
-    output = proc.stdout + proc.stderr
-    if proc.returncode == 0:
-        return f"expected non-zero exit, got 0\n{output}"
-    if "append-only" not in output:
-        return f"expected an append-only complaint, got:\n{output}"
-    return None
-
-
-def test_append_only_empty_base_sha_fails_closed(tmp: Path) -> str | None:
-    """An empty base must fail explicitly, never skip-as-pass (issue #614).
-
-    The workflow fails first on a merge_group run without base_sha; this is
-    the second gate on the same hole — an empty --base-ref reaching the
-    checker with --require-append-only must be a failure, not a note.
-    """
-    root = tmp / "append-only-mg-empty"
-    root.mkdir()
-    build_fixture(root)
-    _append_only_fixture(root)
-
-    proc = subprocess.run(
-        [sys.executable, str(CHECKER), "--root", str(root),
-         "--base-ref", "", "--require-append-only"],
-        capture_output=True, text=True, check=False,
-    )
-    output = proc.stdout + proc.stderr
-    if proc.returncode == 0:
-        return f"expected non-zero exit, got 0\n{output}"
-    if "no merge base with" not in output:
-        return f"expected a no-merge-base complaint, got:\n{output}"
-    return None
+    return base_sha
 
 
 def main() -> int:
@@ -1402,7 +1334,7 @@ def main() -> int:
             root.mkdir()
             build_fixture(root)
             expected = mutate(root)
-            code, output = run_checker(root)
+            code, output = run_checker(root, "--skip-append-only")
             if expected is None:
                 ok = code == 0
                 detail = "expected exit 0"
@@ -1425,28 +1357,39 @@ def main() -> int:
                 print(f"  FAIL {name}: {detail}\n{output}")
             shutil.rmtree(root)
 
-        problem = test_append_only(tmp)
-        if problem is None:
-            print("  ok   editing committed evidence trips the append-only check")
-        else:
-            failures += 1
-            print(f"  FAIL editing committed evidence trips the append-only check: {problem}")
+        root = tmp / "append-only"
+        base_sha = build_append_only_fixture(root)
+        modified = f"{SIM_RECORD_CSV_REL}: committed evidence was modified or deleted"
+        append_only_cases = (
+            (
+                "editing committed evidence trips the append-only check",
+                "main~1",
+                modified,
+            ),
+            (
+                "merge-group base sha catches an edited committed record",
+                base_sha,
+                modified,
+            ),
+            (
+                "empty base sha fails closed under --require-append-only",
+                "",
+                "append-only: no merge base with",
+            ),
+        )
+        for name, base_ref, expected in append_only_cases:
+            code, output = run_checker(
+                root, "--base-ref", base_ref, "--require-append-only"
+            )
+            if code == 1 and expected in output:
+                print(f"  ok   {name}")
+            else:
+                failures += 1
+                print(
+                    f"  FAIL {name}: expected exit 1 and {expected!r}, got {code}\n{output}"
+                )
 
-        problem = test_append_only_merge_group_base_sha(tmp)
-        if problem is None:
-            print("  ok   merge-group base sha catches an edited committed record")
-        else:
-            failures += 1
-            print(f"  FAIL merge-group base sha catches an edited committed record: {problem}")
-
-        problem = test_append_only_empty_base_sha_fails_closed(tmp)
-        if problem is None:
-            print("  ok   empty base sha fails closed under --require-append-only")
-        else:
-            failures += 1
-            print(f"  FAIL empty base sha fails closed under --require-append-only: {problem}")
-
-    total = len(CASES) + 3
+    total = len(CASES) + len(append_only_cases)
     if failures:
         print(f"\n{failures}/{total} self-test case(s) FAILED", file=sys.stderr)
         return 1
