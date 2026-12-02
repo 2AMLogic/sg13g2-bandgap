@@ -111,15 +111,15 @@ def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
 """
     body = work / body_name
     body.write_text(text)
-    req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
-                     .replace("@@CORNER_BUNDLE@@", "UNUSED-BATCH"))
+    req = json.loads(fill_deck(req_tmpl, {
+        "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": "UNUSED-BATCH"}, "request"))
     req["backend"] = "batch"
     req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
     req["corners"]["process"] = [hbt]
     req["corners"]["temperature_c"] = [temp]
     req["corners"]["params"] = {"trim_code": list(codes)}
     req["batch"] = {"provision_script_path": a.provision}
-    (work / req_name).write_text(json.dumps(req, indent=2) + "\n")
+    (work / req_name).write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
 
 
 def prepare(a: argparse.Namespace) -> None:
@@ -140,12 +140,12 @@ def prepare(a: argparse.Namespace) -> None:
         body = work / "body.spice"
         body.write_text(body_text(body_tmpl, a.osdi_dir, "typ", 3.30, TEMP_TRIM_C,
                                   a.msense_w, seeds, a.seed_csv))
-        req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
-                         .replace("@@CORNER_BUNDLE@@", a.bundle))
+        req = json.loads(fill_deck(req_tmpl, {
+            "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": a.bundle}, "request"))
         req["corners"]["process"] = ["typ"]
         req["corners"]["temperature_c"] = [TEMP_TRIM_C]
         req["corners"]["params"] = {"trim_code": [128]}
-        (work / "request.json").write_text(json.dumps(req, indent=2) + "\n")
+        (work / "request.json").write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
         return
 
     rows: list[str] = []

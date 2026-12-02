@@ -99,15 +99,19 @@ pex_sanity_local() {
   local extra="${1:-}"
   [[ -n "${extra}" ]] || extra='{}'
   python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
-  python3 - "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" "${WORK}/body.spice" \
-    "${WORK}/sg13g2_corners.lib" "${WORK}/request.json" "${extra}" <<'PY'
+  python3 - "${HARNESS_DIR}" "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" "${WORK}/body.spice" \
+    "${WORK}/sg13g2_corners.lib" "${WORK}/request.json" "${extra}" <<'PY' || return $?
 import json, pathlib, sys
-tmpl, body, bundle, out, extra = sys.argv[1:6]
-req = json.loads(pathlib.Path(tmpl).read_text().replace("@@BODY@@", body).replace("@@CORNER_BUNDLE@@", bundle))
+harness, tmpl, body, bundle, out, extra = sys.argv[1:]
+sys.path.insert(0, harness)
+from seed_deck import fill_deck
+
+req = json.loads(fill_deck(pathlib.Path(tmpl).read_text(), {
+    "@@BODY@@": body, "@@CORNER_BUNDLE@@": bundle}, "request"))
 req["corners"]["process"] = ["typ"]
 req["corners"].update(json.loads(extra))
 req["corners"]["temperature_c"] = [27]
-pathlib.Path(out).write_text(json.dumps(req, indent=2) + "\n")
+pathlib.Path(out).write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
 PY
   ( cd "${WORK}" && "${KLT_BIN}" sim request.json --backend local --format json \
       -o artifacts > report.json )
