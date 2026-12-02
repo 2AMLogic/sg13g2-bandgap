@@ -122,6 +122,9 @@ restore_base() {
 # in place of a hash) are refused.
 verify_body() {
     local hash=${1:-} body lines count anchor
+    # A nonempty HASH is interpolated into an ERE below: pin it to the same
+    # format `record` accepts so the argument cannot widen the gate (#796).
+    [[ -z $hash || $hash =~ ^[0-9a-f]{12}$ ]] || { echo "verify-body: HASH must be 12 lowercase hex characters" >&2; return 2; }
     body=$(cat) || return 1
     lines=$(printf '%s\n' "$body" | grep -E '^- \*\*WORK_PLAN check\*\*' || true)
     count=$(printf '%s' "$lines" | grep -c . || true)

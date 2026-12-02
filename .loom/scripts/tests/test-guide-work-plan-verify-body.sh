@@ -29,4 +29,23 @@ chk 1 $h "$ok"$'\n'"$ok" "duplicate line refused"
 chk 0 "" "- **WORK_PLAN check**: NOT RUN (render-hash none, 2026-12-02T08:39:07Z)" "#782 log-only NOT RUN control accepted"
 chk 0 "" "no receipt line" "unchanged region without a line accepted"
 chk 1 "" "- **WORK_PLAN check**: NOT RUN (render-hash none, 2026-12-02T08:39:07Z)." "unchanged region, trailing period refused"
+# #796: malformed HASH is exit 2 (not the receipt-mismatch 1); quoted single args.
+rc2() { # label hash... (args passed verbatim)
+    local label=$1; shift
+    printf 'x\n%s\ny\n' "$ok" | "$H" verify-body "$@" 2>/dev/null; local rc=$?
+    if [[ $rc == 2 ]]; then echo "PASS: $label"; else echo "FAIL: $label (rc=$rc)"; fails=$((fails+1)); fi
+}
+rc2 "short hash exits 2" "661deb"
+rc2 "non-hex 12-char hash exits 2" "661deb014e0z"
+rc2 "regex metachar hash exits 2" ".*"
+rc2 "uppercase hex exits 2" "661DEB014E09"
+rc2 "13-char hash exits 2" "661deb014e091"
+printf 'x\n%s\ny\n' "$ok" | "$H" verify-body "$h" 2>/dev/null; rc=$?
+if [[ $rc == 0 ]]; then echo "PASS: well-formed matching hash exits 0"; else echo "FAIL: well-formed matching hash (rc=$rc)"; fails=$((fails+1)); fi
+printf 'x\n%s\ny\n' "$ok" | "$H" verify-body 000000000000 2>/dev/null; rc=$?
+if [[ $rc == 1 ]]; then echo "PASS: well-formed mismatching hash exits 1"; else echo "FAIL: mismatching hash (rc=$rc)"; fails=$((fails+1)); fi
+printf 'x\nno line\ny\n' | "$H" verify-body "" 2>/dev/null; rc=$?
+if [[ $rc == 0 ]]; then echo "PASS: explicit empty HASH keeps unchanged-region rule"; else echo "FAIL: explicit empty HASH (rc=$rc)"; fails=$((fails+1)); fi
+printf 'x\nno line\ny\n' | "$H" verify-body 2>/dev/null; rc=$?
+if [[ $rc == 0 ]]; then echo "PASS: omitted HASH keeps unchanged-region rule"; else echo "FAIL: omitted HASH (rc=$rc)"; fails=$((fails+1)); fi
 exit $((fails>0))
