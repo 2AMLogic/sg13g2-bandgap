@@ -540,12 +540,15 @@ same way to their own module: [`tc_companion.py`](tc_companion.py) behind
 `pex_vref_runner.sh`'s `pex_endpoint_tc_companion` (issue #496). The two
 *methods* remain distinct derivations -- box = worst-case spread, endpoint
 = two-point slope -- each with its own module, helper and companion file;
-only the duplicated bodies were collapsed. One third copy of the box
-derivation is known and stays: `closed-loop-vref-boxtc-trim` carries its
-own awk body in its `run_pvt_sweep.sh` (that bench does not source
-`pex_vref_runner.sh`, so the seam cannot reach it); `BoxTcSeamTests`
-cross-checks its span, PASS filter and rounding against the module
-instead.
+only the duplicated bodies were collapsed. Since #807 the two modules also
+share what is not a derivation -- the grid constants, the CSV writer and the
+loud two-path command line -- through `boxtc_companion.py`, which
+`tc_companion.py` imports, so only the formulas and headers stay per-method.
+One third copy of the box derivation is known and stays:
+`closed-loop-vref-boxtc-trim` carries its own awk body in its
+`run_pvt_sweep.sh` (that bench does not source `pex_vref_runner.sh`, so the
+seam cannot reach it); `TcCompanionSeamTests` cross-checks its span, PASS
+filter and rounding against the module instead.
 
 It was previously implemented twice -- byte-identical 40-line
 `python3 - <<'PY'` heredocs, one per bench, the second pasted in *after* the
@@ -559,8 +562,8 @@ third decimal place, and the two benches are compared against each other
 left the other bench reporting the old derivation. **No value, span, filter
 or rounding was touched** by the consolidation: both committed companions
 regenerate byte-identically from the module, which is the acceptance test and
-is kept as a golden test. Tests: `BoxTcGoldenTests`, `BoxTcFormulaTests` and
-`BoxTcSeamTests` in [`test_tc_companions.py`](test_tc_companions.py)
+is kept as a golden test. Tests: `TcCompanionGoldenTests`, `BoxTcFormulaTests`
+and `TcCompanionSeamTests` in [`test_tc_companions.py`](test_tc_companions.py)
 (`python3 sim/harness/test_tc_companions.py`), the last of which also asserts
 that neither bench re-implements the formula and that the two TC companions
 stay separate derivations.
@@ -603,8 +606,8 @@ only `tc` -- so the module keys rows by the record's
 `(corner_label, vdd_v, temp_c)` strings and passes every value but `tc`
 through unchanged. **No committed evidence changed**: all six companions
 regenerate byte-identically from the module, which is the acceptance test and
-is kept as a golden test. Tests: `EndpointTcGoldenTests`,
-`EndpointTcFormulaTests` and `EndpointTcSeamTests` in
+is kept as a golden test. Tests: `TcCompanionGoldenTests`,
+`EndpointTcFormulaTests` and `TcCompanionSeamTests` in
 [`test_tc_companions.py`](test_tc_companions.py), the last of which also
 asserts that both endpoint benches delegate and that the two TC companions
 stay separate derivations.
