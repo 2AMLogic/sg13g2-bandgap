@@ -3,13 +3,14 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T14:01:43Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T23:01:14Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
 - **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal *(held: champion critical-file hold)*
+- **#826**: ci: run sticky-label repair on dispatch and qualifying pushes *(held: champion critical-file hold)*
 
 ## Very Important
 
@@ -29,26 +30,28 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#830**: Render the remaining sim/harness request templates through seed_deck.fill_deck
 
 ## Issues with Open PRs (Not Dispatchable)
 
 `loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
 
-- **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6) — open PR #435 (held)
+_None._
 
 ## In Progress
 
 Issues currently being built (`loom:building`).
 
+- **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
+- **#738**: Retire scheduled sticky-label checks for closed tracker #4
 - **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#821**: chore(loom): resync installed Loom to v0.20.69
+_None._
 
 ## Approved (Awaiting Merge)
 
@@ -56,6 +59,7 @@ PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-me
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
 - **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal — closes #797 *(held: champion critical-file hold)*
+- **#826**: ci: run sticky-label repair on dispatch and qualifying pushes — closes #738 *(held: champion critical-file hold)*
 
 ## Proposed
 
@@ -72,17 +76,15 @@ Issues carrying `loom:curated`.
 - **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
+- **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(curated)*
 - **#792**: Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path *(curated)* *(held)*
 - **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#708**: Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap *(hermit)* *(held)*
-- **#718**: Simplify the Python verdict-constant guard with ast.Store *(hermit)* *(held)*
-- **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)* *(held)*
-- **#816**: Consolidate remaining Monte Carlo klt-sim runner and harness plumbing *(hermit)*
-- **#818**: Use the shared template renderer for PEX batch decks and requests *(hermit)*
-- **#820**: Condense the caller documentation in pvt_sed_common.sh *(hermit)*
+- **#708**: Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap *(hermit)*
+- **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)*
+- **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)* *(held)*
 
 ## Epics
 
@@ -92,15 +94,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 2 |
+| Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 2 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 4 |
 | Held, no other bucket | 10 |
-| PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 2 |
-| Curated | 13 |
-| Architect / Hermit proposals | 6 |
+| PRs awaiting review | 0 |
+| Approved PRs awaiting merge | 3 |
+| Curated | 14 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
