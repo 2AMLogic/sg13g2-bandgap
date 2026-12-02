@@ -13,6 +13,8 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-02
 
+- **PR #828**: test: detect Python verdict constant assignments with the AST
+- **Issue #718** (closed): Simplify the Python verdict-constant guard with ast.Store
 - **PR #825**: refactor: share the Monte Carlo klt-sim runner body and CLI plumbing
 - **Issue #816** (closed): Consolidate remaining Monte Carlo klt-sim runner and harness plumbing
 - **PR #824**: refactor(sim): render PEX batch bodies and requests through seed_deck.fill_deck
