@@ -57,35 +57,24 @@ IDENT_ARGS+=(--extra "${TC_PY}" --extra "${SEED_CSV}" --declare "msense_w=${MSEN
   --extra "${REPO_ROOT}/design/netlist/bandgap_startup.spice")
 
 tc_sanity() {
-  python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
-  python3 "${TC_PY}" prepare --mode sanity \
-    --request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" \
-    --body-template "${EXP_DIR}/testbench/${STEM}.body.spice.tmpl" \
-    --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" \
-    --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
   local backend="${KLT_SIM_SANITY_BACKEND:-local}"
+  local prep=(--mode sanity --sanity-backend "${backend}"
+    --request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl"
+    --body-template "${EXP_DIR}/testbench/${STEM}.body.spice.tmpl"
+    --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}")
   if [[ "${backend}" == batch ]]; then
-    # One point on the fleet needs the batch-shaped request (baked PDK root).
-    python3 - "${WORK}" "${BATCH_LIB_ROOT}" "${PDK}" "${BATCH_PROVISION_SCRIPT}" "${BATCH_OSDI_ROOT}" <<'PY'
-import json, pathlib, re, sys
-work, root, pdk, prov, osdi_root = (pathlib.Path(sys.argv[1]), *sys.argv[2:6])
-body = (work / "body.spice").read_text()
-osdi_local = re.search(r"pre_osdi\s+(\S+)/psp103\.osdi", body).group(1)
-body = body.replace(osdi_local, f"{osdi_root}/{pdk}/libs.tech/ngspice/osdi")
-models = f"{root}/{pdk}/libs.tech/ngspice/models"
-body += f'\n.lib "{models}/cornerMOShv.lib" mos_tt\n.lib "{models}/cornerRES.lib" res_typ\n'
-(work / "body-sanity-batch.spice").write_text(body)
-req = json.loads((work / "request.json").read_text())
-req["netlist"] = str(work / "body-sanity-batch.spice")
-req["backend"] = "batch"
-req["models"] = {"pdk": pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
-req["corners"]["process"] = ["hbt_typ"]
-req["batch"] = {"provision_script_path": prov}
-(work / "request.json").write_text(json.dumps(req, indent=2) + "\n")
-PY
+    # One point on the fleet needs the batch-shaped request (baked PDK root):
+    # trim_coverage_klt.py writes it with the --mode batch writer, so no local
+    # corner bundle is rendered.
+    python3 "${TC_PY}" prepare "${prep[@]}" \
+      --pdk "${PDK}" --batch-pdk-root "${BATCH_LIB_ROOT}" \
+      --batch-osdi-root "${BATCH_OSDI_ROOT}" --provision "${BATCH_PROVISION_SCRIPT}"
     ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim request.json --backend batch \
         --format json -o artifacts > report.json ) || true
   else
+    python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
+    python3 "${TC_PY}" prepare "${prep[@]}" \
+      --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
     ( cd "${WORK}" && "${KLT_BIN}" sim request.json --backend local --format json \
         -o artifacts > report.json ) || true
   fi
