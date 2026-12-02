@@ -20,7 +20,8 @@ f"{vdd:.2f}" at its call site). gen_pex_batch_requests deliberately keeps its
 own `seed_row` variant: it bakes the 125 C row with a 27 C fallback -- see its
 recorded fs/125 singular-matrix rationale. cmos5l_klt takes only `fill_deck`:
 it has no seed rows, but its deck and request templates get the same
-unresolved-placeholder guard (issue #725).
+unresolved-placeholder guard (issue #725) -- as, since issue #818, do
+gen_pex_batch_requests' body and request templates.
 """
 from __future__ import annotations
 
