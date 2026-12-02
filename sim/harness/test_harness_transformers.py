@@ -12,12 +12,11 @@ nothing under sim/ is written.
 
 from __future__ import annotations
 
-import io
+import ast
 import json
 import re
 import sys
 import tempfile
-import tokenize
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1152,71 +1151,17 @@ class ClosedLoopVerdictHelperTests(unittest.TestCase):
         )
         return any(re.search(p, unquoted, re.M) for p in patterns)
 
-    _PY_FSTRING_MIDDLE = getattr(tokenize, "FSTRING_MIDDLE", -1)
-
-    @classmethod
-    def _python_source_scrubbed(cls, text: str) -> str:
-        """*text* with comments and string-literal contents blanked (line and
-        column layout preserved), so line-anchored name matching cannot fire
-        inside prose, comments, or literals."""
-        blank_types = {tokenize.COMMENT, tokenize.STRING, cls._PY_FSTRING_MIDDLE}
-        spans: list[tuple[tuple[int, int], tuple[int, int]]] = []
-        try:
-            for tok in tokenize.generate_tokens(io.StringIO(text).readline):
-                if tok.type in blank_types:
-                    spans.append((tok.start, tok.end))
-        except (tokenize.TokenError, IndentationError):
-            pass  # scrub what parsed; an over-match fails loudly, never silently
-        lines = text.splitlines(keepends=True)
-        for (r0, c0), (r1, c1) in spans:
-            for row_n in range(r0, min(r1, len(lines)) + 1):
-                row = lines[row_n - 1]
-                a = c0 if row_n == r0 else 0
-                b = min(c1 if row_n == r1 else len(row), len(row))
-                if b > a:
-                    lines[row_n - 1] = (
-                        row[:a]
-                        + "".join(ch if ch == "\n" else " " for ch in row[a:b])
-                        + row[b:]
-                    )
-        return "".join(lines)
-
-    @classmethod
-    def _has_python_constant_assignment(cls, text: str, name: str) -> bool:
-        """True if Python source *text* binds *name* anywhere: indented or
-        after a semicolon, annotated ``NAME: float =``, augmented with a
-        single- or multi-character operator (``NAME +=``, ``NAME //=``,
-        ``NAME **=``, ``NAME >>=``, ``NAME <<=``, ...), walrus ``NAME :=``,
-        plain ``NAME =``, or chained / tuple targets with *name* anywhere in
-        the target list (``OTHER = NAME = v``, ``A, NAME = ...``,
-        ``NAME, M = ...``, ``A, NAME, B = ...``). Comments and strings never
-        count. Keyword-argument spellings at the start of a continuation
-        line can trip the plain and tuple forms — a use, but unusual enough
-        that failing loudly suits a one-home guard."""
-        scrubbed = cls._python_source_scrubbed(text)
-        anchor = r"(?:^|;)[ \t]*"
-        if re.search(
-            rf"{anchor}{name}[ \t]*(?::[^=\n]+)?[ \t]*(?:(?:[-+*/%&|^@]|//|\*\*|>>|<<)=|=(?!=))",
-            scrubbed,
-            re.M,
-        ):
-            return True
-        if re.search(rf"\b{name}[ \t]*:=", scrubbed):  # walrus binds wherever it appears
-            return True
-        # Target lists anchored at a statement boundary: simple (optionally
-        # starred) targets around *name*, so name-first and name-middle tuple
-        # unpacking binds too. Non-simple prefixes (``a.b, NAME = ...``,
-        # ``d[k], NAME = ...``) still fall through to the legacy comma-
-        # anchored arm, keeping detection a strict superset of the #689 guard.
-        target = r"\*?[A-Za-z_][A-Za-z0-9_]*"
-        return bool(
-            re.search(rf"[=,][ \t]*{name}[ \t]*=(?!=)", scrubbed, re.M)
-            or re.search(
-                rf"(?:^|;|=)[ \t]*(?:{target}[ \t]*,[ \t]*)*{name}"
-                rf"(?:[ \t]*,[ \t]*{target})*[ \t]*=(?!=)",
-                scrubbed,
-                re.M,
-            )
+    @staticmethod
+    def _has_python_constant_assignment(
+        text: str, name: str, filename: str = "<string>"
+    ) -> bool:
+        """Return whether Python source stores a value in the bare name."""
+        tree = ast.parse(text, filename=filename)
+        return any(
+            isinstance(node, ast.Name)
+            and node.id == name
+            and isinstance(node.ctx, ast.Store)
+            for node in ast.walk(tree)
         )
 
     @classmethod
@@ -1224,7 +1169,9 @@ class ClosedLoopVerdictHelperTests(unittest.TestCase):
         return [
             str(p.relative_to(sim))
             for p in sorted(sim.rglob("*.py"))
-            if cls._has_python_constant_assignment(p.read_text(encoding="utf-8"), name)
+            if cls._has_python_constant_assignment(
+                p.read_text(encoding="utf-8"), name, filename=str(p)
+            )
         ]
 
     @classmethod
@@ -1315,7 +1262,8 @@ class ClosedLoopVerdictHelperTests(unittest.TestCase):
                 '"""\n'
                 "if DET_RELEASE_FRAC == 0.2 and I_MKFB_RELEASE_A <= 50e-9:\n"
                 "    print(DVSNS_CLOSE_V, FB_RAIL_MARGIN_V)\n"
-                "kwarg_call = call(DET_RELEASE_FRAC, x=1)\n",
+                "kwarg_call = call(DET_RELEASE_FRAC, x=1)\n"
+                "call(\n    DET_RELEASE_FRAC=0.2,\n)\n",
                 encoding="utf-8",
             )
             for name in constants:
@@ -1338,6 +1286,8 @@ class ClosedLoopVerdictHelperTests(unittest.TestCase):
                 ("zzz/augmented_lshift.py", "FB_RAIL_MARGIN_V", "FB_RAIL_MARGIN_V <<= 1\n"),
                 ("zzz/tuple_target_first.py", "DET_RELEASE_FRAC", "DET_RELEASE_FRAC, MARGIN = 0.8, 0.05\n"),
                 ("zzz/tuple_target_middle.py", "DVSNS_CLOSE_V", "LOW, DVSNS_CLOSE_V, HIGH = 0.01, 0.020, 0.1\n"),
+                ("zzz/parenthesized.py", "DET_RELEASE_FRAC", "(DET_RELEASE_FRAC, MARGIN) = values\n"),
+                ("zzz/inline_if.py", "DET_RELEASE_FRAC", "if good: DET_RELEASE_FRAC = 0.2\n"),
             ]
             for rel, name, body in cases:
                 with self.subTest(rel=rel, constant=name):
@@ -1353,6 +1303,15 @@ class ClosedLoopVerdictHelperTests(unittest.TestCase):
                         self.assertIn(rel, str(cm.exception))
                     finally:
                         rogue.unlink()
+
+    def test_python_one_home_guard_reports_syntax_error_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            sim = Path(td)
+            invalid = sim / "broken.py"
+            invalid.write_text("if :\n", encoding="utf-8")
+            with self.assertRaises(SyntaxError) as cm:
+                self._python_constant_homes(sim, "DET_RELEASE_FRAC")
+            self.assertEqual(cm.exception.filename, str(invalid))
 
 
 class RecountReportHelperTests(unittest.TestCase):
