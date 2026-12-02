@@ -77,6 +77,22 @@ def psrr_sch(rec):
         f"{w['corner_label']}/{w['temp_c']}C/{w['vdd_v']}V")
 
 
+def psrr_sch_all(rec):
+    """PSRR@DC over every row, including corners that fail the limit.
+
+    A corner that fails the limit still has a measured PSRR, so unlike
+    psrr_sch this does not filter on status; it prints the worst corner
+    without its value.
+    """
+    psrr = rows(rec + ".csv")
+    worst = min(psrr, key=lambda row: float(row["psrr_dc_db"]))
+    db = [float(row["psrr_dc_db"]) for row in psrr]
+    say("PSRR@DC sch trim-bearing",
+        f"{min(db):.3f}..{max(db):.3f} dB; >60 dB: {sum(x > 60 for x in db)}/{len(db)}; "
+        f">70 dB: {sum(x > 70 for x in db)}/{len(db)}; worst at "
+        f"{worst['corner_label']}/{worst['temp_c']}C/{worst['vdd_v']}V")
+
+
 def supply_grid(recs):
     sup = set()
     for rec in recs:
@@ -305,3 +321,44 @@ def loop_gain(rec):
     pm = [f(x, "phase_margin_deg") for x in r if x["phase_margin_deg"] not in ("", "NA", "nan")]
     if pm:
         say("loop-gain phase margin", f"{len(pm)} rows with a crossover; min {min(pm):.1f} deg")
+
+
+def yield_report(rel):
+    """One line per measurement of a committed `klt sim` yield-report JSON."""
+    for measurement in json.loads((SIM / rel).read_text())["measurements"]:
+        gate = measurement["sigma_target"]
+        counts = measurement["converged_n"]
+        say(f"item-6 {measurement['name']}",
+            f"{counts['n_converged']}/{counts['n_requested']} converged; "
+            f"95% lower bound {gate['lower_bound']:.4f}; target {gate['k']:g} met={gate['met']}")
+
+
+def draws_parity(draws_rec, baseline_rec):
+    """Compare a draws CSV against the first draws of an earlier run, then check negctrl.
+
+    Joins by point and draw index so CSV row order has no bearing on the comparison.
+    """
+    draws = rows(draws_rec + ".csv")
+    old_draws = rows(baseline_rec + ".csv")
+    by_key = {(row["point"], row["draw_index"]): row for row in draws}
+    pairs = [(row, by_key[row["point"], row["draw_index"]]) for row in old_draws]
+    say("first 300 draws per point",
+        f"{sum(a['status'] == b['status'] for a, b in pairs)}/{len(pairs)} matching statuses; "
+        f"{sum(a['vref_v'] == b['vref_v'] for a, b in pairs)}/{len(pairs)} identical Vref strings")
+    control = [row["vref_v"] for row in draws if row["point"] == "negctrl" and row["status"] == "PASS"]
+    say("deterministic control", f"{len(control)} converged; distinct Vref (V) {sorted(set(control))}")
+
+
+def spec_envelopes(reports):
+    """One line per spec row: the spec-bound corner envelope of a record's report JSON.
+
+    `reports` maps a spec_row name to the record path whose `-report.json` carries it.
+    """
+    for row_name, record in reports.items():
+        report = json.loads((SIM / (record + "-report.json")).read_text())
+        measurement = next(m for m in report["measurements"] if m.get("spec_row") == row_name)
+        worst_case = measurement["worst_case"]
+        say(f"item-5 envelope {row_name}",
+            f"{measurement['status']}; limits {measurement['limits']}; worst {worst_case['value']:.6g} "
+            f"at {worst_case['corner_id']} (margin {worst_case['margin']:.6g}); "
+            f"corners {report['passed']}/{report['corner_count']} pass")
