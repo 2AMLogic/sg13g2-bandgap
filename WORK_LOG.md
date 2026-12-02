@@ -13,6 +13,10 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-02
 
+- **Issue #802** (closed): Share the final trim-net alias pass in the LVS reference generator
+- **PR #806**: refactor: share the net-merge alias pass in LVS reference generation
+- **Issue #796** (closed): guide-work-plan.sh verify-body does not validate its HASH argument
+- **PR #803**: fix: validate HASH format in guide-work-plan verify-body
 - **Issue #799** (closed): Hoist inline re-derivation blocks from the active characterization spotcheck into spotcheck_common.py
 - **PR #800**: refactor: hoist inline re-derivation blocks from active spotcheck into spotcheck_common
 - **Issue #798** (closed): Split check_evidence_formats.py into sibling layout and sim-freshness modules
