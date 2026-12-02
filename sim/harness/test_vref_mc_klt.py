@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-import csv
+from contextlib import redirect_stderr
+import io
 import json
 import re
 import sys
@@ -17,6 +18,7 @@ import enrich_pvt_report as epr  # noqa: E402
 import trim_mc_klt as tm  # noqa: E402
 import vref_mc_klt as vm  # noqa: E402
 from test_harness_runners import IDENTITY_ENTRY  # noqa: E402
+from test_trim_mc_klt import write_seed_csv  # noqa: E402
 
 TEMPLATE = ("* point=@@POINT_LABEL@@ draw=@@DRAW_INDEX@@ temp=@@TEMP_C@@\n.options rndseed=@@SEED@@\n"
             ".nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@\n"
@@ -135,39 +137,61 @@ class PrepareCliTests(unittest.TestCase):
     and a manifest in THIS module's POINTS order -- write_requests with
     sort_groups=False, which the trim campaign does not use."""
 
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.work = root / "out"
+        template, seed_csv = root / "t.tmpl", root / "s.csv"
+        template.write_text(TEMPLATE)
+        write_seed_csv(seed_csv)
+        self.args = [
+            "prepare", "--work", str(self.work), "--template", str(template),
+            "--seed-csv", str(seed_csv), "--msense-w", "10u", "--dut-sha", "s",
+            "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
+            "--seed", "1", "--n", "3", "--batch-pdk-root", "/opt/pdk",
+            "--batch-osdi-dir", "/opt/o", "--provision", "/prov.sh", "--capacity-wait-s", "60"]
+
+    def test_prepare_cli_rejects_nonpositive_chunk_sizes_before_rendering(self):
+        for main, extra in ((vm.main, []), (tm.main, ["--stage", "fit"])):
+            for size in ("0", "-1"):
+                with self.subTest(cli=main.__module__, size=size):
+                    err = io.StringIO()
+                    with redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+                        main(self.args + extra + ["--draws-per-request", size])
+                    self.assertEqual(caught.exception.code, 2)
+                    self.assertIn("--draws-per-request", err.getvalue())
+                    self.assertIn("positive", err.getvalue())
+                    self.assertFalse(self.work.exists())
+
+    def test_prepare_writes_decks_as_it_renders(self):
+        render = vm.render_deck
+
+        def check_progress(template, ctx, point, draw):
+            if point == "negctrl" and draw == 0:
+                self.assertTrue((self.work / "decks/mc_nominal_0.spice").is_file())
+            return render(template, ctx, point, draw)
+
+        with mock.patch.object(vm, "render_deck", check_progress):
+            vm.main(self.args + ["--draws-per-request", "2"])
+
     def test_prepare_cli_chunks_per_point_and_keeps_this_modules_points_order(self):
-        with tempfile.TemporaryDirectory() as d:
-            work = Path(d)
-            (work / "t.tmpl").write_text(TEMPLATE)
-            seed_csv = work / "s.csv"
-            with seed_csv.open("w", newline="") as fh:
-                w = csv.writer(fh)
-                w.writerow(["corner_label", "temp_c", "vdd_v", "status", "fb_final_v",
-                            "sns1_final_v", "sns2_final_v", "vref_final_v"])
-                for c in ("typ", "bcs", "wcs"):
-                    for t in (-40, 27, 125):
-                        w.writerow([c, str(t), "3.30", "PASS", "2", "0.7", "0.7", "1.05"])
-            rc = vm.main([
-                "prepare", "--work", str(work), "--template", str(work / "t.tmpl"),
-                "--seed-csv", str(seed_csv), "--msense-w", "10u", "--dut-sha", "s",
-                "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
-                "--seed", "1", "--n", "3", "--draws-per-request", "2",
-                "--batch-pdk-root", "/opt/pdk", "--batch-osdi-dir", "/opt/o",
-                "--provision", "/prov.sh", "--capacity-wait-s", "60"])
-            self.assertEqual(rc, 0)
-            # 3 draws at 2 per request -> 2 chunks per point; nominal leads, as POINTS does.
-            manifest = json.loads((work / "manifest-mc.json").read_text())
-            self.assertEqual([(e["point"], e["stem"]) for e in manifest[:3]],
-                             [("nominal", "request-mc-nominal-00"),
-                              ("nominal", "request-mc-nominal-01"),
-                              ("negctrl", "request-mc-negctrl-00")])
-            self.assertEqual(len(manifest), 2 * len(vm.POINTS))
-            req = json.loads((work / "request-mc-nominal-00.json").read_text())
-            self.assertEqual([u["id"] for u in req["decks"]], ["mc_nominal_0", "mc_nominal_1"])
-            self.assertEqual(req["options"], {"timeout_s": vm.UNIT_TIMEOUT_S})
-            self.assertEqual(req["backend"], "batch")
-            self.assertEqual(req["batch"]["capacity_wait_s"], 60)
-            self.assertIn("point=nominal", (work / "decks" / "mc_nominal_0.spice").read_text())
+        work = self.work
+        rc = vm.main(self.args + ["--draws-per-request", "2"])
+        self.assertEqual(rc, 0)
+        # 3 draws at 2 per request -> 2 chunks per point; nominal leads, as POINTS does.
+        manifest = json.loads((work / "manifest-mc.json").read_text())
+        self.assertEqual([(e["point"], e["stem"]) for e in manifest[:3]],
+                         [("nominal", "request-mc-nominal-00"),
+                          ("nominal", "request-mc-nominal-01"),
+                          ("negctrl", "request-mc-negctrl-00")])
+        self.assertEqual(len(manifest), 2 * len(vm.POINTS))
+        req = json.loads((work / "request-mc-nominal-00.json").read_text())
+        self.assertEqual([u["id"] for u in req["decks"]], ["mc_nominal_0", "mc_nominal_1"])
+        self.assertEqual(req["options"], {"timeout_s": vm.UNIT_TIMEOUT_S})
+        self.assertEqual(req["backend"], "batch")
+        self.assertEqual(req["batch"]["capacity_wait_s"], 60)
+        self.assertIn("point=nominal", (work / "decks" / "mc_nominal_0.spice").read_text())
 
 
 class RunnerSeamTests(unittest.TestCase):

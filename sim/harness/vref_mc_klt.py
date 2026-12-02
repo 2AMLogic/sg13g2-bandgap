@@ -107,9 +107,9 @@ def prepare(a: argparse.Namespace) -> None:
                        indent=2) + "\n")
         return
     ctx = make_ctx(a, local=False)
-    units = [{"point": point, "draw": d, "id": unit_id(point, d),
+    units = ({"point": point, "draw": d, "id": unit_id(point, d),
               "text": render_deck(template, ctx, point, d)}
-             for point in POINTS for d in range(a.n)]
+             for point in POINTS for d in range(a.n))
     # sort_groups=False: the manifest keeps THIS module's POINTS order (nominal first).
     write_requests(work, "mc", units, a, timeout_s=UNIT_TIMEOUT_S, sort_groups=False)
 
