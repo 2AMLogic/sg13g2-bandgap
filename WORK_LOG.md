@@ -13,6 +13,16 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-02
 
+- **PR #825**: refactor: share the Monte Carlo klt-sim runner body and CLI plumbing
+- **Issue #816** (closed): Consolidate remaining Monte Carlo klt-sim runner and harness plumbing
+- **PR #824**: refactor(sim): render PEX batch bodies and requests through seed_deck.fill_deck
+- **Issue #818** (closed): Use the shared template renderer for PEX batch decks and requests
+- **PR #823**: docs: condense pvt_sed_common.sh comments to per-helper contracts
+- **Issue #820** (closed): Condense the caller documentation in pvt_sed_common.sh
+- **PR #817**: test: guard single-point runner's corner->section map against drift
+- **Issue #814** (closed): Guard the single-point runner’s SG13G2 corner-to-section mapping against drift
+- **PR #815**: refactor(sim): write trim-coverage's batch sanity point with the grid's batch writer
+- **Issue #813** (closed): Retire inline batch-sanity heredoc from sim/trim-coverage/run_klt_sim.sh into trim_coverage_klt.py
 - **Issue #810** (closed): TC companion seam test: bench-delegation assertIn is satisfied by the hook's comment, not only its call
 - **PR #812**: test: assert TC bench delegation as a command line, not a comment
 - **Issue #807** (closed): Share TC companion CLI/CSV plumbing and deduplicate method-symmetric companion tests
