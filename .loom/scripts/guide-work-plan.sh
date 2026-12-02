@@ -114,7 +114,36 @@ restore_base() {
     rm -f -- "$receipt" || return 1
 }
 
+# Gate a docs PR body (stdin) before publication (#792). HASH is the verified
+# staged-region hash from check-written (empty for an unchanged region). A
+# changed region needs exactly one machine-rendered `written` receipt line
+# carrying HASH; otherwise any receipt line must still have the anchored shape
+# the Judge and Champion gates match. Hand-typed lines (trailing period, prose
+# in place of a hash) are refused.
+verify_body() {
+    local hash=${1:-} body lines count anchor
+    body=$(cat) || return 1
+    lines=$(printf '%s\n' "$body" | grep -E '^- \*\*WORK_PLAN check\*\*' || true)
+    count=$(printf '%s' "$lines" | grep -c . || true)
+    if [[ -n $hash ]]; then
+        anchor="^- \*\*WORK_PLAN check\*\*: written \(render-hash $hash, [0-9TZ:-]+\)$"
+        if [[ $count == 1 ]] && printf '%s\n' "$lines" | grep -Eq "$anchor"; then return 0; fi
+        echo "PR body needs exactly one '- **WORK_PLAN check**: written (render-hash $hash, <UTC>)' line; build it with the Step 5 template, do not retype it." >&2
+        return 1
+    fi
+    [[ $count == 0 ]] && return 0
+    anchor='^- \*\*WORK_PLAN check\*\*: [^()]+ \(render-hash (none|[0-9a-f]{12}), [0-9TZ:-]+\)$'
+    if [[ $count == 1 ]] && printf '%s\n' "$lines" | grep -Eq "$anchor"; then return 0; fi
+    echo "PR body carries a WORK_PLAN check line off the anchored shape." >&2
+    return 1
+}
+
 case "${1:-}" in
+    verify-body)
+        [[ $# -le 2 ]] || exit 2
+        verify_body "${2:-}"
+        exit
+        ;;
     check-written)
         [[ $# == 2 ]] || exit 2
         check_written "$2"
@@ -145,7 +174,7 @@ case "${1:-}" in
         splice_region
         ;;
     *)
-        echo "Usage: guide-work-plan.sh reset | record OUTCOME HASH | splice < body | restore-base < body | check-written {worktree|staged}" >&2
+        echo "Usage: guide-work-plan.sh reset | record OUTCOME HASH | splice < body | restore-base < body | check-written {worktree|staged} | verify-body [HASH] < pr-body" >&2
         exit 2
         ;;
 esac

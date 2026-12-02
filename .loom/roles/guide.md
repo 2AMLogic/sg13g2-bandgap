@@ -2670,6 +2670,14 @@ PRBODY
   fi
   WORK_PLAN_CHECK_LINE="- **WORK_PLAN check**: ${wp_receipt:-NOT RUN} (render-hash ${wp_hash:-none}, $(date -u '+%Y-%m-%dT%H:%M:%SZ'))"
   DOCS_PR_BODY="${DOCS_PR_BODY/"@@WORK_PLAN_RECEIPT_LINE@@"/$WORK_PLAN_CHECK_LINE}"
+  # #792: the body must carry the machine-rendered line above, exactly once.
+  # A hand-typed variant (trailing period, "written by targeted edit") defeats
+  # the Judge/Champion docs-only gates, so refuse to publish one.
+  if ! printf '%s\n' "$DOCS_PR_BODY" | "$DOCS_WT/.loom/scripts/guide-work-plan.sh" verify-body "${staged_plan_hash:-}"; then
+    echo "Docs PR body failed the WORK_PLAN receipt check. Not publishing." >&2
+    ./.loom/scripts/docs-guide-lock.sh release
+    return 1
+  fi
 
   DOCS_PR_URL=$(cd "$DOCS_WT" && gh pr create \
     --title "docs: Guide document maintenance update" \
@@ -2715,6 +2723,11 @@ Step 5 shell loads the reader above and uses the same docs worktree as Step 3.
 Before committing a changed region, Step 5 verifies the durable `written`
 receipt against the staged content and uses that verified hash in the PR body.
 A tick with no recorded check emits `NOT RUN` with hash `none` when the region is unchanged.
+
+A docs PR body is always built by this template, including a manual or
+"targeted edit" tick: never retype the `WORK_PLAN check:` line or end it with
+punctuation. `guide-work-plan.sh verify-body` refuses to publish one that
+drifts off the anchored shape (#792).
 
 ### Document Maintenance Summary
 
