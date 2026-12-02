@@ -23,6 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixup_batch_report as fbr
+import klt_corner_bundle as bundle
 import submission_identity as si
 
 HARNESS = Path(__file__).resolve().parent
@@ -407,6 +408,40 @@ class PexMergeCallTests(TempDirCase):
             text = (SIM_DIR / exp / "run_klt_sim.sh").read_text()
             self.assertIn("harness/pex_runner.sh", text)
             self.assertNotIn("merge_batch_shards.py", text.replace("(sim/harness/merge_batch_shards.py)", ""))
+
+
+# --------------------------------------------------------------------------
+# Single-point runner's corner->section map (#814). run_one_point.sh carries
+# the last shell copy of the SG13G2 table that sim/lib/pvt_preflight.sh does
+# not own (the runner deliberately does not source that file), so its three
+# `declare -A` arrays are read back as data by the shared drift checker.
+# --------------------------------------------------------------------------
+
+SINGLE_POINT_RUNNER = SIM_DIR / "closed-loop-vref-boxtc-pretrim-aidsfree" / "run_one_point.sh"
+
+
+class SinglePointRunnerCornerMapTests(TempDirCase):
+    def test_runner_corner_sections_match_the_shared_mapping(self) -> None:
+        self.assertEqual(
+            bundle.sections_from_preflight(str(SINGLE_POINT_RUNNER)), bundle.CORNER_SECTIONS
+        )
+
+    def test_drifted_runner_copy_is_rejected_at_the_drifted_corner(self) -> None:
+        expected = bundle.CORNER_SECTIONS
+        text = SINGLE_POINT_RUNNER.read_text()
+        for drift, old, new in (
+            ("selects a different MOS section", "[sf]=mos_sf", "[sf]=mos_fs"),
+            ("loses its HBT section", "[sf]=hbt_typ ", ""),
+        ):
+            with self.subTest(drift):
+                self.assertIn(old, text)
+                copy = self.write("run_one_point.sh", text.replace(old, new, 1))
+                table = bundle.sections_from_preflight(str(copy))
+                self.assertNotEqual(table, expected)
+                self.assertEqual(
+                    {c for c in table.keys() | expected.keys() if table.get(c) != expected.get(c)},
+                    {"sf"},
+                )
 
 
 # --------------------------------------------------------------------------
