@@ -357,7 +357,8 @@ class TcCompanionSeamTests(TempDirCase):
                     script = (SIM_DIR / exp / "run_klt_sim.sh").read_text()
                     hook = script.split(
                         "pex_record_companion() {", 1)[1].split("\n}\n", 1)[0]
-                    self.assertIn(spec["runner"], hook)
+                    hook_lines = [line.strip() for line in hook.splitlines()]
+                    self.assertIn(spec["runner"], hook_lines)
                     # The formula must not be re-typed here -- that is the
                     # duplication #465 / #496 removed. No inline heredoc, no
                     # formula.
