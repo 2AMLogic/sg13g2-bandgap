@@ -11,6 +11,18 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-12-02
+
+- **Issue #799** (closed): Hoist inline re-derivation blocks from the active characterization spotcheck into spotcheck_common.py
+- **PR #800**: refactor: hoist inline re-derivation blocks from active spotcheck into spotcheck_common
+- **Issue #798** (closed): Split check_evidence_formats.py into sibling layout and sim-freshness modules
+- **PR #801**: refactor: split evidence checker into waiver, layout and sim-freshness modules
+- **Issue #788** (closed): Keep the tracker-state test offline when its mock GitHub CLI cannot execute
+- **PR #794**: fix: verify the tracker test mock before calling the helper
+- **Issue #790** (closed): Simplify the append-only fixture so both valid-base tests catch a missed edit
+- **PR #795**: test: require append-only diagnostics for the edited evidence CSV
+- **PR #793**: fix(guide): refuse docs PR bodies with an off-shape WORK_PLAN receipt
+
 ### 2026-12-01
 
 - **PR #776**: chore(loom): resync installed Loom to v0.20.59
@@ -499,17 +511,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #289** (closed): loop-gain bench: a single AC sweep can return a numerically corrupted solve that PASSes (36.3 deg / 43.9 deg were artifacts); add a solve-quality guard
 - **Issue #285** (closed): Trim row: should the ratified 1-point 27 °C trim become 2-point (room+hot) with the CTAT knob? It is the only measured path to ±0.5%
 - **Issue #271** (closed): Trim ladder costs real loop phase margin at wcs/125C/2.97V (36.3 deg vs 88.5 deg pre-trim)
-
-### 2026-10-02
-
-- **PR #281**: docs(sim/harness): disclose the .meas 6-s.f. precision ceiling and accept it
-- **PR #283**: docs: attribute the ±0.5% trimmed budget to DR-0011 in boxtc-trim README
-- **PR #284**: sim(269): aids-free pre-trim box-TC A/B — the ladder, not the aids, drives the <20 ppm/°C stretch miss
-- **PR #286**: sim(267)+spec(0013): measure every candidate second-trim knob's column, and decline the knob under the ratified 1-point Trim row
-- **PR #287**: feat: run the klt sim probe on the batch fleet (--batch)
-- **Issue #282** (closed): sim/closed-loop-vref-boxtc-trim/README.md attributes the ±0.5% budget to DR-0010 in one line and DR-0011 in another
-- **Issue #280** (closed): sim/harness: the klt sim path records one fewer significant figure than run_pvt_sweep.sh, undisclosed
-- **Issue #277** (closed): Infra: the EDA batch fleet image carries no ihp-sg13g2 PDK (and no OSDI build step), so klt sim cannot run this repo's corner grids
-- **Issue #269** (closed): TC row: the trim-bearing, aids-free core reads 20.2-45.7 ppm/C box TC - target still met, <20 ppm/C stretch is not
-- **Issue #267** (closed): Second trim degree of freedom: the 1-point R1 trim converts offset into TC at a measured 0.058%/code, which is what sets the trimmed line
 
