@@ -3,13 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-02T12:39:18Z (snapshot; compare against live labels)_
+_Generated: 2026-12-02T14:01:43Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#789**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 - **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal *(held: champion critical-file hold)*
 
 ## Very Important
@@ -44,20 +43,18 @@ Issues currently being built (`loom:building`).
 
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
 - **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
-- **#807**: Share TC companion CLI/CSV plumbing and deduplicate method-symmetric companion tests
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#821**: chore(loom): resync installed Loom to v0.20.69
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
 - **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#789**: chore(loom): resync installed Loom to v0.20.69 *(held: champion merge-risk hold)*
 - **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal — closes #797 *(held: champion critical-file hold)*
 
 ## Proposed
@@ -83,6 +80,9 @@ Issues carrying `loom:curated`.
 - **#708**: Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap *(hermit)* *(held)*
 - **#718**: Simplify the Python verdict-constant guard with ast.Store *(hermit)* *(held)*
 - **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)* *(held)*
+- **#816**: Consolidate remaining Monte Carlo klt-sim runner and harness plumbing *(hermit)*
+- **#818**: Use the shared template renderer for PEX batch decks and requests *(hermit)*
+- **#820**: Condense the caller documentation in pvt_sed_common.sh *(hermit)*
 
 ## Epics
 
@@ -92,15 +92,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 2 |
 | Very important | 1 |
 | Important | 3 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
+| In Progress (`loom:building`) | 2 |
 | Held, no other bucket | 10 |
-| PRs awaiting review | 0 |
-| Approved PRs awaiting merge | 3 |
+| PRs awaiting review | 1 |
+| Approved PRs awaiting merge | 2 |
 | Curated | 13 |
-| Architect / Hermit proposals | 3 |
+| Architect / Hermit proposals | 6 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
