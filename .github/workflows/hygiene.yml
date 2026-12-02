@@ -133,6 +133,38 @@ jobs:
         # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
         run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
 
+      - name: Install pinned loom-daemon for the Guide suites
+        # Issue #797: the receipt suite's guard-hook assertions (Guide Steps 3
+        # and 5) call loom-daemon; without it 2 of 109 fail. Pinned release,
+        # sha256 checked, installed into the runner's temp dir only.
+        run: |
+          v=0.20.59
+          want=b4ce4f6d5f56f9bda7b8ec28cb80bd70f23be6f4171e67facf5f47c4dca038ff
+          mkdir -p "$RUNNER_TEMP/loom-bin"
+          curl -fsSL -o "$RUNNER_TEMP/loom-bin/loom-daemon" \
+            "https://github.com/2AMLogic/loom/releases/download/v$v/loom-daemon-x86_64-unknown-linux-gnu"
+          echo "$want  $RUNNER_TEMP/loom-bin/loom-daemon" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/loom-bin/loom-daemon"
+          "$RUNNER_TEMP/loom-bin/loom-daemon" --version
+          echo "$RUNNER_TEMP/loom-bin" >> "$GITHUB_PATH"
+
+      - name: Pinned Guide shell suites pass
+        # Issue #797: .loom/resync-ignore declares these suites must pass on
+        # every checkout; it is the single source of the list. An empty
+        # selection, a missing file or a nonzero exit fails the step.
+        run: |
+          mapfile -t suites < <(sed -n 's|^\(scripts/tests/test-guide-[A-Za-z0-9._-]*\.sh\)$|.loom/\1|p' .loom/resync-ignore)
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo "no active scripts/tests/test-guide-*.sh pins in .loom/resync-ignore" >&2
+            exit 1
+          fi
+          for s in "${suites[@]}"; do
+            echo "::group::$s"
+            [ -f "$s" ] || { echo "missing pinned suite $s" >&2; exit 1; }
+            bash "$s" || { echo "FAILED: $s" >&2; exit 1; }
+            echo "::endgroup::"
+          done
+
       - name: Self-test wiring guard self-test
         # Issue #444: hermetic temp-git-repo cases for the guard below.
         run: python3 .github/scripts/test_check_selftests_wired.py
