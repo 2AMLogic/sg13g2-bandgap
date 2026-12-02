@@ -109,7 +109,10 @@ from seed_deck import fill_deck
 req = json.loads(fill_deck(pathlib.Path(tmpl).read_text(), {
     "@@BODY@@": body, "@@CORNER_BUNDLE@@": bundle}, "request"))
 req["corners"]["process"] = ["typ"]
-req["corners"].update(json.loads(extra))
+extra_corners = json.loads(extra)
+# Check the caller's values before the fixed sanity temperature replaces one.
+fill_deck(json.dumps(extra_corners), {}, "request")
+req["corners"].update(extra_corners)
 req["corners"]["temperature_c"] = [27]
 pathlib.Path(out).write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
 PY

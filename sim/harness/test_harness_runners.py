@@ -301,7 +301,7 @@ pex_sanity_local "$2" || exit $?
 
     def test_valid_request_bytes(self):
         supply = {"Vvdd": [3.3]}
-        run = self.run_sanity({"supply_v": supply})
+        run = self.run_sanity({"supply_v": supply, "temperature_c": [-40]})
         self.assertEqual(run.returncode, 0, run.stderr)
         expected = {"netlist": str(self.work / "body.spice"),
                     "models": {"lib": str(self.work / "sg13g2_corners.lib")},
@@ -325,6 +325,9 @@ pex_sanity_local "$2" || exit $?
 
     def test_unknown_token_in_extra_corners_stops_dispatch(self):
         self.assert_refused({"supply_v": {"@@EXTRA_TYPO@@": [3.3]}}, "@@EXTRA_TYPO@@")
+
+    def test_unknown_token_in_overridden_temperature_stops_dispatch(self):
+        self.assert_refused({"temperature_c": ["@@EXTRA_TYPO@@"]}, "@@EXTRA_TYPO@@")
 
 
 # --------------------------------------------------------------------------
