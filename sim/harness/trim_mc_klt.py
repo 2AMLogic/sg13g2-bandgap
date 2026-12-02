@@ -36,6 +36,7 @@ import json
 import math
 import re
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 # The deck's nodeset-seed contract lives in seed_deck.py (with the deck-template
@@ -158,22 +159,30 @@ def request_for(entries: list[dict], a: argparse.Namespace, backend: str | None,
     return req
 
 
-def write_requests(work: Path, stage: str, units: list[dict], a: argparse.Namespace) -> None:
+def write_requests(work: Path, stage: str, units: list[dict], a: argparse.Namespace, *,
+                   timeout_s: int = UNIT_TIMEOUT_S, sort_groups: bool = True) -> None:
     """Chunk UNITS ({point, draw, id, text}) into one decks request per
-    (point, DRAWS_PER_REQUEST draws); write decks + requests + a manifest."""
+    (point, DRAWS_PER_REQUEST draws); write decks + requests + a manifest
+    (the request-writing half both Monte Carlo campaigns share, issue #816).
+    `timeout_s` is each deck's and the request's unit timeout (each module
+    keeps its own UNIT_TIMEOUT_S knob, #463). `sort_groups` orders the
+    manifest by (point, chunk): this campaign's POINTS already iterate in
+    that order, vref_mc_klt's do not (nominal leads), so it passes False and
+    keeps its own POINTS order."""
     (work / "decks").mkdir(parents=True, exist_ok=True)
     groups: dict[tuple[str, int], list[dict]] = {}
     for u in units:
         groups.setdefault((u["point"], u["draw"] // a.draws_per_request), []).append(u)
     manifest = []
-    for (point, chunk), members in sorted(groups.items()):
+    ordered = sorted(groups.items()) if sort_groups else groups.items()
+    for (point, chunk), members in ordered:
         stem = f"request-{stage}-{point}-{chunk:02d}"
         entries = []
         for u in members:
             rel = f"decks/{u['id']}.spice"
             (work / rel).write_text(u["text"])
-            entries.append({"id": u["id"], "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
-        req = request_for(entries, a, None)
+            entries.append({"id": u["id"], "deck": rel, "timeout_s": timeout_s})
+        req = request_for(entries, a, None, timeout_s=timeout_s)
         (work / f"{stem}.json").write_text(json.dumps(req, indent=2) + "\n")
         manifest.append({"request": f"{stem}.json", "stem": stem, "point": point,
                          "ids": [u["id"] for u in members]})
@@ -550,54 +559,83 @@ def check_sanity(a: argparse.Namespace) -> None:
     print("  sanity gate: PASS")
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
+# --------------------------------------------------------------------- CLI
+# The flag registration both Monte Carlo CLIs share (issue #816, extending
+# the #463/#702 seam): each campaign's main() builds its own subparsers and
+# adds only its campaign-specific flags around these. vref_mc_klt.py's
+# prepare takes --probe / --probe-backend, trim_mc_klt.py's --stage / --codes
+# / --sanity-backend, and only this assemble takes --fit-artifacts.
 
-    def common(p, *names):
-        for n in names:
-            p.add_argument(f"--{n}", required=True)
+def add_required_args(p: argparse.ArgumentParser, *names: str) -> None:
+    """One required `--NAME` flag per name."""
+    for n in names:
+        p.add_argument(f"--{n}", required=True)
 
-    p = sub.add_parser("prepare")
-    p.add_argument("--stage", choices=("sanity", "fit", "verify"), required=True)
-    common(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk", "local-pdk-root",
-           "local-osdi-dir")
+
+def add_prepare_args(p: argparse.ArgumentParser, fn: Callable[[argparse.Namespace], None]) -> None:
+    """The 14 `prepare` flags both campaigns take, and FN as the handler."""
+    add_required_args(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk",
+                      "local-pdk-root", "local-osdi-dir")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--n", type=int, default=300)
-    p.add_argument("--codes")
     p.add_argument("--batch-pdk-root", default="/opt/pdk")
     p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
     p.add_argument("--provision")
-    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
     p.add_argument("--draws-per-request", type=int, default=DRAWS_PER_REQUEST)
     p.add_argument("--capacity-wait-s", type=float, default=1800)
-    p.set_defaults(fn=prepare)
+    p.set_defaults(fn=fn)
 
-    p = sub.add_parser("codes")
-    common(p, "work", "artifacts")
-    p.add_argument("--n", type=int, default=300)
-    p.set_defaults(fn=codes)
 
-    p = sub.add_parser("assemble")
-    common(p, "work", "artifacts", "fit-artifacts", "template", "seed-csv", "msense-w",
-           "dut-sha", "pdk", "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
+def add_assemble_args(p: argparse.ArgumentParser, fn: Callable[[argparse.Namespace], None]) -> None:
+    """The `assemble` flags both campaigns take, and FN as the handler."""
+    add_required_args(p, "work", "artifacts", "template", "seed-csv", "msense-w", "dut-sha",
+                      "pdk", "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--n", type=int, default=300)
     p.add_argument("--klt-version", default=None)
     p.add_argument("--job-log")
     p.add_argument("--batch-pdk-root", default="/opt/pdk")
     p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.set_defaults(fn=assemble)
+    p.set_defaults(fn=fn)
 
+
+def add_spec_subparser(sub, fn: Callable[[argparse.Namespace], None]) -> argparse.ArgumentParser:
+    """The `spec` subcommand both campaigns share: the record-spec template,
+    the XMSENSE width, the draw count and the output path. FN is the
+    campaign's own spec filler (each derives its corner labels from its own
+    point set)."""
     p = sub.add_parser("spec")
     p.add_argument("spec")
     p.add_argument("--msense-w", required=True)
     p.add_argument("--n", type=int, required=True)
     p.add_argument("-o", "--output", required=True)
-    p.set_defaults(fn=spec)
+    p.set_defaults(fn=fn)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("prepare")
+    p.add_argument("--stage", choices=("sanity", "fit", "verify"), required=True)
+    add_prepare_args(p, prepare)
+    p.add_argument("--codes")
+    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
+
+    p = sub.add_parser("codes")
+    add_required_args(p, "work", "artifacts")
+    p.add_argument("--n", type=int, default=300)
+    p.set_defaults(fn=codes)
+
+    p = sub.add_parser("assemble")
+    add_assemble_args(p, assemble)
+    add_required_args(p, "fit-artifacts")
+
+    add_spec_subparser(sub, spec)
 
     p = sub.add_parser("check-sanity")
-    common(p, "artifacts", "anchor-csv")
+    add_required_args(p, "artifacts", "anchor-csv")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--tol", type=float, default=5e-4)
     p.set_defaults(fn=check_sanity)

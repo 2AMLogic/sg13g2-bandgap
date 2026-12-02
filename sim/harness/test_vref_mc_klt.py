@@ -3,7 +3,11 @@
 
 from __future__ import annotations
 
+import csv
+import json
+import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -12,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import enrich_pvt_report as epr  # noqa: E402
 import trim_mc_klt as tm  # noqa: E402
 import vref_mc_klt as vm  # noqa: E402
+from test_harness_runners import IDENTITY_ENTRY  # noqa: E402
 
 TEMPLATE = ("* point=@@POINT_LABEL@@ draw=@@DRAW_INDEX@@ temp=@@TEMP_C@@\n.options rndseed=@@SEED@@\n"
             ".nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@\n"
@@ -89,9 +94,12 @@ class SharedSeamTests(unittest.TestCase):
     PDK corner sections -- so identity, not equality, is what is asserted."""
 
     #: Names this module is required to take from trim_mc_klt, not define
-    #: (the request/report/spec mechanics joined the seam in #702).
+    #: (the request/report/spec mechanics joined the seam in #702; the
+    #: request-writing loop and the CLI flag registration in #816).
     IMPORTED = ("sections_for", "make_ctx", "op_value", "Results", "BAD_LOG", "SEED_FIELDS",
-                "request_for", "build_report", "fill_record_spec")
+                "request_for", "build_report", "fill_record_spec", "write_requests",
+                "add_required_args", "add_prepare_args", "add_assemble_args",
+                "add_spec_subparser")
     #: Names it must not hold a copy of; it reaches these through sections_for.
     NOT_COPIED = IMPORTED + ("HBT", "MOS", "RES", "load_seeds")
 
@@ -119,6 +127,101 @@ class SharedSeamTests(unittest.TestCase):
             tm.sections("bcs_125")      # a vref-only point
         with self.assertRaises(KeyError):
             vm.sections("bcs")          # a trim-only point
+
+
+class PrepareCliTests(unittest.TestCase):
+    """`vref_mc_klt.py prepare` through its real argv (the flag registration
+    it now takes from trim_mc_klt, #816) writes the chunked `decks` requests
+    and a manifest in THIS module's POINTS order -- write_requests with
+    sort_groups=False, which the trim campaign does not use."""
+
+    def test_prepare_cli_chunks_per_point_and_keeps_this_modules_points_order(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / "t.tmpl").write_text(TEMPLATE)
+            seed_csv = work / "s.csv"
+            with seed_csv.open("w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["corner_label", "temp_c", "vdd_v", "status", "fb_final_v",
+                            "sns1_final_v", "sns2_final_v", "vref_final_v"])
+                for c in ("typ", "bcs", "wcs"):
+                    for t in (-40, 27, 125):
+                        w.writerow([c, str(t), "3.30", "PASS", "2", "0.7", "0.7", "1.05"])
+            rc = vm.main([
+                "prepare", "--work", str(work), "--template", str(work / "t.tmpl"),
+                "--seed-csv", str(seed_csv), "--msense-w", "10u", "--dut-sha", "s",
+                "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
+                "--seed", "1", "--n", "3", "--draws-per-request", "2",
+                "--batch-pdk-root", "/opt/pdk", "--batch-osdi-dir", "/opt/o",
+                "--provision", "/prov.sh", "--capacity-wait-s", "60"])
+            self.assertEqual(rc, 0)
+            # 3 draws at 2 per request -> 2 chunks per point; nominal leads, as POINTS does.
+            manifest = json.loads((work / "manifest-mc.json").read_text())
+            self.assertEqual([(e["point"], e["stem"]) for e in manifest[:3]],
+                             [("nominal", "request-mc-nominal-00"),
+                              ("nominal", "request-mc-nominal-01"),
+                              ("negctrl", "request-mc-negctrl-00")])
+            self.assertEqual(len(manifest), 2 * len(vm.POINTS))
+            req = json.loads((work / "request-mc-nominal-00.json").read_text())
+            self.assertEqual([u["id"] for u in req["decks"]], ["mc_nominal_0", "mc_nominal_1"])
+            self.assertEqual(req["options"], {"timeout_s": vm.UNIT_TIMEOUT_S})
+            self.assertEqual(req["backend"], "batch")
+            self.assertEqual(req["batch"]["capacity_wait_s"], 60)
+            self.assertIn("point=nominal", (work / "decks" / "mc_nominal_0.spice").read_text())
+
+
+class RunnerSeamTests(unittest.TestCase):
+    """Issue #816: both Monte Carlo runners take their prepare / submit /
+    record steps from sim/harness/mc_runner.sh, which takes the seed-record
+    lookup and dut_git_sha from klt_sim_preamble.sh -- the #739 cleanup the
+    trim runner had missed: a bare, locale-sensitive `ls | sort | tail -1`
+    that could select a *-tc.csv companion, and a shadowing dut_git_sha()."""
+
+    SIM = Path(__file__).resolve().parents[1]
+    RUNNERS = ("closed-loop-vref-mc", "closed-loop-vref-trim-mc")
+
+    def script(self, rel: str) -> str:
+        return (self.SIM / rel).read_text()
+
+    def test_both_runners_source_mc_runner_after_pex_runner(self):
+        for exp in self.RUNNERS:
+            with self.subTest(runner=exp):
+                script = self.script(f"{exp}/run_klt_sim.sh")
+                self.assertIn('source "${HARNESS_DIR}/mc_runner.sh"', script)
+                # mc_runner.sh builds on pex_runner.sh's setup (KLT_BIN, BATCH_PDK_ROOT, WORK).
+                self.assertLess(script.index("harness/pex_runner.sh"),
+                                script.index('source "${HARNESS_DIR}/mc_runner.sh"'))
+                # The re-typed steps are gone, not merely wrapped.
+                for retired in ("_prepare() {", "_stage() {", "_record() {",
+                                '"${SUBMIT_KLT}" sim --batch-set'):
+                    self.assertNotIn(retired, script)
+
+    def test_the_trim_runner_delegates_its_seed_record_and_dut_sha(self):
+        script = self.script("closed-loop-vref-trim-mc/run_klt_sim.sh")
+        # #739's retired lookup: unfiltered and locale-sensitive.
+        self.assertNotIn("| sort | tail -1", script)
+        # klt_sim_preamble.sh's dut_git_sha (sourced through pex_runner.sh) is not shadowed...
+        self.assertNotIn("dut_git_sha() {", script)
+        # ...and is still what the record's seed provenance is read through.
+        self.assertIn('seeds=${SEED_CSV##*/}@$(dut_git_sha "${SEED_CSV#"${REPO_ROOT}/"}")', script)
+        # The lookup the runner reaches instead lives once, in the shared helper.
+        helper = self.script("harness/mc_runner.sh")
+        self.assertIn("klt_sim_newest_seed_csv || exit $?", helper)
+        self.assertNotIn("| sort | tail -1", helper)
+
+    def test_no_bare_seed_record_lookup_remains_under_sim(self):
+        pattern = re.compile(r"closed-loop-startup/records/.*\|\s*sort\s*\|\s*tail")
+        for script in sorted(self.SIM.rglob("*.sh")):
+            with self.subTest(script=str(script.relative_to(self.SIM))):
+                self.assertIsNone(pattern.search(script.read_text()))
+
+    def test_the_mc_runner_stays_outside_the_identity_scaffold(self):
+        # The issue's explicit boundary: the Monte Carlo runners ride klt's own
+        # --resume, so neither they nor their shared helper may grow an identity
+        # list or a *_main dispatch entry (test_harness_runners.py, IDENTITY_ENTRY).
+        for rel in ("harness/mc_runner.sh", *(f"{e}/run_klt_sim.sh" for e in self.RUNNERS)):
+            with self.subTest(script=rel):
+                self.assertIsNone(IDENTITY_ENTRY.search(self.script(rel)))
 
 
 if __name__ == "__main__":
