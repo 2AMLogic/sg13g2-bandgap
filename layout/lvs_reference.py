@@ -478,6 +478,32 @@ def _resolve_metal_option_subckt(
     return out
 
 
+def _apply_merge_aliases(device_lines: list[str], merge: _Merge, pdk: str) -> list[str]:
+    """The final pass :func:`convert_with_metal_options` and :func:`flatten`
+    share: resolve the completed net-merge aliases onto every device's nodes
+    and emit each card in the selected LVS dialect through
+    :func:`_convert_device_line`.
+
+    Call it only once the caller has collected *every* device line and strap
+    connection into ``merge``: a shorted class can reach out of the
+    metal-option subckt into its parent (``tn0`` is both the trim's ``in``
+    port and ``bandgap_core``'s own R1 end-B node), so aliasing any earlier
+    would leave a parent device on the stale net name.
+    """
+    aliases = merge.alias_map()
+    out: list[str] = []
+    for line in device_lines:
+        instance, nodes, model, params = _parse_device_line(line)
+        renamed = [aliases.get(n, n) for n in nodes]
+        param_str = " ".join(f"{k}={v}" for k, v in params.items())
+        out.append(
+            _convert_device_line(
+                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
+            )
+        )
+    return out
+
+
 def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list[str]:
     """:func:`convert`, extended to a netlist carrying metal-option subckts.
 
@@ -540,16 +566,7 @@ def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list
         else:
             device_lines.append(line)
 
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
@@ -819,16 +836,7 @@ def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
     # convert_with_metal_options() does it last: a shorted class can reach
     # out of the metal-option subckt into its parent (`tn0` is both the
     # trim's `in` port and `bandgap_core`'s own R1 end-B node).
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
