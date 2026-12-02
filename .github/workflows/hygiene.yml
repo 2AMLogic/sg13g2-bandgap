@@ -49,6 +49,9 @@ jobs:
       - name: Evidence directories follow README.md convention
         run: .github/scripts/check-repo-structure.sh
 
+      - name: Tracker suite rejects an unusable mock GitHub CLI
+        run: python3 .github/scripts/test_tracker_state_fixture.py
+
       - name: Evidence-format checker self-test
         # Runs first: a format checker that cannot fail is indistinguishable
         # from no checker at all, so prove it still rejects each defect class

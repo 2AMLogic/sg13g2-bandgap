@@ -96,7 +96,8 @@ if [[ ! -x "$SCRIPT" ]]; then
     exit 2
 fi
 
-STUB_DIR="$(mktemp -d)"
+STUB_DIR="$(mktemp -d)" || exit 2
+STUB_DIR="$(CDPATH='' cd -- "$STUB_DIR" && pwd -P)" || exit 2
 trap 'rm -rf "$STUB_DIR" 2>/dev/null || true' EXIT
 
 # --- Stub gh on PATH ---------------------------------------------------
@@ -117,6 +118,10 @@ trap 'rm -rf "$STUB_DIR" 2>/dev/null || true' EXIT
 cat > "$STUB_DIR/gh" <<'STUB'
 #!/usr/bin/env bash
 D="${LOOM_TEST_STUB_DIR:?stub gh: LOOM_TEST_STUB_DIR not set}"
+if [[ "$1" == "--tracker-test-probe" ]]; then
+  printf '%s\n' "$0"
+  exit 0
+fi
 if [[ "$1" == "api" ]]; then
   shift
   method="GET"
@@ -259,6 +264,16 @@ chmod +x "$STUB_DIR/github-app-token.sh"
 export LOOM_TEST_STUB_DIR="$STUB_DIR"
 export PATH="$STUB_DIR:$PATH"
 export LOOM_GITHUB_APP_SCRIPT="$STUB_DIR/github-app-token.sh"
+
+# On a noexec mount, PATH lookup can skip our mock and find the installed gh.
+if [[ "$(command -v gh)" != "$STUB_DIR/gh" ]]; then
+    echo "FATAL: gh does not resolve to the tracker test mock at $STUB_DIR/gh" >&2
+    exit 2
+fi
+if ! probe="$("$STUB_DIR/gh" --tracker-test-probe)" || [[ "$probe" != "$STUB_DIR/gh" ]]; then
+    echo "FATAL: tracker test mock at $STUB_DIR/gh failed its execution probe" >&2
+    exit 2
+fi
 
 reset_state() {
     rm -f "$STUB_DIR"/comments.json "$STUB_DIR"/comments-fail
