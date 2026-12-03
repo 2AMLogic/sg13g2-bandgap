@@ -24,6 +24,16 @@
 # file (#661). Sourced after pex_runner.sh, which builds IDENT_ARGS.
 IDENT_ARGS+=(--extra "${HARNESS_DIR}/enrich_pvt_report.py")
 
+# Both companion helpers below pick their record through the shared
+# klt_sim_preamble.sh lookup (issue #836), which pex_runner.sh has already
+# sourced by the time a bench reaches this file. The harness self-test
+# sources this file on its own, so the lookup is sourced here when missing;
+# the preamble only defines functions, so sourcing it twice is inert.
+if ! declare -F klt_sim_newest_record_csv >/dev/null; then
+  # shellcheck source=klt_sim_preamble.sh
+  source "${HARNESS_DIR}/klt_sim_preamble.sh"
+fi
+
 check_anchors() {  # $1 = report json
   python3 "${HARNESS_DIR}/sanity_anchors.py" "$1" \
     --anchor "vref_3ms_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" \
@@ -35,9 +45,11 @@ pex_boxtc_companion() {
   # disclosure and justification policy as the committed records (box =
   # (vmax-vmin)/(span*v27), span = 165 C over the -40..125 grid). The
   # derivation itself lives in sim/harness/boxtc_companion.py, which the
-  # harness self-test covers; this picks the newest minted record, skipping
-  # the companions a previous run derived from it.
-  CSV="$(ls -t "${EXP_DIR}"/records/*.csv | grep -v -e '-boxtc.csv' -e '-tc.csv' | head -1)"
+  # harness self-test covers; this picks the newest minted record, newest
+  # by filename and with every companion kind skipped, through
+  # klt_sim_preamble.sh's klt_sim_newest_record_csv (issue #836).
+  local CSV
+  klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?
   python3 "${HARNESS_DIR}/boxtc_companion.py" "${CSV}" "${CSV%.csv}-boxtc.csv"
 }
 
@@ -46,10 +58,10 @@ pex_endpoint_tc_companion() {
   # slope over the -40/125 C endpoints, same disclaimer as the committed
   # records. The derivation itself lives in sim/harness/tc_companion.py,
   # which the harness self-test covers; this picks the newest minted record,
-  # skipping the companions a previous run derived from it. The
-  # -vs-schematic exclusion is a no-op on the schematic bench: only the
-  # extracted benches mint those.
-  CSV="$(ls -t "${EXP_DIR}"/records/*.csv | grep -v -e '-tc.csv' -e '-vs-schematic' | head -1)"
+  # newest by filename and with every companion kind skipped, through
+  # klt_sim_preamble.sh's klt_sim_newest_record_csv (issue #836).
+  local CSV
+  klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?
   python3 "${HARNESS_DIR}/tc_companion.py" "${CSV}" "${CSV%.csv}-tc.csv"
 }
 

@@ -532,12 +532,20 @@ python3 sim/harness/boxtc_companion.py <records/id.csv> <records/id-boxtc.csv>
 ```
 
 `pex_vref_runner.sh`'s `pex_boxtc_companion` picks the newest minted record
-(skipping the companions an earlier run derived from it) and invokes the
-module; each bench's `pex_record_companion` hook is a one-line delegation to
-it. **The hook itself stays per-experiment**, because the three hooks'
-input filters differ on purpose. The endpoint-method benches delegate the
-same way to their own module: [`tc_companion.py`](tc_companion.py) behind
-`pex_vref_runner.sh`'s `pex_endpoint_tc_companion` (issue #496). The two
+and invokes the module; each bench's `pex_record_companion` hook is a
+one-line delegation to it. **The hook itself stays per-experiment**: it is
+the per-bench seam that names the method, box or endpoint. The record pick
+is not the hooks' own, though: both companion helpers take it from
+`klt_sim_preamble.sh`'s `klt_sim_newest_record_csv`, the same lookup the
+seeded benches' startup record comes through (`klt_sim_newest_seed_csv`).
+It is newest by *filename*, never by mtime -- a fresh checkout stamps every
+record at once, and the retired `ls -t | head -1` broke that tie on the
+*oldest* record, whose companion then minted over the newest one's (issue
+#836) -- and it skips every companion kind (`-boxtc.csv`, `-tc.csv`,
+`-vs-schematic*`), so neither helper keeps a private input filter. The
+endpoint-method benches delegate the same way to their own module:
+[`tc_companion.py`](tc_companion.py) behind `pex_vref_runner.sh`'s
+`pex_endpoint_tc_companion` (issue #496). The two
 *methods* remain distinct derivations -- box = worst-case spread, endpoint
 = two-point slope -- each with its own module, helper and companion file;
 only the duplicated bodies were collapsed. Since #807 the two modules also
@@ -588,9 +596,10 @@ python3 sim/harness/tc_companion.py <records/id.csv> <records/id-tc.csv>
 ```
 
 `pex_vref_runner.sh`'s `pex_endpoint_tc_companion` picks the newest minted
-record (skipping the companions an earlier run derived from it) and invokes
-the module; each bench's `pex_record_companion` hook is a one-line delegation
-to it. The companion is informal evidence on purpose -- no `status` column,
+record through the same shared filename-ordered lookup as the box helper
+above (`klt_sim_newest_record_csv`, issue #836) and invokes the module; each
+bench's `pex_record_companion` hook is a one-line delegation to it. The
+companion is informal evidence on purpose -- no `status` column,
 no `.md` sibling, not the ratified TC row the box method carries -- so
 nothing validates it in CI, which is why the golden test is load-bearing.
 

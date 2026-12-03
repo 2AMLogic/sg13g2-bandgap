@@ -143,33 +143,44 @@ klt_sim_read_msense_width() {  # NETLIST
   fi
 }
 
-# --- startup seed record --------------------------------------------------------
-# Sets SEED_CSV to sim/closed-loop-startup's newest committed record, where
-# the seeded benches' .nodeset values come from, and returns 3 -- this
-# preamble's return-not-exit contract -- when there is none. Newest is by
-# filename, never mtime: record ids lead with a UTC timestamp, so in byte
+# --- newest record in a records/ dir -------------------------------------------
+# Sets OUT_VAR to the newest primary CSV under RECORDS_DIR and returns 3 --
+# this preamble's return-not-exit contract -- when there is none. LABEL
+# (default "record") names the missing thing in that diagnostic. Newest is
+# by filename, never mtime: record ids lead with a UTC timestamp, so in byte
 # order the lexicographic tail IS the newest record, whereas a fresh
 # checkout stamps every record at once and leaves the choice to checkout
-# order (pex_ac_runner.sh's own mtime-ordered pick, issue #740). The
-# *-tc.csv / *-vs-schematic* companions a previous enrichment derives from
-# a record are skipped and the sort is the C locale's -- the same lookup as
-# seed_deck.py's newest_seed_csv (#486/#707). Under en_US.UTF-8 a companion
-# can sort after its seed, so an unfiltered `sort | tail -1` can select the
-# companion (#739). Pure shell on purpose: the identity coverage probe runs
-# these runners with a stubbed python3.
-klt_sim_newest_seed_csv() {
+# order -- `ls -t` breaks that tie alphabetically ascending, i.e. on the
+# OLDEST record (pex_ac_runner.sh's own mtime-ordered pick, issue #740; the
+# two TC companions' picks, issue #836). Every companion a previous run
+# derives from a record is skipped -- *-tc.csv, *-boxtc.csv and the
+# *-vs-schematic* comparison -- and the sort is the C locale's, the same
+# lookup as seed_deck.py's newest_seed_csv (#486/#707). Under en_US.UTF-8 a
+# companion can sort after its seed, so an unfiltered `sort | tail -1` can
+# select the companion (#739). Pure shell on purpose: the identity coverage
+# probe runs these runners with a stubbed python3.
+klt_sim_newest_record_csv() {  # RECORDS_DIR OUT_VAR [LABEL]
+  local records_dir="$1" out_var="$2" label="${3:-record}"
   local cand
   local cands=()
-  for cand in "${SIM_DIR}/closed-loop-startup/records/"*.csv; do
+  for cand in "${records_dir}/"*.csv; do
     [[ -f "${cand}" ]] || continue
-    case "${cand##*/}" in *-tc.csv|*-vs-schematic*) continue ;; esac
+    case "${cand##*/}" in *-boxtc.csv|*-tc.csv|*-vs-schematic*) continue ;; esac
     cands+=("${cand}")
   done
   if [[ ${#cands[@]} -eq 0 ]]; then
-    echo "run_klt_sim.sh: no seed record in ${SIM_DIR}/closed-loop-startup/records/" >&2
+    echo "run_klt_sim.sh: no ${label} in ${records_dir}/" >&2
     return 3
   fi
-  SEED_CSV="$(printf '%s\n' "${cands[@]}" | LC_ALL=C sort | tail -1)"
+  printf -v "${out_var}" '%s' "$(printf '%s\n' "${cands[@]}" | LC_ALL=C sort | tail -1)"
+}
+
+# --- startup seed record --------------------------------------------------------
+# Sets SEED_CSV to sim/closed-loop-startup's newest committed record, where
+# the seeded benches' .nodeset values come from: the shared newest-record
+# lookup (#739/#740) over that experiment's records/.
+klt_sim_newest_seed_csv() {
+  klt_sim_newest_record_csv "${SIM_DIR}/closed-loop-startup/records" SEED_CSV "seed record"
 }
 
 # PATH's most recent commit's short SHA (PATH a repo-relative git pathspec,
