@@ -64,11 +64,9 @@ fi
 OSDI_DIR="${SG13G2_OSDI_DIR:-${PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi}"
 
 # dut_git_sha PATH
-#   Prints PATH's most recent commit's short SHA (PATH is a repo-relative git
-#   pathspec, resolved against REPO_ROOT), or "unknown" if PATH has no git
-#   history or git itself fails. Callers stamping a second/third provenance
-#   file (bandgap_amp, bandgap_startup, a layout GDS) call this instead of
-#   re-deriving DUT_GIT_SHA's one-liner inline.
+#   Runs git log from REPO_ROOT and prints the short SHA of the latest commit
+#   touching PATH. Prints nothing if the log succeeds with no matching commit,
+#   or "unknown" if git log fails.
 dut_git_sha() {
   git -C "${REPO_ROOT}" log -1 --format=%h -- "$1" 2>/dev/null || echo unknown
 }

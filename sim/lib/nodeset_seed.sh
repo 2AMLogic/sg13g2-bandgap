@@ -25,14 +25,11 @@
 # script name.
 caller_name="$(basename "${BASH_SOURCE[1]}")"
 
-# The most recent committed sim/closed-loop-startup record (why this
-# cross-experiment read is necessary: sim/loop-gain-phase-margin/README.md,
-# "Nodeset provenance"). The *-tc.csv / *-vs-schematic* companions a previous
-# enrichment derives from a record are skipped and the sort is the C locale's
-# -- the same lookup as sim/harness/seed_deck.py's newest_seed_csv and
-# sim/harness/pex_ac_runner.sh. Record ids lead with a UTC timestamp, so the
-# last filename in byte order is the newest seed; under en_US.UTF-8 a
-# companion can sort after its seed (#739).
+# Select the newest sim/closed-loop-startup seed CSV on disk, including
+# untracked files. Skip *-tc.csv and *-vs-schematic* companions and take the
+# last filename in LC_ALL=C byte order (#739). Record IDs start with a UTC
+# timestamp. A selected path with no Git history leaves SEED_GIT_SHA empty.
+# See "Nodeset provenance" in sim/loop-gain-phase-margin/README.md.
 SEED_CSV="$(
   cands=()
   for cand in "${SIM_DIR}/closed-loop-startup/records/"*.csv; do
