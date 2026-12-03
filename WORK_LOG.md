@@ -11,8 +11,17 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+### 2026-12-03
+
+- **Issue #834** (closed): Condense the caller documentation in pvt_verdict_common.sh
+- **PR #838**: docs: condense pvt_verdict_common.sh comments to per-helper contracts
+- **Issue #830** (closed): Render the remaining sim/harness request templates through seed_deck.fill_deck
+- **PR #832**: fix: reject unfilled tokens in trim and PEX sanity requests
+
 ### 2026-12-02
 
+- **Issue #708** (closed): Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap
+- **PR #833**: fix: explain how to install the missing OSDI extractor
 - **PR #828**: test: detect Python verdict constant assignments with the AST
 - **Issue #718** (closed): Simplify the Python verdict-constant guard with ast.Store
 - **PR #825**: refactor: share the Monte Carlo klt-sim runner body and CLI plumbing
@@ -522,14 +531,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 ### 2026-10-04
 
 - **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)
-
-### 2026-10-03
-
-- **PR #288**: spec(0014): keep the 1-point 27 °C Trim row explicitly (no hot insertion, no CTAT knob)
-- **PR #290**: sim(loop-gain): trim-code axis of phase margin; 36.3 deg is a corrupted AC solve, accept and disclose (#271)
-- **PR #291**: sim(loop-gain): solve-quality gate and guarded 45-point record (#289)
-- **PR #292**: sim(tools): PEX netlist-body generator for bandgap_core (part of #278)
-- **Issue #289** (closed): loop-gain bench: a single AC sweep can return a numerically corrupted solve that PASSes (36.3 deg / 43.9 deg were artifacts); add a solve-quality guard
-- **Issue #285** (closed): Trim row: should the ratified 1-point 27 °C trim become 2-point (room+hot) with the CTAT knob? It is the only measured path to ±0.5%
-- **Issue #271** (closed): Trim ladder costs real loop phase margin at wcs/125C/2.97V (36.3 deg vs 88.5 deg pre-trim)
 
