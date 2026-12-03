@@ -13,6 +13,14 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-03
 
+- **Issue #738** (closed): Retire scheduled sticky-label checks for closed tracker #4
+- **PR #826**: ci: run sticky-label repair on dispatch and qualifying pushes
+- **Issue #797** (closed): Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
+- **PR #805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal
+- **Issue #844** (closed): Share the staged netlist include rewrite so the batch probe accepts quoted paths
+- **PR #847**: fix: share the staged-include rewrite so the batch probe accepts quoted paths
+- **Issue #846** (closed): Derive LVS internal net scopes from the existing ownership map
+- **PR #850**: refactor: derive LVS internal net scopes from the ownership map
 - **Issue #836** (closed): Retire ls -t record selection in pex_vref_runner.sh onto a shared C-locale helper in klt_sim_preamble.sh
 - **PR #840**: fix: pick the TC companions' record by filename through the shared preamble lookup
 - **Issue #841** (closed): Condense stale pre-fold floorplan and LVS notes in the SG13CMOS5L startup generator
