@@ -711,20 +711,11 @@ def _internal_net_scopes(
             for node in d_nodes:
                 if node not in ports:
                     owners.setdefault(node, set()).add(instance)
-    scopes: dict[tuple[str, str], str] = {}
-    for instance, _call_nodes, subckt_name in calls:
-        child = subckts[subckt_name]
-        ports = set(child["ports"])
-        for device_line in child["lines"]:
-            if not device_line.startswith("X"):
-                continue
-            _d_instance, d_nodes, _d_model, _d_params = _parse_device_line(device_line)
-            for node in d_nodes:
-                if node not in ports and (instance, node) not in scopes:
-                    scopes[(instance, node)] = (
-                        node if len(owners[node]) <= 1 else f"{instance}.{node}"
-                    )
-    return scopes
+    return {
+        (instance, node): node if len(instances) <= 1 else f"{instance}.{node}"
+        for node, instances in owners.items()
+        for instance in instances
+    }
 
 
 def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
