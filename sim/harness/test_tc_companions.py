@@ -18,12 +18,12 @@ directory: no ngspice, no PDK, no network, and nothing under sim/ is written.
 from __future__ import annotations
 
 import csv
+import io
 import os
 import re
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -108,18 +108,42 @@ def write_record(path: Path, fieldnames: list[str], rows: list[dict]) -> None:
         w.writerows(rows)
 
 
+def shifted_record(data: bytes, delta_v: float = 0.01) -> bytes:
+    """A committed record's bytes with every vref_3ms_v shifted: a different,
+    still healthy, record for a lookup test to lose against -- same columns,
+    same PASS rows, a companion of its own."""
+    reader = csv.DictReader(io.StringIO(data.decode("utf-8")))
+    rows = list(reader)
+    for row in rows:
+        row["vref_3ms_v"] = repr(float(row["vref_3ms_v"]) + delta_v)
+    out = io.StringIO(newline="")
+    w = csv.DictWriter(out, fieldnames=reader.fieldnames, lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    return out.getvalue().encode("utf-8")
+
+
 RECORD_FIELDS = ["corner_label", "vdd_v", "temp_c", "vref_3ms_v", "status"]
 
 #: The endpoint grid, as a healthy record writes it.
 ENDPOINT_POINTS = [(-40, 1.04695), (27, 1.04705), (125, 1.04201)]
 
+#: Every companion kind a previous run leaves beside a record: the two TC
+#: derivations and the extracted benches' -vs-schematic comparison. The
+#: shared record lookup (issue #836) skips all of them for both methods.
+COMPANION_SUFFIXES = ("-tc.csv", "-boxtc.csv", "-vs-schematic.csv",
+                      "-vs-schematic-boxtc.csv")
+
+#: How each shell helper picks its record (issue #836): the shared
+#: klt_sim_preamble.sh lookup, newest by filename, returning non-zero -- here
+#: 3 -- when the records dir holds no record, which the helper passes on.
+RECORD_LOOKUP = 'klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?'
+
 #: Each companion by method, with everything the method-symmetric tests need
 #: to drive one: the module and its script, the benches with the record each
 #: committed, the companion's suffix and header, the shell helper that mints
-#: it and the input filter that keeps it from consuming a previous run's
-#: output, the companion kinds such a run leaves beside the record, a healthy
-#: grid (`points`, built into record rows by `rows`), a record whose every
-#: group misses the grid, and the keys that refusal must name.
+#: it, a healthy grid (`points`, built into record rows by `rows`), a record
+#: whose every group misses the grid, and the keys that refusal must name.
 TC_COMMANDS = {
     "endpoint": {
         "module": tcc,
@@ -128,8 +152,6 @@ TC_COMMANDS = {
         "suffix": "-tc.csv",
         "header": tcc.HEADER,
         "runner": "pex_endpoint_tc_companion",
-        "filter": "grep -v -e '-tc.csv' -e '-vs-schematic'",
-        "decoys": ("-tc.csv", "-vs-schematic.csv"),
         "points": ENDPOINT_POINTS,
         "rows": endpoint_rows,
         "key_miss": endpoint_rows([(float(t), v) for t, v in ENDPOINT_POINTS]),
@@ -142,8 +164,6 @@ TC_COMMANDS = {
         "suffix": "-boxtc.csv",
         "header": bxc.HEADER,
         "runner": "pex_boxtc_companion",
-        "filter": "grep -v -e '-boxtc.csv' -e '-tc.csv'",
-        "decoys": ("-boxtc.csv", "-tc.csv", "-vs-schematic-boxtc.csv"),
         "points": INTERIOR_EXTREMA,
         "rows": boxtc_rows,
         "key_miss": boxtc_rows(INTERIOR_EXTREMA, vdd="3.31"),
@@ -375,41 +395,202 @@ class TcCompanionSeamTests(TempDirCase):
                     f"{spec['runner']}() {{", 1)[1].split("\n}\n", 1)[0]
                 self.assertIn(spec["script"], body)
                 self.assertNotIn("1e6", body)
-                # The input filter is the benches' own, and the two helpers'
-                # filters differ on purpose (#496): the box helper drops both
-                # companion kinds; the endpoint helper drops its companion
-                # and the extracted benches' -vs-schematic artifacts (a no-op
-                # on the schematic twin).
-                self.assertIn(spec["filter"], body)
+                # The record pick is not the helpers' own either (issue
+                # #836): both take it from klt_sim_preamble.sh's shared
+                # lookup -- newest by filename under the C locale, every
+                # companion kind skipped there -- instead of each keeping a
+                # private mtime-ordered `ls -t | grep -v` filter, two copies
+                # of one lookup that each forgot a companion kind.
+                self.assertIn(RECORD_LOOKUP, body)
+                self.assertNotIn("ls -t", body)
+                self.assertNotIn("grep -v", body)
+
+    def _companion_run(self, spec: dict, root: Path,
+                       records: dict[str, bytes],
+                       mtimes: dict[str, int] | None = None,
+                       ) -> tuple[subprocess.CompletedProcess, Path]:
+        """Run `spec`'s shell helper the way a bench's hook does, against a
+        records/ dir under ROOT holding RECORDS ({name: bytes}); MTIMES
+        ({name: seconds}) is stamped on after the writes. The result carries
+        the exit status."""
+        records_dir = root / "records"
+        records_dir.mkdir(parents=True)
+        for name, data in records.items():
+            (records_dir / name).write_bytes(data)
+        for name, mtime in (mtimes or {}).items():
+            os.utime(records_dir / name, (mtime, mtime))
+        script = (
+            f'set -euo pipefail; HARNESS_DIR="{SIM_DIR / "harness"}"; '
+            f'EXP_DIR="{root}"; '
+            f'source "$HARNESS_DIR/pex_vref_runner.sh"; {spec["runner"]}'
+        )
+        run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        return run, records_dir
 
     def test_shared_companion_picks_the_record_over_its_own_companions(self) -> None:
-        # `ls -t` picks the newest CSV, so a companion derived by an earlier
-        # run -- which is newer than the record -- must be filtered out, or
-        # the derivation would consume its own output.
+        """Issue #836: the newest record is the greatest filename, never the
+        greatest mtime. A fresh checkout stamps every record at once, and
+        `ls -t | head -1` broke that tie alphabetically -- handing back the
+        OLDEST record, whose companion then minted over the newest one's --
+        and an older record re-touched since is just as wrong a winner. The
+        companions a previous run derived -- newer by mtime, one
+        newer-named than every record -- are skipped on top."""
+        older = "20260101-000000-aaaaaaa.csv"
+        garbage = b"corner_label,garbage\nbad,row\n"
         for method, spec in TC_COMMANDS.items():
-            with self.subTest(method=method):
-                records = self.tmp / method / "records"
-                records.mkdir(parents=True)
-                exp, stem = next(iter(spec["benches"].items()))
-                committed = SIM_DIR / exp / "records"
-                (records / f"{stem}.csv").write_bytes(
-                    (committed / f"{stem}.csv").read_bytes())
-                # Companions, all newer than the record, all to be skipped.
-                for suffix in spec["decoys"]:
-                    decoy = records / f"{stem}{suffix}"
-                    decoy.write_text("corner_label,garbage\nbad,row\n")
-                    os.utime(decoy, (time.time() + 10, time.time() + 10))
+            exp, stem = next(iter(spec["benches"].items()))
+            committed = SIM_DIR / exp / "records"
+            newest = (committed / f"{stem}.csv").read_bytes()
+            expected = (committed / f"{stem}{spec['suffix']}").read_bytes()
+            older_bytes = shifted_record(newest)
+            # The control: the older record is healthy, and its companion
+            # is not the newest record's -- so a lookup that loses it mints
+            # a silently wrong companion rather than failing to mint one.
+            with tempfile.TemporaryDirectory() as tmp:
+                older_path = Path(tmp) / older
+                older_path.write_bytes(older_bytes)
+                decoy_out = Path(tmp) / "older-companion.csv"
+                spec["module"].write_companion(older_path, decoy_out)
+                self.assertNotEqual(decoy_out.read_bytes(), expected)
+            files = {older: older_bytes, f"{stem}.csv": newest,
+                     **{f"{stem}{suffix}": garbage for suffix in COMPANION_SUFFIXES},
+                     "20261231-235959-fffffff-tc.csv": garbage}
+            # Every companion is newer than both records by mtime.
+            decoy_mtimes = {name: 1_700_000_010 for name in files
+                            if name.endswith(tuple(COMPANION_SUFFIXES))}
+            t0 = 1_700_000_000
+            scenarios = {
+                "equal-mtimes": {older: t0, f"{stem}.csv": t0},
+                "older-record-newest-by-mtime": {older: t0 + 3600, f"{stem}.csv": t0},
+            }
+            for case, mtimes in scenarios.items():
+                with self.subTest(method=method, mtimes=case):
+                    run, records_dir = self._companion_run(
+                        spec, self.tmp / method / case, files,
+                        {**decoy_mtimes, **mtimes})
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(
+                        (records_dir / f"{stem}{spec['suffix']}").read_bytes(), expected)
+
+    def test_shared_companion_refuses_a_records_dir_without_a_record(self) -> None:
+        """Issue #836: a records/ dir holding only companions, or nothing,
+        is named on stderr and the helper returns 3 -- the preamble's
+        return-not-exit contract -- before any companion CLI runs; the
+        retired `ls -t` pipeline failed inside its assignment instead."""
+        stem = "20261001-085908-e5507b2"
+        companions = {f"{stem}{suffix}": b"corner_label,garbage\nbad,row\n"
+                      for suffix in COMPANION_SUFFIXES}
+        for method, spec in TC_COMMANDS.items():
+            for case, files in {"companions-only": companions, "empty": {}}.items():
+                with self.subTest(method=method, records=case):
+                    run, records_dir = self._companion_run(
+                        spec, self.tmp / method / case, files)
+                    self.assertEqual(run.returncode, 3, run.stderr)
+                    self.assertEqual(run.stdout, "")
+                    self.assertEqual(
+                        run.stderr, f"run_klt_sim.sh: no record in {records_dir}/\n")
+                    self.assertEqual(
+                        sorted(p.name for p in records_dir.iterdir()), sorted(files))
+
+    def test_newest_record_lookup_propagates_selector_failure(self) -> None:
+        """Selection pipeline failures must propagate instead of being masked
+        by `printf -v`, and must leave the caller's output variable untouched."""
+        preamble = HARNESS / "klt_sim_preamble.sh"
+        records_dir = self.tmp / "records"
+        records_dir.mkdir()
+        (records_dir / "20260101-000000-aaaaaaa.csv").write_text("a\n", encoding="utf-8")
+        (records_dir / "20261116-024010-dc056b4c.csv").write_text("b\n", encoding="utf-8")
+
+        for pipefail in ("set -o pipefail", "set +o pipefail"):
+            with self.subTest(caller="klt_sim_newest_seed_csv", pipefail=pipefail):
                 script = (
-                    f'set -euo pipefail; HARNESS_DIR="{SIM_DIR / "harness"}"; '
-                    f'EXP_DIR="{records.parent}"; '
-                    f'source "$HARNESS_DIR/pex_vref_runner.sh"; {spec["runner"]}'
+                    f'{pipefail}; SIM_DIR="{SIM_DIR}"; '
+                    f'source "{preamble}"; '
+                    'sort() { cat >/dev/null; return 2; }; '
+                    'SEED_CSV=original; '
+                    'klt_sim_newest_seed_csv; rc=$?; '
+                    'printf "%d:%s\\n" "$rc" "$SEED_CSV"'
                 )
-                r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-                self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertEqual(
-                    (records / f"{stem}{spec['suffix']}").read_text(),
-                    (committed / f"{stem}{spec['suffix']}").read_text(),
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                self.assertEqual(run.stdout, "2:original\n", run.stderr)
+
+        with self.subTest(caller="klt_sim_newest_record_csv", mode="sort-fails"):
+            script = (
+                f'set -o pipefail; source "{preamble}"; '
+                'sort() { cat >/dev/null; return 2; }; '
+                'OUT=original; '
+                f'klt_sim_newest_record_csv "{records_dir}" OUT; rc=$?; '
+                'printf "%d:%s\\n" "$rc" "$OUT"'
+            )
+            run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+            self.assertEqual(run.stdout, "2:original\n", run.stderr)
+
+        with self.subTest(caller="klt_sim_newest_record_csv", mode="sort-empty"):
+            script = (
+                f'set -o pipefail; source "{preamble}"; '
+                'sort() { cat >/dev/null; return 0; }; '
+                'OUT=original; '
+                f'klt_sim_newest_record_csv "{records_dir}" OUT; rc=$?; '
+                'printf "%d:%s\\n" "$rc" "$OUT"'
+            )
+            run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+            rc_str, out_val = run.stdout.strip().split(":", 1)
+            self.assertNotEqual(int(rc_str), 0, run.stderr)
+            self.assertEqual(out_val, "original")
+
+        for method, spec in TC_COMMANDS.items():
+            with self.subTest(caller=spec["runner"], method=method):
+                work = self.tmp / f"fail-{method}"
+                rdir = work / "records"
+                rdir.mkdir(parents=True)
+                (rdir / "20261116-024010-dc056b4c.csv").write_text("a\n", encoding="utf-8")
+                script = (
+                    f'set -euo pipefail; HARNESS_DIR="{HARNESS}"; '
+                    f'EXP_DIR="{work}"; '
+                    'source "$HARNESS_DIR/pex_vref_runner.sh"; '
+                    'sort() { cat >/dev/null; return 2; }; '
+                    f'{spec["runner"]}'
                 )
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 2, run.stderr)
+                self.assertEqual([p.name for p in rdir.iterdir()],
+                                 ["20261116-024010-dc056b4c.csv"])
+
+    def test_newest_record_lookup_honors_colliding_output_var_names(self) -> None:
+        """Selection locals must stay out of scope when writing OUT_VAR so
+        caller variable names cannot be shadowed by helper temporaries."""
+        preamble = HARNESS / "klt_sim_preamble.sh"
+        records_dir = self.tmp / "records-collide"
+        records_dir.mkdir()
+        (records_dir / "20260101-000000-aaaaaaa.csv").write_text("a\n", encoding="utf-8")
+        newest = records_dir / "20261116-024010-dc056b4c.csv"
+        newest.write_text("b\n", encoding="utf-8")
+
+        for var_name in (
+            "records_dir", "out_var", "label", "cand", "cands",
+            "picked", "_klt_sim_picked", "_klt_sim_picked_alt",
+        ):
+            with self.subTest(out_var=var_name):
+                script = (
+                    f'set -euo pipefail; source "{preamble}"; '
+                    f'{var_name}=original; '
+                    f'klt_sim_newest_record_csv "{records_dir}" {var_name}; '
+                    f'printf "%s\\n" "${{{var_name}}}"'
+                )
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, f"{newest}\n")
+
+    def test_no_mtime_ordered_record_pick_remains_under_sim(self) -> None:
+        """Issue #836: an mtime-ordered pick over a records/ dir was the last
+        `ls -t` in the shell harness (#740 retired the others); the shared
+        filename-ordered lookup replaces it, and this keeps it gone."""
+        pattern = re.compile(r"\bls\s+-[A-Za-z]*t[A-Za-z]*\b[^\n|]*records/")
+        for script in sorted(SIM_DIR.rglob("*.sh")):
+            hit = pattern.search(script.read_text(encoding="utf-8"))
+            self.assertIsNone(hit, (
+                f"{script.relative_to(SIM_DIR)}: mtime-ordered record pick: "
+                f"{hit and hit.group(0)!r}"))
 
     def test_the_endpoint_bench_keeps_its_own_different_body(self) -> None:
         # Reframed for #496: its premise -- the endpoint bench re-types its
