@@ -13,6 +13,14 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-03
 
+- **Issue #836** (closed): Retire ls -t record selection in pex_vref_runner.sh onto a shared C-locale helper in klt_sim_preamble.sh
+- **PR #840**: fix: pick the TC companions' record by filename through the shared preamble lookup
+- **Issue #841** (closed): Condense stale pre-fold floorplan and LVS notes in the SG13CMOS5L startup generator
+- **PR #845**: docs: condense stale pre-fold notes in CMOS5L startup generator
+- **Issue #837** (closed): Condense the SG13G2 startup generator’s obsolete LVS and routing notes
+- **PR #843**: docs(layout): condense SG13G2 startup generator's LVS/routing notes
+- **Issue #835** (closed): Condense the caller documentation in pvt_preflight.sh, msense_width.sh, and nodeset_seed.sh
+- **PR #839**: docs: condense sim/lib shell comments to per-helper contracts
 - **Issue #834** (closed): Condense the caller documentation in pvt_verdict_common.sh
 - **PR #838**: docs: condense pvt_verdict_common.sh comments to per-helper contracts
 - **Issue #830** (closed): Render the remaining sim/harness request templates through seed_deck.fill_deck
