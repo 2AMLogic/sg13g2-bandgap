@@ -40,9 +40,8 @@ members -- never travels the resistor's length::
     y=3    ---- det lane ----------------------------
     y=0    sns1 tab | MSENSE (X_MSENSE) | MKFB (X_MKFB) | det tab
 
-``vdd`` (``RPU``'s end-A pad), ``sns1`` (``MSENSE``'s gate) and ``fb``
-(``MKFB``'s drain) are all cell ports whose only in-cell member is the
-terminal they name, so each is a labelled pad with nothing to route.
+``vdd``, ``sns1`` and ``fb`` each connect to a single device terminal
+(``RPU``'s end-A pad, ``MSENSE``'s gate and ``MKFB``'s drain, respectively).
 
 Single-metal and planar: this cell's net graph is a path, so unlike
 ``bandgap_amp`` it fits the curated deck's one-metal/no-via stack
@@ -54,8 +53,9 @@ see below) does cross ``det``'s horizontal Metal1 lane, and that one
 crossing is resolved with a vertical poly underpass rather than a second
 metal.
 
-Current LVS/extraction status is tracked in ``layout/README.md`` "Cell:
-``sg13cmos5l-bandgap_startup``" rather than restated here.
+See this cell's row in the "SG13CMOS5L: LVS" table in ``layout/README.md``
+for the current LVS result and ``sg13cmos5l-bandgap_startup.extracted.spice``
+beside this generator for the extracted connections.
 
 Boundary ports for ``bandgap_top`` assembly (issue #76)
 ---------------------------------------------------------
@@ -119,15 +119,8 @@ Y_RPU = 8.0
 Y_DET_LANE = 3.0
 Y_MOS = 0.0
 
-#: How many serpentine legs ``RPU``'s 1411.3 um of ``rhigh`` conductor is
-#: folded into (issue #173). Chosen to make the folded block roughly square
-#: (``legs = sqrt(l / pitch)`` ~ 31.7), rounded to an **even** count: that
-#: keeps both terminals on the block's bottom row (odd counts leave end B
-#: on top -- see ``_draw_poly_res``) and therefore keeps this cell's
-#: `vdd`/`det` escape topology unchanged in kind. Identical count, and
-#: identical resulting geometry, to the SG13G2 port's own ``RPU`` -- the
-#: two cells draw the same device. The pre-fold aspect ratio and the #573
-#: grid-constrained fold are recorded in ``layout/README.md``.
+#: Folding RPU into 32 legs gives a roughly square block. The even count
+#: puts both terminals (vdd and det) on the bottom row.
 RPU_LEGS = 32
 
 # Device sizes, read from design/sg13cmos5l/netlist/bandgap_startup.spice.
@@ -188,19 +181,15 @@ def build() -> Builder:
 
 
 def _route(b: Builder, rpu: dict, msense: dict, mkfb: dict) -> dict[str, tuple[float, float, float, float]]:
-    """Wire every schematic net. Only ``det`` and ``vss`` need routing at
-    all; ``vdd``/``sns1``/``fb`` are ports whose single in-cell member the
-    device primitives have already labelled.
-
-    Returns the ``{net: pad_box}`` boundary-port map (issue #76) covering
-    all four of this cell's schematic ports."""
+    """Connect device terminals on ``det`` and ``vss``, then route ``sns1`` and
+    ``fb`` to their boundary pads. Return the pad boxes for all four ports.
+    """
 
     # -- vss: MSENSE and MKFB source pads (both at the bottom of their own
     # footprint, draw_hv_nmos's mirrored orientation), merged by one Metal1
     # bar spanning the row. The pads carry their own "vss" Metal1.pin labels
     # already; this bar only makes the two one physically-connected shape.
-    # Already flush with the cell's own bottom edge, so this rail doubles
-    # as vss's own boundary pad (issue #76).
+    # The rail along the bottom of the NMOS row doubles as the vss port.
     src = msense["source_pad"]
     vss_pad = (src[0], src[1], mkfb["source_pad"][2], src[3])
     b.box(L_METAL1, *vss_pad)
