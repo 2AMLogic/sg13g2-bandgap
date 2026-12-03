@@ -1940,11 +1940,11 @@ uses Metal2 in places (`bandgap_core`'s own `sns2`/`vref` jogs,
 physically merge with one of those if its column falls inside that leaf's
 own internal Metal2 footprint -- `klt drc` cannot catch this class of bug
 (the result is one clean merged polygon, not two shapes placed too close
-together). See `bandgap_top/generate.py`'s own `_riser_up` docstring and
-its `LANDING_UM` module comment for the full, itemized account of every
-crossing found and how each was fixed (routing around the leaf's own busy
-Y-band entirely, bridging through it on Metal1, or riding an
-already-same-net Metal1 conductor past it).
+together). See the leaf-internal Metal2 crossings comment above `_riser_up`
+in `bandgap_top/generate.py` for why clean DRC still requires `klt extract`,
+and the per-net comments in `_route` for each net's current crossing-avoidance
+geometry (jogging into a clear corridor, bridging a narrow leaf Metal2 band on
+Metal1, or riding an already-same-net Metal1 conductor past it).
 
 Issue #177's re-placement added one more entry to that account, and one
 correction. The new entry: `bandgap_core`'s own `sns2` pad (local

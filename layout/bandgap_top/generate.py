@@ -128,8 +128,8 @@ same argument plus one new global rule:
    only *leaf* geometry it can meet is its own cell's. That is exactly the
    property the old disjoint-x invariant bought, re-derived on (row, x)
    instead of x alone, and it is what keeps each leaf-internal crossing
-   checkable one net at a time (see the ``_riser_up``/``LANDING_UM``
-   comment below for those checks).
+   checkable one net at a time (see the crossing note above :func:`_riser_up`
+   and :func:`_route`'s per-net comments below).
 3. **Globally distinct riser columns.** What (1) and (2) do *not* give for
    free: risers from *both* rows coexist inside the channel, so two
    different nets' risers may no longer share a column anywhere in the
@@ -187,10 +187,10 @@ there.
 each leaf cell's own *internal* routing (unmodified, already committed
 before this issue) also uses Metal2 in places, and a new riser can still
 merge with one of those if its column happens to fall inside that leaf's
-own internal Metal2 footprint. See the ``_riser_up``/``LANDING_UM`` module
-comment below (just above that function) for the specific leaf-internal
-crossings this issue's own `klt extract` re-run found and how each was
-fixed -- `klt drc` alone cannot catch this class of bug (see that comment).
+own internal Metal2 footprint. See the leaf-internal Metal2 crossings
+comment above :func:`_riser_up` for why ``klt drc`` alone cannot catch this
+class of short (making ``klt extract`` necessary), and :func:`_route`'s
+per-net comments below for each net's current crossing-avoidance geometry.
 
 DRC verification (``klt drc --deck sg13g2``) and net-connectivity
 verification (``klt extract``, device-free net extraction -- not a
@@ -466,63 +466,13 @@ def build() -> Builder:
 #: inspection -- see _route()'s own per-net riser-x comments).
 LANDING_UM = 0.5
 
-#: **Leaf-internal Metal2 crossings -- a real short `klt drc` cannot catch,
-#: found and fixed by this issue's own `klt extract` re-run.** This module's
-#: risers are Metal2, same as this module's own inter-cell buses' claim
-#: ("buses are Metal1, risers are Metal2, so no two *this-module's* nets can
-#: ever cross") -- but `bandgap_core`'s own **internal**, already-committed
-#: routing (issue #20, unrelated to and unmodified by this issue) ALSO uses
-#: Metal2 for two of its own horizontal jogs: the ``sns2``/``cb2`` riser jog
-#: at ``y~=40`` (``bandgap_core/generate.py``'s own ``_riser``, x in
-#: roughly ``[-0.25, 49]`` and ``[63.5, 83]``) and the ``vref``/``cb3`` jog
-#: at ``y~=60`` (``_tie_and_riser``, x in roughly ``[-0.25, 120.25]`` and
-#: ``[125, 511.25]``, together spanning nearly `bandgap_core`'s *entire*
-#: width). A brand-new top-level Metal2 riser climbing straight through
-#: those Y-bands at a column inside either X-range physically merges with
-#: that jog -- same layer, real overlap, no via required for a same-layer
-#: merge -- which is exactly the kind of same-net-looking, `klt drc`-clean
-#: short this issue's own test plan flagged ("a swapped sns1/sns2/fb
-#: connection is a silent bug DRC won't catch"): `klt drc` never complains
-#: because the result is one clean merged polygon, not two shapes placed too
-#: close together. Caught here only by re-running `klt extract` (device-free
-#: net extraction, not a reference-comparison LVS run -- still out of this
-#: issue's own LVS scope) and finding far fewer nets than pins (`vdd`,
-#: `vss`, `sns1`, `sns2`, `vref` all merged into one net; separately,
-#: `bandgap_amp`'s own internal ``pn``-net jog at its ``y~=17`` Metal2 band
-#: merged into the new ``fb`` riser passing through `bandgap_amp` at the
-#: same column). Two independent fixes below, chosen per net:
-#:
-#: 1. **Route around the leaf's own busy Y-band entirely** (``jog_to``,
-#:    used for `bandgap_core`'s own ``vdd``/``vss``/``sns1``) -- a short,
-#:    same-Y jog (on the pad's own layer) from the pad's own column out to
-#:    a column left of `bandgap_core`'s own bounding box (``x < -5.4``,
-#:    verified empty at every height by construction -- no leaf geometry
-#:    exists there at all), then a single uninterrupted Metal2 climb with
-#:    nothing left to cross.
-#: 2. **Bridge through the busy Y-band on Metal1** (``bridges``, used for
-#:    `bandgap_core`'s own ``sns2``, whose own pad column (``x=49``) cannot
-#:    move without leaving its own pad's X-range) -- Metal2 up to just below
-#:    the busy band, a short Metal1 detour across it (verified clear: this
-#:    deck's own Metal1 there is only two small resistor end-pads, at
-#:    ``x<=0`` and ``x>=82.7``, both well clear of every bridge column used
-#:    below), Metal2 again above it.
-#:
-#: `bandgap_amp`'s own ``fb`` (``out``-net) riser uses a third fix: since
-#: `bandgap_amp` already draws a real Metal1 conductor (its own ``out``
-#: trunk) spanning the *entire* Y-range this riser needs to cross, landing
-#: the Metal1->Metal2 transition higher up that same, already-same-net
-#: trunk (``y=25``, clear of every one of `bandgap_amp`'s own Metal2 jogs,
-#: the highest of which sits at ``y~=17``) reaches the same electrical point
-#: with nothing left to cross at all. `bandgap_amp`'s own ``vss`` riser
-#: needed only a column change (``x=547``, clear of every one of
-#: `bandgap_amp`'s own four Metal2 jogs' combined ``x`` span,
-#: ``[550, 750]``) -- see ``_route``'s own per-net comments for the mapping.
-#:
-#: Verified, not just reasoned through: after this fix, `klt extract`
-#: (`layout/bandgap_top/bandgap_top.gds`) reports exactly six nets, one per
-#: `bandgap_top`'s own external pin (``vdd``, ``vss``, ``fb``, ``sns1``,
-#: ``sns2``, ``vref``), with no unexpected merges -- see this issue's own PR
-#: description for the exact command/output.
+# Leaf-internal Metal2 crossings: top-level buses (Metal1) and risers (Metal2)
+# cannot short each other, but the unmodified leaf cells also use Metal2
+# internally. A riser overlapping a leaf's internal Metal2 merges into one
+# clean same-layer polygon, so `klt drc` reports zero violations even when
+# distinct nets are shorted. Re-run `klt extract` (connectivity extraction)
+# after route changes to catch unexpected merges; each net's current column,
+# jog, bridge, and landing geometry is documented beside its route in `_route`.
 def _riser_up(
     b: Builder,
     x: float,
@@ -542,8 +492,8 @@ def _riser_up(
     ``jog_to``, when given, first jogs sideways (on ``pad``'s own layer, a
     same-layer extension -- no via needed for the jog itself) from ``x`` to
     a column clear of the originating leaf's own internal Metal2 routing,
-    before rising -- see the ``LANDING_UM`` module comment above ("Avoiding
-    leaf-internal Metal2 crossings").
+    before rising -- see the leaf-internal Metal2 crossings comment above
+    and :func:`_route`'s per-net comments.
 
     ``bridges``, when given, is a sequence of ascending, non-overlapping
     ``(lo, hi)`` Y-windows (each within ``[y_land, bus_y]``) where the riser
@@ -571,7 +521,7 @@ def _riser_up(
     same constant bandgap_amp's #556 fix and bandgap_core's own
     `generate.py` use), and the jogged leg's landing via gets its own
     ``METAL2_W``-square Metal2 landing pad (the jog itself must stay
-    Metal1 -- see the "leaf-internal Metal2 crossings" module comment --
+    Metal1 -- see the leaf-internal Metal2 crossings comment above --
     so the cap is a small same-net island over the via, not a reroute)."""
     y_land = (pad[1] + pad[3]) / 2
     cur_x = x
@@ -624,9 +574,10 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     """Wire every schematic net -- see this module's own docstring for the
     two-row routing invariant (row disjointness / risers stay in their own
     row / globally distinct columns) and the "buses are Metal1, risers are
-    Metal2" non-crossing argument, plus the ``_riser_up``/``LANDING_UM``
-    module comment above for the separate ("leaf-internal Metal2 crossing")
-    hazard this function's own column choices below are chosen to avoid.
+    Metal2" non-crossing argument, plus the leaf-internal Metal2 crossings
+    comment above :func:`_riser_up` for why clean DRC still requires
+    ``klt extract``. Each net's current crossing-avoidance geometry is
+    documented beside its route below.
 
     Direction of travel is now per row (issue #177): row A
     (``bandgap_amp``) rises into the channel, row B (``bandgap_core``,
