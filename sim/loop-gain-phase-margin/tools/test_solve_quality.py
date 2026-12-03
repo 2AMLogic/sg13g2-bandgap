@@ -12,6 +12,7 @@ import argparse
 import cmath
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import math
@@ -292,6 +293,84 @@ class RecorderPathTests(unittest.TestCase):
         )
         kta.cmd_prepare(args)
 
+    def seed_repository(self, repo):
+        original = repo / "sim/closed-loop-startup/records/startup.csv"
+        original.parent.mkdir(parents=True)
+        original.write_text(
+            "corner_label,temp_c,vdd_v,status,fb_final_v,sns1_final_v,sns2_final_v,vref_final_v\n"
+            "wcs,125,2.97,PASS,2.183120,0.8,0.8,1.2\n"
+        )
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "add", str(original)], cwd=repo, check=True)
+        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                        "commit", "--no-gpg-sign", "-qm", "Startup seed"], cwd=repo, check=True)
+        return original
+
+    def test_retry_refuses_same_path_seed_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            original = self.seed_repository(repo)
+            work = repo / "work"
+            bench = work / "wcs_125c_2.97v_bench"
+            fine = work / "wcs_125c_2.97v_fine"
+            with mock.patch.multiple(kta, REPO_ROOT=repo, SIM_DIR=repo / "sim"):
+                self.prepare(work, [bench.name], "128")
+                (bench / "report.json").write_text('{"corners": [{}]}')
+                deck = (bench / "body.spice").read_bytes()
+                original.write_text(original.read_text().replace("2.183120", "2.283120"))
+                with self.assertRaisesRegex(SystemExit, "seed.*changed"):
+                    self.prepare(work, [bench.name, fine.name], "128")
+            self.assertEqual((bench / "body.spice").read_bytes(), deck)
+            self.assertFalse(fine.exists())
+
+    def test_retry_with_different_git_abbreviation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            seed = self.seed_repository(repo)
+            work = repo / "work"
+            bench = work / "wcs_125c_2.97v_bench"
+            fine = work / "wcs_125c_2.97v_fine"
+            with mock.patch.multiple(kta, REPO_ROOT=repo, SIM_DIR=repo / "sim"):
+                subprocess.run(["git", "config", "core.abbrev", "8"], cwd=repo, check=True)
+                self.prepare(work, [bench.name], "128")
+                (bench / "report.json").write_text('{"corners": [{}]}')
+                original = json.loads((bench / "point.json").read_text())
+                subprocess.run(["git", "config", "core.abbrev", "12"], cwd=repo, check=True)
+                self.assertNotEqual(kta.git_short(original["seed_csv"]), original["seed_rev"])
+                self.prepare(work, [bench.name, fine.name], "128")
+            added = json.loads((fine / "point.json").read_text())
+            self.assertEqual(added["seed_rev"], original["seed_rev"])
+            self.assertEqual(added["fb_seed_v"], original["fb_seed_v"])
+            self.assertEqual(added["seed_sha256"], hashlib.sha256(seed.read_bytes()).hexdigest())
+
+    def test_batch_retry_without_digest_preserves_completed_points_only(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            bench = work / "wcs_125c_2.97v_bench"
+            fine = work / "wcs_125c_2.97v_fine"
+            self.prepare(work, [bench.name], "128")
+            metadata = bench / "point.json"
+            legacy = json.loads(metadata.read_text())
+            del legacy["seed_sha256"]
+            metadata.write_text(json.dumps(legacy))
+            (bench / "report.json").write_text('{"corners": [{}]}')
+            self.prepare(work, [bench.name], "32")
+            self.assertEqual(json.loads(metadata.read_text()), legacy)
+            with self.assertRaisesRegex(SystemExit, "lacks a content digest"):
+                self.prepare(work, [fine.name], "32")
+            self.assertFalse(fine.exists())
+
+    def test_batch_retry_after_truncated_utf8_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            bench = work / "wcs_125c_2.97v_bench"
+            self.prepare(work, [bench.name], "128")
+            (bench / "report.json").write_bytes(b'{"unit": "\xc2')
+            self.prepare(work, [bench.name], "32")
+            request = json.loads((bench / "request.json").read_text())
+            straps = request["corners"]["supply_v"]
+            self.assertEqual(kta.code_from_straps({k: v[0] for k, v in straps.items()}), 32)
+
     def test_record_rejects_corrupt_and_publishes_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
@@ -370,6 +449,7 @@ class RecorderPathTests(unittest.TestCase):
         self.assertTrue(bad["ripple_db"] and bad["dc_gain_db"])
         md = (exp / "records" / f"{rid}.md").read_text()
         self.assertIn(original.name + "` @ `unknown`", md)
+        self.assertIn(hashlib.sha256(original.read_bytes()).hexdigest(), md)
         self.assertNotIn(newer.name, md)
         self.assertIn("Inconclusive points", md)
         self.assertTrue(
@@ -402,7 +482,7 @@ class RecorderPathTests(unittest.TestCase):
             work = tmp / "work"
             names = [kta.point_name("wcs", "125", "2.97", "bench", v) for v in ("probe", "np")]
             with mock.patch.object(kta, "newest_seed_csv", wraps=kta.newest_seed_csv) as discover, \
-                    mock.patch.object(kta, "load_seeds", wraps=kta.load_seeds) as load_csv:
+                    mock.patch.object(kta, "parse_seeds", wraps=kta.parse_seeds) as load_csv:
                 self.prepare(work, names, "32")
             discover.assert_called_once_with(kta.SIM_DIR)
             load_csv.assert_called_once()
