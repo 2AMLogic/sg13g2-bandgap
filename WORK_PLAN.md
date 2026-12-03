@@ -3,14 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T03:34:28Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T06:08:07Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
-Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
+Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
 
-- **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal *(held: champion critical-file hold)*
-- **#826**: ci: run sticky-label repair on dispatch and qualifying pushes *(held: champion critical-file hold)*
+- **#851**: chore(loom): resync installed Loom to v0.20.77
 
 ## Very Important
 
@@ -22,19 +20,13 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 `loom:important`; taken before unlabelled work.
 
-- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412) *(held)*
-- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails *(held)*
-- **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(held)*
+- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412)
+- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails
+- **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
 
 ## Ready
 
-Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
-
-- **#846**: Derive LVS internal net scopes from the existing ownership map
-
-## Issues with Open PRs (Not Dispatchable)
-
-`loom:issue` issues an open linked PR already holds — native admission would refuse them (`OPEN_PR`); listed with the PR and its stage, not counted above.
+Human-approved issues ready for implementation (`loom:issue`).
 
 _None._
 
@@ -44,47 +36,43 @@ Issues currently being built (`loom:building`).
 
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#738**: Retire scheduled sticky-label checks for closed tracker #4
-- **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
-- **#844**: Share the staged netlist include rewrite so the batch probe accepts quoted paths
+- **#849**: Reuse the prepared startup seed when grading trim-axis runs
+- **#852**: Simplify gen_pex_netlist_body.generate(): drop dead bindings, unused top-cell parse, and duplicated header tail
+- **#853**: Simplify project_trim_strategies.py: drop dead bindings, fix oldest-record pick, and hoist inner-loop parse
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#847**: fix: share the staged-include rewrite so the batch probe accepts quoted paths
+- **#855**: refactor: skip the core parse for top-cell PEX and share netlist assembly
 
 ## Approved (Awaiting Merge)
 
-PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
+PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
-- **#786**: chore(loom): resync installed Loom to v0.20.70 *(held: champion merge-risk hold)*
-- **#805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal — closes #797 *(held: champion critical-file hold)*
-- **#826**: ci: run sticky-label repair on dispatch and qualifying pushes — closes #738 *(held: champion critical-file hold)*
+- **#851**: chore(loom): resync installed Loom to v0.20.77
+- **#854**: fix: grade trim-axis reports against the prepared startup seed
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6) *(curated)*
-- **#322**: Re-stamp SG13CMOS5L PDK pin from klayout-tools (IHP-Open-PDK dev f7bca326) *(curated)* *(held)*
-- **#335**: sim: provision SG13CMOS5L pin on the permitted batch backend (Part of #322) *(curated)* *(held)*
-- **#379**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)* *(held)*
+- **#322**: Re-stamp SG13CMOS5L PDK pin from klayout-tools (IHP-Open-PDK dev f7bca326) *(curated)*
+- **#335**: sim: provision SG13CMOS5L pin on the permitted batch backend (Part of #322) *(curated)*
+- **#379**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)*
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures) *(curated)*
-- **#387**: Re-audit characterization report after PR #383 changed the layout PEX netlists *(curated)* *(held)*
-- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412) *(curated)* *(held)*
-- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails *(curated)* *(held)*
-- **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
-- **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
-- **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
-- **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(curated)*
-- **#792**: Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path *(curated)* *(held)*
-- **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection *(curated)*
+- **#387**: Re-audit characterization report after PR #383 changed the layout PEX netlists *(curated)*
+- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412) *(curated)*
+- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails *(curated)*
+- **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)*
+- **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)*
+- **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)*
+- **#792**: Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path *(curated)*
 
 ## Proposed (Architect / Hermit)
 
-- **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)*
-- **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)* *(held)*
+- **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)*
 
 ## Epics
 
@@ -94,15 +82,14 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 3 |
+| Operator merge-risk holds | 1 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| Ready (`loom:issue`) | 0 |
 | In Progress (`loom:building`) | 5 |
-| Held, no other bucket | 10 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 3 |
-| Curated | 14 |
-| Architect / Hermit proposals | 2 |
+| Approved PRs awaiting merge | 2 |
+| Curated | 12 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
