@@ -159,9 +159,9 @@ klt_sim_read_msense_width() {  # NETLIST
 # companion can sort after its seed, so an unfiltered `sort | tail -1` can
 # select the companion (#739). Pure shell on purpose: the identity coverage
 # probe runs these runners with a stubbed python3.
-klt_sim_newest_record_csv() {  # RECORDS_DIR OUT_VAR [LABEL]
-  local records_dir="$1" out_var="$2" label="${3:-record}"
-  local cand
+_klt_sim_select_newest_record_csv() {  # RECORDS_DIR [LABEL]
+  local records_dir="$1" label="${2:-record}"
+  local cand picked
   local cands=()
   for cand in "${records_dir}/"*.csv; do
     [[ -f "${cand}" ]] || continue
@@ -172,7 +172,27 @@ klt_sim_newest_record_csv() {  # RECORDS_DIR OUT_VAR [LABEL]
     echo "run_klt_sim.sh: no ${label} in ${records_dir}/" >&2
     return 3
   fi
-  printf -v "${out_var}" '%s' "$(printf '%s\n' "${cands[@]}" | LC_ALL=C sort | tail -1)"
+  picked="$(
+    set -o pipefail
+    printf '%s\n' "${cands[@]}" | LC_ALL=C sort | tail -1
+  )" || return $?
+  [[ -n "${picked}" ]] || return 1
+  printf '%s\n' "${picked}"
+}
+
+klt_sim_newest_record_csv() {  # RECORDS_DIR OUT_VAR [LABEL]
+  case "$2" in
+    _klt_sim_picked|_klt_sim_picked\[*)
+      local _klt_sim_picked_alt
+      _klt_sim_picked_alt="$(_klt_sim_select_newest_record_csv "$1" "${3:-record}")" || return $?
+      printf -v "$2" '%s' "${_klt_sim_picked_alt}"
+      ;;
+    *)
+      local _klt_sim_picked
+      _klt_sim_picked="$(_klt_sim_select_newest_record_csv "$1" "${3:-record}")" || return $?
+      printf -v "$2" '%s' "${_klt_sim_picked}"
+      ;;
+  esac
 }
 
 # --- startup seed record --------------------------------------------------------
