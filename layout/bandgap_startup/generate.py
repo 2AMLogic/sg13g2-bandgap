@@ -17,15 +17,9 @@ Devices instantiated, one-to-one against
     MSENSE sg13_hv_nmos w=10u l=0.5u -- current-sense switch (gate=sns1, det->vss)
     MKFB   sg13_hv_nmos w=2u l=0.5u -- mirror-kick switch (gate=det, fb->vss)
 
-**MSENSE width (issue #32).** Originally drawn at ``w=2u`` (issue #11/PR
-#19), before [decision record
+``MSENSE`` is drawn at the netlist's ``w=10u``; [decision record
 0003](../../spec/decision-records/0003-startup-sense-nmos-resize.md)
-(issue #24/PR #29) widened ``XMSENSE`` to ``w=10u`` in
-``design/netlist/bandgap_startup.spice`` to fix a real 125 °C
-startup-release margin bug -- the layout was never regenerated to match
-until now. ``_route()``'s geometry below was re-verified (not merely
-assumed still valid) against this wider footprint -- see its own inline
-comments at the affected callsites.
+(issue #24/PR #29) is why that width was chosen.
 
 No bipolar device is instantiated here (DR-0001's BVCEO/BVEBO constraint
 does not bind on this circuit by construction -- see the schematic's own
@@ -51,17 +45,13 @@ multi-terminal and need real wiring:
       ``Cont``/``Metal1`` pad first. From there, an all-``Metal1`` L-route
       (no ``Via1``/``Metal2`` needed -- unlike ``bandgap_core``, nothing in
       this floorplan blocks a same-layer path) reaches ``MSENSE.source``
-      and, via a long run the length of ``RPU``'s own resistor body,
-      ``RPU.end_b``.
+      and, along a trunk below ``RPU``'s two terminal pads, ``RPU.end_b``.
 
-Re-running ``klt drc --deck sg13g2``/``klt lvs`` after this routing is
-tracked in ``layout/README.md`` "DRC/LVS verification". **This routing does
-not, on its own, get `MSENSE`/`MKFB` to `matched`**: this deck's curated
-``sg13g2`` extraction models no well/substrate-tap layer at all, so both
-``nfet`` devices' body terminals extract to a deck-synthesized global
-``vsubs`` net rather than the schematic's real body-tied-to-``vss`` --
-a structural mismatch routing cannot fix (see README for the full,
-diagnosed cause list, same root fact ``bandgap_core`` hits).
+The curated ``klt drc``/``klt lvs`` verdict for this cell is the committed
+``layout/bandgap_startup/drc_report.json`` and ``lvs_report.json``, each
+recording the sha256 of the GDS it was minted against.
+``layout/README.md`` "DRC/LVS verification" holds the verification history,
+including the MOS tap-ring and resistor bulk-terminal fixes.
 """
 
 from __future__ import annotations
@@ -151,27 +141,17 @@ def _route(b: Builder, msense: dict, mkfb: dict, rpu: dict) -> None:
     """Wire the two genuinely multi-terminal nets -- see this module's own
     docstring for why ``vdd``/``sns1``/``fb`` need no routing at all.
 
-    **Re-verified at MSENSE w=10u (issue #32).** Every geometric value used
-    below is read off ``msense``/``mkfb``/``rpu``'s own returned pad
-    dictionaries -- none of the offsets here are literals baked in for the
-    old ``w=2u`` footprint -- so widening MSENSE only shifts its own
-    ``source_pad``/``drain_pad``/``gate_box`` X-extents (its Y-extents and
-    MKFB's entire footprint are unaffected, since only MSENSE's ``w``
-    changed). MSENSE now spans ``x in [-5, 5]`` (was ``[-1, 1]``); MKFB is
-    unchanged at ``x in [19, 21]`` (``x0=20``, ``w=2u``) -- still >=14um
-    clear of MSENSE's new right edge, so no floorplan collision and no
-    change to MKFB's own placement was needed. Re-run ``klt drc --deck
-    sg13g2`` after this change: still clean (see ``layout/README.md``).
+    Every geometric value below is read off ``msense``/``mkfb``/``rpu``'s own
+    returned pad dictionaries -- none of the offsets here are literals baked
+    in for one device footprint.
     """
 
     # -- vss: MSENSE.drain, MKFB.drain -- both already at the same Y-band.
     # Held below y=-0.4 (not the full drain-pad height up to -0.3) so the
     # bar keeps >=0.18um clearance from det's MKFB gate-tab riser below
-    # (see `_riser_x`) -- verified against this issue's own `klt drc` run.
-    # (issue #32: this bar is now wider, x in [-5, 21] instead of [-1, 21],
-    # since it spans min/max of the two drain pads' own X-extents -- still
-    # entirely within both drain pads' unchanged Y-band, so the >=0.18um
-    # det-riser clearance below is unaffected by MSENSE's width.)
+    # (see `_riser_x`) -- verified against this cell's own `klt drc` run.
+    # Spans min/max of the two drain pads' own X-extents, within their
+    # shared Y-band.
     vss_x_lo = min(msense["drain_pad"][0], mkfb["drain_pad"][0])
     vss_x_hi = max(msense["drain_pad"][2], mkfb["drain_pad"][2])
     route_h(b, L_METAL1, -0.5, vss_x_lo, vss_x_hi, width=0.2)
@@ -194,12 +174,10 @@ def _route(b: Builder, msense: dict, mkfb: dict, rpu: dict) -> None:
     jog_y = DET_TRUNK_Y
 
     # MSENSE.source -> a riser column clear of MKFB's own footprint -> the
-    # det trunk at RPU's row. `riser_x` is the midpoint between MSENSE's own
-    # source-pad right edge and MKFB's own drain-pad left edge -- both read
-    # off the returned pad dicts, so widening MSENSE (source_pad right edge
-    # moves from x=1 to x=5) only moves riser_x from x=10 to x=12; it stays
-    # inside the still-14um-wide clear column between the two devices
-    # (issue #32 -- re-verified, not assumed).
+    # det trunk. `riser_x` is the midpoint between MSENSE's own source-pad
+    # right edge and MKFB's own drain-pad left edge, both read off the
+    # returned pad dicts, so it stays in the clear column between the two
+    # devices.
     riser_x = (mkfb["drain_pad"][0] - msense["source_pad"][2]) / 2 + msense["source_pad"][2]
     source_y = (msense["source_pad"][1] + msense["source_pad"][3]) / 2
     route_h(b, L_METAL1, source_y, msense["source_pad"][0], riser_x, width=TRUNK_W)
