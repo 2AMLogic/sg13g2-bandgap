@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T01:34:11Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T03:34:28Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -30,7 +30,7 @@ Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human 
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#846**: Derive LVS internal net scopes from the existing ownership map
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -46,16 +46,13 @@ Issues currently being built (`loom:building`).
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
 - **#738**: Retire scheduled sticky-label checks for closed tracker #4
 - **#797**: Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
-- **#835**: Condense the caller documentation in pvt_preflight.sh, msense_width.sh, and nodeset_seed.sh
-- **#836**: Retire ls -t record selection in pex_vref_runner.sh onto a shared C-locale helper in klt_sim_preamble.sh
-- **#837**: Condense the SG13G2 startup generator’s obsolete LVS and routing notes
+- **#844**: Share the staged netlist include rewrite so the batch probe accepts quoted paths
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#839**: docs: condense sim/lib shell comments to per-helper contracts
-- **#840**: fix: pick the TC companions' record by filename through the shared preamble lookup
+- **#847**: fix: share the staged-include rewrite so the batch probe accepts quoted paths
 
 ## Approved (Awaiting Merge)
 
@@ -88,7 +85,6 @@ Issues carrying `loom:curated`.
 
 - **#738**: Retire scheduled sticky-label checks for closed tracker #4 *(hermit)*
 - **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)* *(held)*
-- **#841**: Condense stale pre-fold floorplan and LVS notes in the SG13CMOS5L startup generator *(hermit)*
 
 ## Epics
 
@@ -101,12 +97,12 @@ _None._
 | Operator merge-risk holds | 3 |
 | Very important | 1 |
 | Important | 3 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 7 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| In Progress (`loom:building`) | 5 |
 | Held, no other bucket | 10 |
-| PRs awaiting review | 2 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 3 |
 | Curated | 14 |
-| Architect / Hermit proposals | 3 |
+| Architect / Hermit proposals | 2 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
