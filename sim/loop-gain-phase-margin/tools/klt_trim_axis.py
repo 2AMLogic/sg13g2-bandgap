@@ -68,6 +68,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(SIM_DIR / "harness"))
 import solve_quality  # noqa: E402  (shared with run_pvt_sweep.sh; issue #289)
 from solve_quality import RIPPLE_BAND_HZ, RIPPLE_MAX_DB, ripple_db  # noqa: E402,F401
+from fixup_batch_report import repoint_staged_include  # noqa: E402  (issue #860)
 import klt_sim_evidence as adapter  # noqa: E402
 from klt_corner_bundle import CORNER_SECTIONS  # noqa: E402  (issue #652)
 # The nodeset-seed contract shared with trim_mc_klt / vref_mc_klt /
@@ -555,18 +556,15 @@ def snapshot_text(deck: Path, body: Path, pdk_root: str) -> str:
     """The unit's generated deck with the body inlined and host paths made
     ${PDK_ROOT}-relative. A batch deck `.include`s the body under the fleet
     instance's own job directory; repoint that at the local body (byte-for-byte
-    the file that was staged) before inlining, as sim/harness/probe does."""
+    the file that was staged) before inlining, sharing the rewrite used by
+    sim/harness/fixup_batch_report.py and sim/harness/probe."""
     tmp = deck.with_suffix(".snapshot-src.cir")
-    text = deck.read_text(encoding="utf-8").splitlines()
-    fixed = []
-    for line in text:
-        m = re.match(r'^(\s*\.include\s+)"?([^"\s]+)"?(.*)$', line, re.I)
-        if m and Path(m.group(2)).name in ("netlist.cir", body.name):
-            line = f"{m.group(1)}{body}{m.group(3)}"
-        fixed.append(line)
-    tmp.write_text("\n".join(fixed) + "\n", encoding="utf-8")
-    lines = adapter.inline_deck(tmp, pdk_root)
-    tmp.unlink()
+    fixed = repoint_staged_include(deck.read_text(encoding="utf-8"), body.resolve())
+    tmp.write_text(fixed, encoding="utf-8")
+    try:
+        lines = adapter.inline_deck(tmp, pdk_root)
+    finally:
+        tmp.unlink(missing_ok=True)
     rendered = "\n".join(lines) + "\n"
     if pdk_root:
         rendered = rendered.replace(pdk_root.rstrip("/"), "${PDK_ROOT}")

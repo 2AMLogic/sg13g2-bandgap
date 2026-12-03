@@ -514,5 +514,94 @@ class RecorderPathTests(unittest.TestCase):
             self.assertEqual(rows["np"]["status"], "FAIL")  # twin evidence invalid
 
 
+class SnapshotTextTests(unittest.TestCase):
+    """snapshot_text delegates batch staged-include rewriting to fixup_batch_report."""
+
+    def test_batch_deck_preserves_auxiliary_netlist_with_same_basename(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            body = root / "body.spice"
+            body.write_text("Rbody vdd vref 1k\n", encoding="utf-8")
+            deck_dir = root / "run"
+            aux = deck_dir / "aux" / "netlist.cir"
+            aux.parent.mkdir(parents=True)
+            aux.write_text("Caux vref 0 1p\n", encoding="utf-8")
+            deck = deck_dir / "corner.cir"
+            deck.write_text(
+                '* batch deck\n'
+                '.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'
+                '.include "aux/netlist.cir"\n'
+                '.end\n',
+                encoding="utf-8",
+            )
+            snap = kta.snapshot_text(deck, body, "/opt/pdk")
+            self.assertFalse(deck.with_suffix(".snapshot-src.cir").exists())
+        lines = snap.splitlines()
+        self.assertEqual(lines.count("Rbody vdd vref 1k"), 1, snap)
+        self.assertEqual(lines.count("Caux vref 0 1p"), 1, snap)
+        self.assertNotIn("/inputs/netlist.cir", snap)
+
+    def test_batch_deck_with_quoted_runner_path_containing_space(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            body = root / "body.spice"
+            body.write_text(
+                '.lib "/opt/pdk/ihp-sg13g2/models/cornerMOShv.lib" mos_ss\n'
+                "Rbody vdd vref 1k\n",
+                encoding="utf-8",
+            )
+            deck = root / "corner.cir"
+            deck.write_text(
+                '* batch deck with spaced runner path\n'
+                '.lib "/opt/pdk/ihp-sg13g2/models/cornerHBT.lib" hbt_wcs\n'
+                '.include "/var/tmp/eda job 42/inputs/netlist.cir"\n'
+                "write /var/tmp/eda-job-42/outputs/corner.raw\n"
+                ".end\n",
+                encoding="utf-8",
+            )
+            snap = kta.snapshot_text(deck, body, "/opt/pdk")
+            self.assertFalse(deck.with_suffix(".snapshot-src.cir").exists())
+        lines = snap.splitlines()
+        self.assertEqual(lines.count("Rbody vdd vref 1k"), 1, snap)
+        self.assertNotIn("/inputs/netlist.cir", snap)
+        self.assertNotIn("/opt/pdk", snap)
+        self.assertIn('.lib "${PDK_ROOT}/ihp-sg13g2/models/cornerHBT.lib" hbt_wcs', lines)
+        self.assertIn('.lib "${PDK_ROOT}/ihp-sg13g2/models/cornerMOShv.lib" mos_ss', lines)
+        self.assertIn("write corner.raw", lines)
+
+    def test_local_deck_resolves_relative_and_absolute_body_and_preserves_aux(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            pdk_root = str(root / "pdk")
+            body = root / "body.spice"
+            body.write_text("Rbody vdd vref 1k\n", encoding="utf-8")
+            deck_dir = root / "artifacts" / "unit0"
+            aux = deck_dir / "aux" / "body.spice"
+            aux.parent.mkdir(parents=True)
+            aux.write_text("Caux vref 0 1p\n", encoding="utf-8")
+            for name, body_ref in (
+                ("relative", "../../body.spice"),
+                ("absolute", str(body)),
+            ):
+                with self.subTest(body_ref=name):
+                    deck = deck_dir / f"{name}.cir"
+                    deck.write_text(
+                        f'.lib "{pdk_root}/ihp-sg13g2/models/cornerHBT.lib" hbt_typ\n'
+                        f'.include "{body_ref}"\n'
+                        '.include "aux/body.spice"\n'
+                        f"write {deck_dir}/out.raw\n"
+                        ".end\n",
+                        encoding="utf-8",
+                    )
+                    snap = kta.snapshot_text(deck, body, pdk_root)
+                    self.assertFalse(deck.with_suffix(".snapshot-src.cir").exists())
+                    lines = snap.splitlines()
+                    self.assertEqual(lines.count("Rbody vdd vref 1k"), 1, snap)
+                    self.assertEqual(lines.count("Caux vref 0 1p"), 1, snap)
+                    self.assertNotIn(pdk_root, snap)
+                    self.assertIn('.lib "${PDK_ROOT}/ihp-sg13g2/models/cornerHBT.lib" hbt_typ', lines)
+                    self.assertIn("write out.raw", lines)
+
+
 if __name__ == "__main__":
     unittest.main()
