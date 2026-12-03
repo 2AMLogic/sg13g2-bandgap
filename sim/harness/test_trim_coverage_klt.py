@@ -192,6 +192,21 @@ class PrepareTests(unittest.TestCase):
     def batch_osdi(self) -> str:
         return f"pre_osdi /opt/pdk/{self.PDK}/libs.tech/ngspice/osdi/psp103.osdi\n"
 
+    def test_unknown_request_template_token_refused_before_corner_override(self):
+        template = json.loads(self.REQUEST_TMPL)
+        template["corners"]["process"] = ["@@PROCESS_TYPO@@"]
+        (self.work / "request.tmpl").write_text(json.dumps(template))
+        for flags in (("--mode", "sanity", *self.LOCAL), ("--mode", "batch", *self.BATCH)):
+            with self.subTest(mode=flags[1]):
+                with self.assertRaisesRegex(SystemExit, "request template.*@@PROCESS_TYPO@@"):
+                    self.prepare(*flags)
+                self.assertFalse(list(self.work.glob("request*.json")))
+
+    def test_unknown_token_in_provision_path_refused(self):
+        with self.assertRaisesRegex(SystemExit, "request template.*@@PROV_TYPO@@"):
+            self.prepare("--mode", "batch", *self.BATCH[:-1], "/tmp/@@PROV_TYPO@@/provision.sh")
+        self.assertFalse(list(self.work.glob("request*.json")))
+
     def test_sanity_defaults_to_the_host_shape(self):
         """No --sanity-backend: the local single unit, as before -- the host's
         OSDI dir and corner bundle, no backend/batch keys, code 128 only."""
@@ -200,13 +215,13 @@ class PrepareTests(unittest.TestCase):
         self.assertIn("pre_osdi /host/osdi/psp103.osdi\n", body)
         self.assertIn("Vvdd vdd 0 dc 3.3\n", body)
         self.assertNotIn(".lib ", body)
-        req = self.request("request.json")
-        self.assertEqual(req["netlist"], str(self.work / "body.spice"))
-        self.assertEqual(req["models"], {"lib": "/host/sg13g2_corners.lib"})
-        self.assertEqual(req["corners"], {"process": ["typ"], "temperature_c": [27],
-                                          "params": {"trim_code": [128]}})
-        self.assertNotIn("backend", req)
-        self.assertNotIn("batch", req)
+        expected = json.loads(self.REQUEST_TMPL)
+        expected["netlist"] = str(self.work / "body.spice")
+        expected["models"] = {"lib": "/host/sg13g2_corners.lib"}
+        expected["corners"] = {"process": ["typ"], "temperature_c": [27],
+                               "params": {"trim_code": [128]}}
+        self.assertEqual((self.work / "request.json").read_bytes(),
+                         (json.dumps(expected, indent=2) + "\n").encode())
         self.assertFalse((self.work / "body-sanity-batch.spice").exists())
 
     def test_sanity_batch_is_the_fleet_shape(self):
@@ -462,6 +477,9 @@ class SharedSeamTests(unittest.TestCase):
 
     def test_load_seeds_is_not_re_implemented(self):
         self.assertIs(tc.load_seeds, tm.load_seeds)
+
+    def test_trim_coverage_has_no_private_placeholder_substitutions(self):
+        self.assertNotRegex(Path(tc.__file__).read_text(), r"""\.replace\(\s*["']@@""")
 
     def test_runner_hands_the_sanity_backend_to_prepare(self):
         """Issue #813: the batch-backed sanity point is `prepare --mode sanity

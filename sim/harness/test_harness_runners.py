@@ -266,6 +266,70 @@ class ResumeIdentityTests(TempDirCase):
                                    "-o", str(self.tmp / "o3.json")]), 0)
 
 
+class PexSanityRequestTests(TempDirCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.work = self.tmp / "work"
+        self.write("work/body.spice", "* sanity body\n")
+        self.write("harness/klt_corner_bundle.py",
+                   "import pathlib, sys\npathlib.Path(sys.argv[2]).touch()\n")
+        for name in ("pex_merge_call.sh", "submission_identity.sh", "seed_deck.py"):
+            (self.tmp / "harness" / name).symlink_to(HARNESS / name)
+        self.write("env.sh", "PDK=fixture\n")
+        self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "")
+        self.klt = self.write("klt", MOCK_KLT)
+        self.klt.chmod(0o755)
+        self.runner = self.write("bench/run.sh", """\
+set -euo pipefail
+EXP=bench
+STEM=bench
+source "$1" --sanity
+pex_sanity_local "$2" || exit $?
+""")
+        self.template = self.write("bench/testbench/bench.request.json.tmpl", json.dumps({
+            "netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"},
+            "corners": {"process": ["typ", "fs"], "temperature_c": [-40, 125]},
+        }))
+        self.count = self.tmp / "submissions"
+
+    def run_sanity(self, extra: dict) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", str(self.runner), str(HARNESS / "pex_runner.sh"), json.dumps(extra)],
+            env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "PDK_ROOT": str(self.tmp),
+                 "KLT_SIM_KLT": str(self.klt), "KLT_SIM_WORK": str(self.work),
+                 "MOCK_COUNT": str(self.count)}, capture_output=True, text=True)
+
+    def test_valid_request_bytes(self):
+        supply = {"Vvdd": [3.3]}
+        run = self.run_sanity({"supply_v": supply, "temperature_c": [-40]})
+        self.assertEqual(run.returncode, 0, run.stderr)
+        expected = {"netlist": str(self.work / "body.spice"),
+                    "models": {"lib": str(self.work / "sg13g2_corners.lib")},
+                    "corners": {"process": ["typ"], "temperature_c": [27], "supply_v": supply}}
+        self.assertEqual((self.work / "request.json").read_bytes(),
+                         (json.dumps(expected, indent=2) + "\n").encode())
+        self.assertEqual(self.count.read_text().splitlines(), ["request.json"])
+
+    def assert_refused(self, extra: dict, token: str) -> None:
+        run = self.run_sanity(extra)
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertIn(token, run.stderr)
+        self.assertFalse((self.work / "request.json").exists())
+        self.assertFalse(self.count.exists())
+
+    def test_unknown_template_token_stops_dispatch(self):
+        request = json.loads(self.template.read_text())
+        request["corners"]["process"] = ["@@PROCESS_TYPO@@"]
+        self.template.write_text(json.dumps(request))
+        self.assert_refused({}, "@@PROCESS_TYPO@@")
+
+    def test_unknown_token_in_extra_corners_stops_dispatch(self):
+        self.assert_refused({"supply_v": {"@@EXTRA_TYPO@@": [3.3]}}, "@@EXTRA_TYPO@@")
+
+    def test_unknown_token_in_overridden_temperature_stops_dispatch(self):
+        self.assert_refused({"temperature_c": ["@@EXTRA_TYPO@@"]}, "@@EXTRA_TYPO@@")
+
+
 # --------------------------------------------------------------------------
 # PWL-ramp PEX runners' merge call (issue #331): the real shell helper both
 # runners source, driven against synthetic fixed shard reports.
