@@ -3,12 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-03T06:08:07Z (snapshot; compare against live labels)_
+_Generated: 2026-12-03T10:41:01Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — only a human merge decision is missing.
 
-- **#851**: chore(loom): resync installed Loom to v0.20.77
+- **#858**: chore(loom): resync installed Loom to v0.20.78
 
 ## Very Important
 
@@ -36,22 +36,19 @@ Issues currently being built (`loom:building`).
 
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#849**: Reuse the prepared startup seed when grading trim-axis runs
-- **#852**: Simplify gen_pex_netlist_body.generate(): drop dead bindings, unused top-cell parse, and duplicated header tail
-- **#853**: Simplify project_trim_strategies.py: drop dead bindings, fix oldest-record pick, and hoist inner-loop parse
+- **#862**: Condense the obsolete riser crossing notes in the SG13G2 top generator
 
 ## PRs Awaiting Review
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#855**: refactor: skip the core parse for top-cell PEX and share netlist assembly
+- **#863**: docs(layout): condense obsolete riser crossing notes in bandgap_top
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review and are queued for Champion auto-merge (`loom:pr`).
 
-- **#851**: chore(loom): resync installed Loom to v0.20.77
-- **#854**: fix: grade trim-axis reports against the prepared startup seed
+- **#858**: chore(loom): resync installed Loom to v0.20.78
 
 ## Proposed
 
@@ -86,9 +83,9 @@ _None._
 | Very important | 1 |
 | Important | 3 |
 | Ready (`loom:issue`) | 0 |
-| In Progress (`loom:building`) | 5 |
+| In Progress (`loom:building`) | 3 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 2 |
+| Approved PRs awaiting merge | 1 |
 | Curated | 12 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
