@@ -13,6 +13,10 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-03
 
+- **PR #865**: chore(loom): resync installed Loom to v0.20.82
+- **PR #863**: docs(layout): condense obsolete riser crossing notes in bandgap_top
+- **Issue #862** (closed): Condense the obsolete riser crossing notes in the SG13G2 top generator
+- **PR #858**: chore(loom): resync installed Loom to v0.20.78
 - **PR #861**: fix: reuse staged-include matcher in trim-axis snapshot_text
 - **Issue #860** (closed): Reuse the staged-include matcher so trim-axis snapshots preserve auxiliary netlists
 - **PR #856**: fix: pick newest record in project_trim_strategies, drop dead bindings
