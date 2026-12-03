@@ -41,6 +41,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import submission_identity as si  # noqa: E402
 
 _RUNNER_INCLUDE_RE = re.compile(r'^(\s*\.include\s+").*?/inputs/netlist\.cir(")', re.M)
+_BARE_RUNNER_INCLUDE_RE = re.compile(r"^(\s*\.include\s+)\S*?/inputs/netlist\.cir(\s*)$", re.M)
+
+
+def repoint_staged_include(text: str, body: Path | str) -> str:
+    """Substitute the runner's staged netlist include with `body`, in deck text.
+
+    The batch runner stages the netlist body at `<job>/inputs/netlist.cir` and
+    the deck's `.include` of it names that runner-side path, which resolves
+    nowhere on the submitting host. Both spellings klt has written are
+    handled: double-quoted, and bare. Only the include target is substituted
+    -- where the deck lands, its PDK paths and everything else stay the
+    caller's. Shared with `probe/run_probe.sh` (issue #844).
+    """
+    text = _RUNNER_INCLUDE_RE.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+    return _BARE_RUNNER_INCLUDE_RE.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
 
 
 def fixup(
@@ -65,20 +80,12 @@ def fixup(
         if not deck_path.exists():
             continue
         text = deck_path.read_text(encoding="utf-8")
-        text = _RUNNER_INCLUDE_RE.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+        text = repoint_staged_include(text, body)
         text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
         # klt 0.7 writes the deck's `.lib <path> <section>` card unquoted.
         text = re.sub(
             rf"(^\s*\.(?:lib|include)\s+){re.escape(runner_pdk_root)}/",
             lambda m: f"{m.group(1)}{local_pdk_root}/",
-            text,
-            flags=re.M,
-        )
-        # The runner's deck writes the include bare (no quotes); handle that
-        # spelling too.
-        text = re.sub(
-            r"^(\s*\.include\s+)\S*?/inputs/netlist\.cir(\s*)$",
-            lambda m: f"{m.group(1)}{body}{m.group(2)}",
             text,
             flags=re.M,
         )

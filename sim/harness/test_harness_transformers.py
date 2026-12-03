@@ -563,6 +563,33 @@ class FixupTests(TempDirCase):
         self.assertEqual(out["corners"][1]["artifacts"], {})
 
 
+class RepointStagedIncludeTests(unittest.TestCase):
+    """The staged-include rewrite `fixup` and `probe/run_probe.sh` share (#844)."""
+
+    def test_both_spellings_repointed_at_the_body(self) -> None:
+        deck = ('.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'
+                "  .include /var/tmp/eda-job-42/inputs/netlist.cir\n")
+        self.assertEqual(fbr.repoint_staged_include(deck, "/local/body.spice"),
+                         '.include "/local/body.spice"\n  .include /local/body.spice\n')
+
+    def test_body_may_be_a_path(self) -> None:
+        self.assertEqual(fbr.repoint_staged_include(".include /j/inputs/netlist.cir\n",
+                                                    Path("/local/body.spice")),
+                         ".include /local/body.spice\n")
+
+    def test_only_the_include_target_is_substituted(self) -> None:
+        """PDK paths and other includes are the caller's to handle."""
+        deck = ('.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'
+                '.include "/somewhere/else.cir"\n'
+                '.lib "/opt/pdk/ihp-sg13g2/models/cornerHBT.lib" hbt_typ\n')
+        self.assertEqual(
+            fbr.repoint_staged_include(deck, "/local/body.spice"),
+            '.include "/local/body.spice"\n'
+            '.include "/somewhere/else.cir"\n'
+            '.lib "/opt/pdk/ihp-sg13g2/models/cornerHBT.lib" hbt_typ\n',
+        )
+
+
 # --------------------------------------------------------------------------
 # enrich_pvt_report.enrich
 # --------------------------------------------------------------------------

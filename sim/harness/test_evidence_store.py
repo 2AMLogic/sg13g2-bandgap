@@ -381,12 +381,13 @@ class ProbeEvidenceStepTests(TempDirCase):
         self.spec_path = self.write("work/record-spec.json", json.dumps(spec))
 
     def write_run(self, *, work: Path | None = None, batch: bool = False, drop: str = "",
-                  model_lib: bool = True, missing: str = "") -> None:
+                  model_lib: bool = True, missing: str = "", quote_staged: bool = False) -> None:
         """The probe's body, and the one-corner deck, log and report around it.
 
         `batch` writes the shapes the batch backend hands back: the corner
         labelled with its HBT section, and a deck whose `.include` names the
-        runner instance's job directory.
+        runner instance's job directory -- bare, or double-quoted with
+        `quote_staged`: the two spellings the runner has written.
         """
         work = work or self.work
         work.mkdir(parents=True, exist_ok=True)
@@ -411,7 +412,8 @@ class ProbeEvidenceStepTests(TempDirCase):
             models = self.pdk / "ihp-sg13g2/libs.tech/ngspice/models/cornerHBT.lib"
             deck.append(f'.lib "{models}" {label}')
         if batch:
-            deck.append(".include /instance/job/inputs/netlist.cir")
+            staged = "/instance/job/inputs/netlist.cir"
+            deck.append(f'.include "{staged}"' if quote_staged else f".include {staged}")
             (work / "request.json").write_text(
                 json.dumps({"corners": {"process": [label]}}), encoding="utf-8")
         else:
@@ -530,18 +532,25 @@ class ProbeEvidenceStepTests(TempDirCase):
         self.assertNotIn("check_record()", out.getvalue())
 
     def test_probe_scripts_step_five_as_written_in_both_modes(self) -> None:
-        """`run_probe.sh`'s step 5, executed as written over the synthetic run."""
+        """`run_probe.sh`'s step 5, executed as written over the synthetic run.
+
+        The batch deck's staged include is replayed in both spellings the
+        runner has written (issue #844); each must inline the DUT and pass
+        the record check.
+        """
         script = (self.PROBE_DIR / "run_probe.sh").read_text(encoding="utf-8")
         step = script[script.index("# --- 5. "):]
         experiment = "scratch-repo/sim/scratch-experiment"
         inlined = r"^  snapshot inlines \d+ instances; 0 of the DUT's are absent$"
-        for batch in (False, True):
-            with self.subTest(mode="batch" if batch else "local"):
-                work = self.tmp / ("batch" if batch else "local")
-                self.write_run(work=work, batch=batch)
+        cases = (("local", False, False), ("batch", True, False), ("batch-quoted", True, True))
+        for name, batch, quote_staged in cases:
+            with self.subTest(mode=name):
+                work = self.tmp / name
+                self.write_run(work=work, batch=batch, quote_staged=quote_staged)
                 before = self.files_under(work)
                 env = {k: v for k, v in os.environ.items() if k != es.ENV_BROKER}
                 env.update(WORK=str(work), SCRIPT_DIR=str(self.PROBE_DIR),
+                           HARNESS_DIR=str(self.PROBE_DIR.parent),
                            REPO_ROOT=str(self.CHECKOUT), BATCH_MODE=str(int(batch)),
                            PDK_ROOT=str(self.pdk), BATCH_PDK_ROOT=str(self.pdk))
                 completed = subprocess.run(["bash", "-euo", "pipefail", "-c", step], env=env,
