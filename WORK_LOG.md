@@ -13,6 +13,8 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-03
 
+- **PR #861**: fix: reuse staged-include matcher in trim-axis snapshot_text
+- **Issue #860** (closed): Reuse the staged-include matcher so trim-axis snapshots preserve auxiliary netlists
 - **PR #856**: fix: pick newest record in project_trim_strategies, drop dead bindings
 - **Issue #853** (closed): Simplify project_trim_strategies.py: drop dead bindings, fix oldest-record pick, and hoist inner-loop parse
 - **PR #855**: refactor: skip the core parse for top-cell PEX and share netlist assembly
