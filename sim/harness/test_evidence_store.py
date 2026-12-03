@@ -380,18 +380,16 @@ class ProbeEvidenceStepTests(TempDirCase):
         spec["pdk_root"] = str(self.pdk)
         self.spec_path = self.write("work/record-spec.json", json.dumps(spec))
 
-    def write_run(self, *, work: Path | None = None, batch: bool = False, drop: str = "",
-                  model_lib: bool = True, missing: str = "", quote_staged: bool = False) -> None:
+    def write_run(self, *, work: Path | None = None, batch_include: str | None = None,
+                  drop: str = "", model_lib: bool = True, missing: str = "") -> None:
         """The probe's body, and the one-corner deck, log and report around it.
 
-        `batch` writes the shapes the batch backend hands back: the corner
-        labelled with its HBT section, and a deck whose `.include` names the
-        runner instance's job directory -- bare, or double-quoted with
-        `quote_staged`: the two spellings the runner has written.
+        Passing a batch include card also labels the corner with its HBT
+        section and stages the trim ladder beside the body as the runner does.
         """
         work = work or self.work
         work.mkdir(parents=True, exist_ok=True)
-        label = "hbt_typ" if batch else "typ"
+        label = "hbt_typ" if batch_include is not None else "typ"
         corner = f"{label}_27c_3.30v"
         design = (self.CHECKOUT / "design/netlist/bandgap_core.spice").read_text(encoding="utf-8")
         trim = re.search(r"^\.subckt bandgap_trim\b.*?^\.ends\s*$", design,
@@ -400,7 +398,7 @@ class ProbeEvidenceStepTests(TempDirCase):
         (work / "bandgap_trim.inc").write_text(trim.group(0) + "\n", encoding="utf-8")
         osdi = self.pdk / "ihp-sg13g2/libs.tech/ngspice/osdi"
         osdi.mkdir(parents=True, exist_ok=True)
-        ladder = "bandgap_trim.inc" if batch else str(work / "bandgap_trim.inc")
+        ladder = "bandgap_trim.inc" if batch_include is not None else str(work / "bandgap_trim.inc")
         body = (self.PROBE_DIR / "core_open_loop_bias.body.spice").read_text(encoding="utf-8")
         body = body.replace("@@OSDI_DIR@@", str(osdi)).replace("@@TRIM_SUBCKT@@", ladder)
         lines = body.splitlines(keepends=True)
@@ -411,9 +409,8 @@ class ProbeEvidenceStepTests(TempDirCase):
         if model_lib:
             models = self.pdk / "ihp-sg13g2/libs.tech/ngspice/models/cornerHBT.lib"
             deck.append(f'.lib "{models}" {label}')
-        if batch:
-            staged = "/instance/job/inputs/netlist.cir"
-            deck.append(f'.include "{staged}"' if quote_staged else f".include {staged}")
+        if batch_include is not None:
+            deck.append(batch_include)
             (work / "request.json").write_text(
                 json.dumps({"corners": {"process": [label]}}), encoding="utf-8")
         else:
@@ -542,11 +539,18 @@ class ProbeEvidenceStepTests(TempDirCase):
         step = script[script.index("# --- 5. "):]
         experiment = "scratch-repo/sim/scratch-experiment"
         inlined = r"^  snapshot inlines \d+ instances; 0 of the DUT's are absent$"
-        cases = (("local", False, False), ("batch", True, False), ("batch-quoted", True, True))
-        for name, batch, quote_staged in cases:
+        staged = "/instance/job/inputs/netlist.cir"
+        cases = (
+            ("local", None),
+            ("batch", f".include {staged}"),
+            ("batch-quoted", f'.include "{staged}"'),
+            ("batch-uppercase", f".INCLUDE {staged}"),
+        )
+        for name, batch_include in cases:
             with self.subTest(mode=name):
                 work = self.tmp / name
-                self.write_run(work=work, batch=batch, quote_staged=quote_staged)
+                batch = batch_include is not None
+                self.write_run(work=work, batch_include=batch_include)
                 before = self.files_under(work)
                 env = {k: v for k, v in os.environ.items() if k != es.ENV_BROKER}
                 env.update(WORK=str(work), SCRIPT_DIR=str(self.PROBE_DIR),

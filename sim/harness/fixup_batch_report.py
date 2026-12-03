@@ -40,8 +40,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import submission_identity as si  # noqa: E402
 
-_RUNNER_INCLUDE_RE = re.compile(r'^(\s*\.include\s+").*?/inputs/netlist\.cir(")', re.M)
-_BARE_RUNNER_INCLUDE_RE = re.compile(r"^(\s*\.include\s+)\S*?/inputs/netlist\.cir(\s*)$", re.M)
+_INCLUDE_TARGET_RE = re.compile(r'^([ \t]*\.include[ \t]+)("[^"\r\n]*"|[^"\s]+)', re.I | re.M)
 
 
 def repoint_staged_include(text: str, body: Path | str) -> str:
@@ -54,8 +53,13 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     -- where the deck lands, its PDK paths and everything else stay the
     caller's. Shared with `probe/run_probe.sh` (issue #844).
     """
-    text = _RUNNER_INCLUDE_RE.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
-    return _BARE_RUNNER_INCLUDE_RE.sub(lambda m: f"{m.group(1)}{body}{m.group(2)}", text)
+    def replace_target(match: re.Match[str]) -> str:
+        directive, target = match.groups()
+        if not target.strip('"').endswith("/inputs/netlist.cir"):
+            return match.group(0)
+        return directive + (f'"{body}"' if target.startswith('"') else str(body))
+
+    return _INCLUDE_TARGET_RE.sub(replace_target, text)
 
 
 def fixup(
@@ -80,7 +84,6 @@ def fixup(
         if not deck_path.exists():
             continue
         text = deck_path.read_text(encoding="utf-8")
-        text = repoint_staged_include(text, body)
         text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
         # klt 0.7 writes the deck's `.lib <path> <section>` card unquoted.
         text = re.sub(
@@ -89,6 +92,8 @@ def fixup(
             text,
             flags=re.M,
         )
+        # The supplied body path is already local, even if it starts with runner_pdk_root.
+        text = repoint_staged_include(text, body)
         fixed = out_dir / (corner.get("corner_id", "corner").replace("/", "_") + ".cir")
         fixed.write_text(text, encoding="utf-8")
         corner["artifacts"]["deck"] = str(fixed)
