@@ -238,18 +238,68 @@ def git_short(path: str) -> str:
     return out.stdout.strip() or "unknown"
 
 
-def lookup_seeds(corner: str, temp: str, vdd: str) -> dict[str, str]:
-    """The PASS seed row for a PVT point, via the shared seed_deck contract
-    (issue #486) -- previously this file's own fifth copy of that parser."""
-    csv_path = str(newest_seed_csv(SIM_DIR))
-    return seed_row(load_seeds(csv_path), corner, int(temp), vdd, csv_path)
+def prepared_campaign(work: Path) -> tuple[dict[Path, dict], tuple[str, str] | None]:
+    """Read the seed binding across all prepared subsets before changing any inputs."""
+    points = {}
+    source = None
+    dirs = {
+        p.parent
+        for pattern in ("*/point.json", "*/report.json")
+        for p in work.glob(pattern)
+    }
+    for point_dir in sorted(dirs):
+        path = point_dir / "point.json"
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+            identity = meta["seed_csv"], meta["seed_rev"]
+            if not all(isinstance(value, str) and value for value in identity):
+                raise ValueError("invalid seed source")
+            if not math.isfinite(float(meta["fb_seed_v"])):
+                raise ValueError("invalid seed metadata")
+        except (FileNotFoundError, ValueError, KeyError, TypeError) as exc:
+            raise SystemExit(
+                "klt_trim_axis.py: cannot establish the original startup seed from "
+                f"{path}; use a fresh work directory to rerun the simulation"
+            ) from exc
+        if source is not None and identity != source:
+            raise SystemExit(
+                f"klt_trim_axis.py: conflicting startup seed in {path}; "
+                "use a separate work directory for each campaign"
+            )
+        source = identity
+        points[point_dir] = meta
+    return points, source
+
+
+def load_campaign_seeds(source: tuple[str, str] | None) -> tuple[tuple[str, str], dict]:
+    if source is None:
+        path = newest_seed_csv(SIM_DIR)
+        rel = os.path.relpath(path, REPO_ROOT)
+        source = rel, git_short(rel)
+    else:
+        rel, rev = source
+        path = REPO_ROOT / rel
+        if not path.is_file() or git_short(rel) != rev:
+            raise SystemExit(
+                f"klt_trim_axis.py: prepared seed {rel}@{rev} "
+                "is unavailable for remaining points"
+            )
+    return source, load_seeds(str(path))
+
+
+def has_report(point_dir: Path) -> bool:
+    """Match the batch wrapper's skip condition, including interrupted submissions."""
+    try:
+        report = json.loads((point_dir / "report.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return False
+    return isinstance(report, dict) and bool(report.get("corners"))
 
 
 def render_body(corner: str, temp: str, vdd: str, pdk_root: str, pdk: str, osdi_dir: str,
-                probe: bool = True) -> str:
+                seeds: dict, seed_source: tuple[str, str], probe: bool = True) -> str:
     hbt, mos, res = CORNER_SECTIONS[corner]
-    seeds = lookup_seeds(corner, temp, vdd)
-    seed_rel = os.path.relpath(newest_seed_csv(SIM_DIR), REPO_ROOT)
+    seed_rel, seed_rev = seed_source
     subs = {
         "@@CORNER_LABEL@@": corner,
         "@@TEMP_C@@": temp,
@@ -266,7 +316,7 @@ def render_body(corner: str, temp: str, vdd: str, pdk_root: str, pdk: str, osdi_
             f"core={git_short('design/netlist/bandgap_core.spice')} "
             f"amp={git_short('design/netlist/bandgap_amp.spice')} "
             f"startup={git_short('design/netlist/bandgap_startup.spice')} "
-            f"seeds={Path(seed_rel).name}@{git_short(seed_rel)}"
+            f"seeds={Path(seed_rel).name}@{seed_rev}"
         ),
     }
     subs.update({token: seeds[field] for token, field in SEED_FIELDS})
@@ -368,6 +418,8 @@ def cmd_prepare(args: argparse.Namespace) -> None:
         batch = None
     osdi_dir = os.environ.get("SG13G2_OSDI_DIR") if args.target == "local" else None
     osdi_dir = osdi_dir or f"{pdk_root}/{pdk}/libs.tech/ngspice/osdi"
+    _, source = prepared_campaign(work)
+    seeds = None
     names = []
     for corner, temp, vdd, grid, codes, variant in PLANS[args.plan]:
         name = point_name(corner, temp, vdd, grid, variant)
@@ -377,17 +429,24 @@ def cmd_prepare(args: argparse.Namespace) -> None:
             codes = [int(c) for c in args.codes.split(",")]
         probe = variant == "probe"
         point_dir = work / name
+        names.append(name)
+        if args.target == "batch" and has_report(point_dir):
+            continue  # preserve the inputs that produced the completed report
+        if seeds is None:
+            source, seeds = load_campaign_seeds(source)
+        seed_rel, seed_rev = source
+        row = seed_row(seeds, corner, int(temp), vdd, seed_rel)
         point_dir.mkdir(parents=True, exist_ok=True)
         body = point_dir / "body.spice"
-        body.write_text(render_body(corner, temp, vdd, pdk_root, pdk, osdi_dir, probe),
+        body.write_text(render_body(corner, temp, vdd, pdk_root, pdk, osdi_dir, row, source, probe),
                         encoding="utf-8")
         request = build_request(body, grid, codes, temp, batch, probe)
         (point_dir / "request.json").write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
         meta = {"corner": corner, "temp": temp, "vdd": vdd, "grid": grid, "codes": codes,
                 "variant": variant, "target": args.target, "pdk_root": pdk_root,
-                "plan": args.plan}
+                "plan": args.plan, "seed_csv": seed_rel, "seed_rev": seed_rev,
+                "fb_seed_v": row["fb_final_v"]}
         (point_dir / "point.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-        names.append(name)
     print("\n".join(names))
 
 
@@ -521,6 +580,9 @@ def cmd_record(args: argparse.Namespace) -> None:
     for d in (corners_dir, snaps_dir):
         if d.exists():
             raise SystemExit(f"klt_trim_axis.py: {d} exists -- records are append-only")
+    points, source = prepared_campaign(work)
+    if source is None:
+        raise SystemExit("klt_trim_axis.py: no prepared points under the work dir")
     corners_dir.mkdir(parents=True)
     snaps_dir.mkdir(parents=True)
 
@@ -540,7 +602,7 @@ def cmd_record(args: argparse.Namespace) -> None:
         report_path = point_dir / "report.json"
         if not report_path.is_file():
             continue
-        meta = json.loads((point_dir / "point.json").read_text(encoding="utf-8"))
+        meta = points[point_dir]
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
@@ -553,7 +615,6 @@ def cmd_record(args: argparse.Namespace) -> None:
                      **{k: remote.get(k) for k in ("provider", "job_id", "instance_type",
                                                    "availability_zone", "ami_id", "state",
                                                    "exit_code", "elapsed_seconds")}})
-        seeds = lookup_seeds(c, temp, vdd)
         hbt, mos, res = CORNER_SECTIONS[c]
         for corner in report.get("corners", []):
             unit = analyse_unit(corner, meta, point_dir)
@@ -564,7 +625,7 @@ def cmd_record(args: argparse.Namespace) -> None:
                    "res_section": res, "temp_c": temp, "vdd_v": vdd, "msense_w": width,
                    "trim_code": unit["code"], "ac_grid": GRIDS[grid].replace(" ", "_"),
                    "deck": variant, "op_check": "seed" if variant == "probe" else "twin_dc_gain",
-                   "fb_seed_v": seeds["fb_final_v"],
+                   "fb_seed_v": meta["fb_seed_v"],
                    "_cid": cid, "_klt": unit["klt_status"], "_grid": grid, "_variant": variant,
                    "_point": (c, temp, vdd)}
             for key in ("fb_op_v", "sns1_op_v", "sns2_op_v", "vref_op_v"):
@@ -663,13 +724,13 @@ def cmd_record(args: argparse.Namespace) -> None:
                                                       encoding="utf-8")
     passed = sum(1 for r in rows if r["status"] == "PASS")
     write_md(exp / "records" / f"{rid}.md", rid, rows, passed, failed, marginal, jobs, args,
-             inconclusive)
+             inconclusive, source)
     print(f"klt_trim_axis.py: record {rid}: {passed}/{len(rows)} points PASS")
 
 
 def write_md(path: Path, rid: str, rows, passed, failed, marginal, jobs, args,
-             inconclusive) -> None:
-    seed_rel = os.path.relpath(newest_seed_csv(SIM_DIR), REPO_ROOT)
+             inconclusive, seed_source: tuple[str, str]) -> None:
+    seed_rel, seed_rev = seed_source
     engines = sorted({j.get("engine") or "unknown" for j in jobs})
     backends = sorted({"batch" if j.get("job_id") else "local" for j in jobs})
     points = sorted({(r["corner_label"].split("_code")[0], r["temp_c"], r["vdd_v"]) for r in rows})
@@ -735,7 +796,7 @@ def write_md(path: Path, rid: str, rows, passed, failed, marginal, jobs, args,
         f"  (design/netlist/bandgap_core.spice @ `{git_short('design/netlist/bandgap_core.spice')}`,",
         f"  design/netlist/bandgap_amp.spice @ `{git_short('design/netlist/bandgap_amp.spice')}`,",
         f"  design/netlist/bandgap_startup.spice @ `{git_short('design/netlist/bandgap_startup.spice')}`).",
-        f"- **Nodeset seed provenance**: `{seed_rel}` @ `{git_short(seed_rel)}`",
+        f"- **Nodeset seed provenance**: `{seed_rel}` @ `{seed_rev}`",
         "  (code-128 closed-loop endpoints; the same seed serves every code at a",
         "  point, and the op check below is the bench's own, unchanged).",
         "- **PDK**: `ihp-sg13g2` -- pinned release: see `sim/pdk.json`",
