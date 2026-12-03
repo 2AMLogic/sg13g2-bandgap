@@ -13,6 +13,12 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-03
 
+- **PR #856**: fix: pick newest record in project_trim_strategies, drop dead bindings
+- **Issue #853** (closed): Simplify project_trim_strategies.py: drop dead bindings, fix oldest-record pick, and hoist inner-loop parse
+- **PR #855**: refactor: skip the core parse for top-cell PEX and share netlist assembly
+- **Issue #852** (closed): Simplify gen_pex_netlist_body.generate(): drop dead bindings, unused top-cell parse, and duplicated header tail
+- **PR #854**: fix: grade trim-axis reports against the prepared startup seed
+- **Issue #849** (closed): Reuse the prepared startup seed when grading trim-axis runs
 - **Issue #738** (closed): Retire scheduled sticky-label checks for closed tracker #4
 - **PR #826**: ci: run sticky-label repair on dispatch and qualifying pushes
 - **Issue #797** (closed): Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
