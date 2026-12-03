@@ -466,6 +466,29 @@ assert_eq "$(grep -c '^- \*\*WORK_PLAN check\*\*:' "$CAPTURE")" 1 "exactly one r
 assert_eq "$(sed -n '/^_Generated: /{n;p;}' "$DOCS_WT/WORK_PLAN.md")" new "the spliced region contains the rendered text"
 assert_eq "$(git -C "$DOCS_WT" diff-tree --no-commit-id --name-only -r HEAD)" WORK_PLAN.md "only the plan is committed"
 
+# #797: the verify-body wiring in Step 5 is exercised, not just read. Corrupt the
+# assembled body (trailing period on the generated receipt line) and require that
+# Step 5 refuses before `gh pr create` sees it. The positive control is the valid
+# run_create above, which reached the same stub and captured a body.
+sed 's|/\$WORK_PLAN_CHECK_LINE}"|/$WORK_PLAN_CHECK_LINE.}"|' "$FIXTURE/create.sh" > "$FIXTURE/create-malformed.sh"
+if cmp -s "$FIXTURE/create.sh" "$FIXTURE/create-malformed.sh"; then
+    fail "malformed-receipt fixture did not alter Step 5's receipt substitution"
+else
+    pass "malformed-receipt fixture alters Step 5's receipt substitution"
+fi
+malformed_head=$(git -C "$DOCS_WT" rev-parse HEAD)
+echo malformed >> "$DOCS_WT/WORK_LOG.md"
+rm -f "$CAPTURE"
+if env -u WORK_PLAN_RECEIPT -u WORK_PLAN_RENDER_HASH bash -e -o pipefail "$FIXTURE/create-malformed.sh" 2>/dev/null \
+    || [[ -e $CAPTURE ]]; then
+    fail "Step 5 must refuse a malformed receipt line before gh pr create"
+else
+    pass "Step 5 refuses a malformed receipt line before gh pr create"
+fi
+git -C "$DOCS_WT" reset -q --hard "$malformed_head" || exit 1
+git --git-dir="$FIXTURE/remote.git" update-ref refs/heads/docs/guide-update-test "$malformed_head" || exit 1
+git -C "$DOCS_WT" update-ref refs/remotes/origin/docs/guide-update-test "$malformed_head" || exit 1
+
 # Simulate merge before the next tick, which omits Step 3 entirely.
 git -C "$DOCS_WT" update-ref refs/remotes/origin/fixture-base HEAD || exit 1
 TICK_RESET=$(grep -m1 '^"\$DOCS_WT/.loom/scripts/guide-work-plan.sh" reset' "$GUIDE_MD")
