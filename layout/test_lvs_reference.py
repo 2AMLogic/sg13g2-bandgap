@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Self-test for `lvs_reference.py`'s symbol-formula resistor guard (issue #582).
+"""Self-test for `lvs_reference.py`'s symbol-formula resistor guard (issue #582)
+and the flattener's internal-net scoping (issue #846).
 
     python3 layout/test_lvs_reference.py
 
 The IHP symbols include bend and multiplier terms. The plain-element
 converter evaluates their formulae for straight, single resistors only
 (``b=0``, ``m=1``). These cases check that guard, the model values at two
-geometries each, and the card format for each output dialect.
+geometries each, the card format for each output dialect, and the rule that
+scopes a child's own internal net by instance only once two instances share
+its raw name.
 """
 
 from __future__ import annotations
@@ -89,6 +92,31 @@ class ResistorGuardTest(unittest.TestCase):
         self.assertEqual(
             _convert(RPPD_LINE.format(bm=""), "sg13g2-runset"),
             "R1 vref tn0 sub! rppd l=37.2u w=2u",
+        )
+
+
+class InternalNetScopeTest(unittest.TestCase):
+    CALLS = [("i1", ["vdd"], "child_a"), ("i2", ["vdd"], "child_b")]
+    SUBCKTS = {
+        "child_a": {
+            "ports": ["vdd"],
+            "lines": ["XR1 same vdd rppd", "XR2 same priv_a rppd"],
+        },
+        "child_b": {
+            "ports": ["vdd"],
+            "lines": ["XR1 same vdd rppd", "XR2 same priv_b rppd"],
+        },
+    }
+
+    def test_shared_name_is_scoped_per_instance_and_private_names_stay_bare(self):
+        self.assertEqual(
+            lvr._internal_net_scopes(self.CALLS, self.SUBCKTS),
+            {
+                ("i1", "same"): "i1.same",
+                ("i2", "same"): "i2.same",
+                ("i1", "priv_a"): "priv_a",
+                ("i2", "priv_b"): "priv_b",
+            },
         )
 
 
