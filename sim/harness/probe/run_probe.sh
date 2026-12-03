@@ -272,28 +272,29 @@ if [[ "${BATCH_MODE}" -eq 1 ]]; then
   # pulled deck's `.include` of the staged netlist names the INSTANCE's job
   # directory, which does not exist here -- repoint it at the local batch
   # body (whose own relative includes resolve beside it in this work dir, and
-  # which is byte-for-byte the body that was staged). The spec also learns
-  # the image's PDK root, so the snapshot's `${PDK_ROOT}`-relative rewrite
-  # targets the paths the deck actually carries.
+  # which is byte-for-byte the body that was staged) through the grid
+  # helper's shared rewrite, so both spellings the runner writes resolve.
+  # The spec also learns the image's PDK root, so the snapshot's
+  # `${PDK_ROOT}`-relative rewrite targets the paths the deck actually carries.
   python3 - "${WORK}/report.json" "${WORK}/body.spice" "${WORK}/record-spec.json" \
-    "${WORK}/request.json" "${BATCH_PDK_ROOT}" <<'PY'
-import json, pathlib, re, sys
-report_path, body_path, spec_path, request_path, pdk_root = sys.argv[1:6]
+    "${WORK}/request.json" "${BATCH_PDK_ROOT}" "${HARNESS_DIR}" <<'PY'
+import json, pathlib, sys
+report_path, body_path, spec_path, request_path, pdk_root, harness_dir = sys.argv[1:7]
+sys.path.insert(0, harness_dir)
+import fixup_batch_report as fbr  # noqa: E402
+
 report = json.loads(pathlib.Path(report_path).read_text(encoding="utf-8"))
 label = (json.loads(pathlib.Path(request_path).read_text(encoding="utf-8"))
          ["corners"]["process"][0])
-include_re = re.compile(r"^(\s*\.include\s+)(\S+)(.*)$", re.IGNORECASE)
 for corner in report.get("corners", []):
     deck = (corner.get("artifacts") or {}).get("deck")
     if not deck or not pathlib.Path(deck).is_file():
         continue
-    lines = []
-    for line in pathlib.Path(deck).read_text(encoding="utf-8").splitlines():
-        match = include_re.match(line)
-        if match and pathlib.PurePath(match.group(2)).name == "netlist.cir":
-            line = match.group(1) + body_path + match.group(3)
-        lines.append(line)
-    pathlib.Path(deck).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    deck_path = pathlib.Path(deck)
+    deck_path.write_text(
+        fbr.repoint_staged_include(deck_path.read_text(encoding="utf-8"), body_path),
+        encoding="utf-8",
+    )
 spec = json.loads(pathlib.Path(spec_path).read_text(encoding="utf-8"))
 spec["pdk_root"] = pdk_root
 # The batch corner label is the HBT section name (the process axis carries
