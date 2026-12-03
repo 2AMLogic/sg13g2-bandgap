@@ -7,6 +7,9 @@
 scripts/tracker-state-comment.sh
 scripts/tests/test-tracker-state-comment.sh
 
+# Repo-owned (#738): tests the repair triggers and sticky labels for tracker #4.
+scripts/tests/test-sticky-blocked.sh
+
 # #754 (closed 2026-11-27): these six Guide surfaces carry this repo's
 # WORK_PLAN receipt backport (250d1413, 80bbfbb6, 6cc8be40, f25a4968,
 # 76e7e260), so a resync must leave them alone.
