@@ -132,8 +132,8 @@ def stats(values: list[float]) -> dict[str, float]:
 
 
 # ------------------------------------------------------------- record access
-def newest(directory: Path, pattern: str) -> Path:
-    found = sorted(directory.glob(pattern))
+def newest(directory: Path, pattern: str, exclude: tuple[str, ...] = ()) -> Path:
+    found = [p for p in sorted(directory.glob(pattern)) if not p.name.endswith(exclude)]
     if not found:
         sys.exit(f"project_trim_strategies.py: no {pattern} under {directory}")
     return found[-1]
@@ -206,8 +206,12 @@ def section_a(draws_csv: Path, shapes: dict[str, dict[str, list[float]]]) -> lis
         step = codes * die["unit"]
         return [v + step * s for v, s in zip(die["v"], shape)]
 
+    def s2_offset(die: dict, k0: float, k1: float) -> float:
+        return max(-die["code"], min(255 - die["code"], round(k0 + k1 * die["code"])))
+
+    train = dies("nominal")
     for point, corner in POINT_CORNER.items():
-        shape_a, shape_c, shape_d = (shapes[corner][k] for k in "ACD")
+        shape_a, shape_c = (shapes[corner][k] for k in "AC")
         pool = dies(point)
 
         # S0 -- as built: one knob, 27 C aim. Reproduces the committed digest.
@@ -230,17 +234,14 @@ def section_a(draws_csv: Path, shapes: dict[str, dict[str, list[float]]]) -> lis
             best_rule, best_score = (0.0, 0.0), None
             for k0 in [x / 4 for x in range(-32, 33)]:
                 for k1 in [x / 400 for x in range(-40, 9)]:
-                    vals = [dev(moved(d, max(-d["code"], min(255 - d["code"],
-                                                             round(k0 + k1 * d["code"]))), shape_a))
-                            for d in dies("nominal")]
+                    vals = [dev(moved(d, s2_offset(d, k0, k1), shape_a)) for d in train]
                     st = stats(vals)
                     score = st["mean_plus_3sd"]
                     if best_score is None or score < best_score:
                         best_rule, best_score = (k0, k1), score
             rules["s2"] = list(best_rule)
         k0, k1 = rules["s2"]
-        s2 = [dev(moved(d, max(-d["code"], min(255 - d["code"], round(k0 + k1 * d["code"]))),
-                        shape_a)) for d in pool]
+        s2 = [dev(moved(d, s2_offset(d, k0, k1), shape_a)) for d in pool]
 
         # S3 -- two knobs (A + C), minimax over the three verify temps: the
         #       2-temperature-informed joint solve. Knob C is continuous here.
@@ -249,11 +250,14 @@ def section_a(draws_csv: Path, shapes: dict[str, dict[str, list[float]]]) -> lis
 
         # S3 authority: the exact (A, C) solve that nulls level and hot drift,
         #       reported in the units a designer sizes with.
+        def solve_ac(die: dict) -> list[float] | None:
+            return solve([[shape_a[1], shape_c[1]],
+                          [shape_a[2] - shape_a[1], shape_c[2] - shape_c[1]]],
+                         [TARGET - die["v"][1], -(die["v"][2] - die["v"][1])])
+
         auth_a, auth_c, code_tot = [], [], []
         for d in pool:
-            sol = solve([[shape_a[1], shape_c[1]],
-                         [shape_a[2] - shape_a[1], shape_c[2] - shape_c[1]]],
-                        [TARGET - d["v"][1], -(d["v"][2] - d["v"][1])])
+            sol = solve_ac(d)
             if sol is None:
                 continue
             auth_a.append(1e3 * sol[0])
@@ -269,13 +273,10 @@ def section_a(draws_csv: Path, shapes: dict[str, dict[str, list[float]]]) -> lis
             return [1.0, d["fit0"], d["unit"], d["v"][1]]
 
         if "s4a" not in rules:
-            train = dies("nominal")
             xs = [observables(d) for d in train]
             ya, yc = [], []
             for d in train:
-                sol = solve([[shape_a[1], shape_c[1]],
-                             [shape_a[2] - shape_a[1], shape_c[2] - shape_c[1]]],
-                            [TARGET - d["v"][1], -(d["v"][2] - d["v"][1])])
+                sol = solve_ac(d)
                 ya.append(sol[0] if sol else 0.0)
                 yc.append(sol[1] if sol else 0.0)
             rules["s4a"] = lstsq(xs, ya)
@@ -372,14 +373,10 @@ def main() -> None:
     args = parser.parse_args()
     sim = args.root / "sim"
 
-    jac = newest(sim / "trim-knob-jacobian" / "records", "*-[0-9a-f]*.csv")
-    jac = newest(sim / "trim-knob-jacobian" / "records",
-                 "*.csv") if not jac.name.endswith("-jacobian.csv") else jac
-    raw_jac = next(p for p in sorted((sim / "trim-knob-jacobian" / "records").glob("*.csv"))
-                   if not p.name.endswith("-jacobian.csv"))
+    raw_jac = newest(sim / "trim-knob-jacobian" / "records", "*.csv", exclude=("-jacobian.csv",))
     draws = newest(sim / "closed-loop-vref-trim-mc" / "records", "*-draws.csv")
-    boxtc = next(p for p in sorted((sim / "closed-loop-vref-boxtc-trim" / "records").glob("*.csv"))
-                 if not p.name.endswith(("-boxtc.csv", "-trimdtc.csv")))
+    boxtc = newest(sim / "closed-loop-vref-boxtc-trim" / "records", "*.csv",
+                   exclude=("-boxtc.csv", "-trimdtc.csv"))
 
     shapes = knob_shapes(raw_jac)
     rows_a = section_a(draws, shapes)
@@ -388,9 +385,10 @@ def main() -> None:
     if args.csv:
         writer = csv.writer(sys.stdout)
         writer.writerow(["section", "key", "value"])
-        for row in rows_a + rows_b:
-            for key, value in row.items():
-                writer.writerow(["A" if row in rows_a else "B", key, value])
+        for section, rows in (("A", rows_a), ("B", rows_b)):
+            for row in rows:
+                for key, value in row.items():
+                    writer.writerow([section, key, value])
         return
 
     print(f"Inputs: {raw_jac.name} | {draws.name} | {boxtc.name}")
