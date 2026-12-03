@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
@@ -34,11 +35,15 @@ SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
 
 
 def load_seeds(seed_csv: str) -> dict:
-    seeds: dict = {}
     with open(seed_csv, newline="") as fh:
-        for row in csv.DictReader(fh):
-            if row["status"] == "PASS":
-                seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
+        return parse_seeds(fh)
+
+
+def parse_seeds(lines: Iterable[str]) -> dict:
+    seeds: dict = {}
+    for row in csv.DictReader(lines):
+        if row["status"] == "PASS":
+            seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
     return seeds
 
 
