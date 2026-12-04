@@ -403,6 +403,8 @@ class McCheckoutCase(unittest.TestCase):
             "KLT_SIM_N": "2",
         }
         env.pop("KLT_ARTIFACT_BROKER", None)
+        env.pop("KLT_SIM_SUBMIT_KLT", None)
+        env.pop("KLT_SIM_PROBE", None)
         return subprocess.run(
             ["bash", str(root / "sim" / exp / "run_klt_sim.sh"), mode],
             cwd=root,
