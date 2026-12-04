@@ -77,10 +77,10 @@ Omit `--corner` to submit a whole bench to the Spot fleet. Run `tian`,
 Inspect the extremum and corner for each criterion, including the strict
 requirements of DC PSRR >60 dB and Iq <50 µA.
 
-To check the grading before submitting, export `CM5_BENCH`, source its
-`sim/env.sh` as above, and run the following in the Python environment
-that provides klt. The test generates all seven regression requests and
-checks each target at equality and one floating-point value on either side.
+To check the grading before submitting, export `CM5_BENCH` and run the
+following in the Python environment that provides klt. The test uses the
+pinned fixtures to generate all seven regression requests. It checks each
+target at equality and one floating-point value on either side.
 
 ```bash
 python sim/sg13cmos5l-amp-compensation/test_limits.py

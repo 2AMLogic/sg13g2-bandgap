@@ -11,6 +11,7 @@ from math import inf, nextafter
 from pathlib import Path
 
 from klayout_tools.sim import _grade_measurement_value
+from run import BENCH_REV
 
 RUNNER = Path(__file__).resolve().with_name("run.py")
 
@@ -40,11 +41,20 @@ class RequestLimitsTest(unittest.TestCase):
             root = Path(tmp)
             # Run the normal generator against the pinned fixtures and stop at submission.
             (root / "klt").symlink_to(shutil.which("true"))
-            env = {**os.environ, "PATH": tmp + os.pathsep + os.environ["PATH"]}
+            downstream = os.environ["CM5_BENCH"]
+            pin = subprocess.check_output(
+                ["git", "-C", downstream, "show", f"{BENCH_REV}:sim/pdk.json"]
+            )
+            env = {
+                **os.environ,
+                "PATH": tmp + os.pathsep + os.environ["PATH"],
+                "CM5_PDK_REVISION": json.loads(pin)["revision"],
+                "PDK_ROOT": tmp,
+            }
             for bench, metrics in cases.items():
                 out = root / bench
                 subprocess.run(
-                    [sys.executable, RUNNER, bench, env["CM5_BENCH"], out],
+                    [sys.executable, RUNNER, bench, downstream, out],
                     env=env,
                     check=True,
                 )
