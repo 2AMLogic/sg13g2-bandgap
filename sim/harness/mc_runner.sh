@@ -56,18 +56,20 @@ mc_submit_stage() {
   python3 "${TM_PY}" check-batch-set "${WORK}/report-${stage}.json" "${rc}"
 }
 
-# mc_record PY: fill the record spec, mint the record through the shared
-# adapter, and copy the per-draw CSV out of the work dir.
+# mc_record PY: fill the record spec and publish the record plus its per-draw
+# CSV companion exclusively through the shared adapter.
 mc_record() {
   local py="$1" rid
   rid="$(date -u +%Y%m%d-%H%M%S)-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
   python3 "${py}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
     --msense-w "${MSENSE_W}" --n "${N}" -o "${WORK}/record-spec.json"
-  # The adapter exits 1 when a point is graded FAIL (the 3-sigma claim gate fails at the
-  # mismatch points, as in the committed records): the record is still minted.
+  # Mismatch points may be graded FAIL (the 3-sigma claim gate fails at the
+  # mismatch points, as in the committed records): --allow-graded-fail exits 0
+  # once the record and its draw companion are published, while any collision
+  # or publication error exits nonzero without overwriting existing files.
   ( cd "${WORK}" && python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
       --report "${WORK}/report-assembled.json" --spec "${WORK}/record-spec.json" \
-      --experiment "${EXP_DIR}" --record-id "${rid}" ) || [[ -f "${EXP_DIR}/records/${rid}.md" ]]
-  cp "${WORK}/draws.csv" "${EXP_DIR}/records/${rid}-draws.csv"
+      --draws-csv "${WORK}/draws.csv" --allow-graded-fail \
+      --experiment "${EXP_DIR}" --record-id "${rid}" )
   echo "run_klt_sim.sh: per-draw data -> records/${rid}-draws.csv"
 }

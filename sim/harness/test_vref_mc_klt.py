@@ -6,7 +6,10 @@ from __future__ import annotations
 from contextlib import redirect_stderr
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -246,6 +249,260 @@ class RunnerSeamTests(unittest.TestCase):
         for rel in ("harness/mc_runner.sh", *(f"{e}/run_klt_sim.sh" for e in self.RUNNERS)):
             with self.subTest(script=rel):
                 self.assertIsNone(IDENTITY_ENTRY.search(self.script(rel)))
+
+    def test_mc_record_delegates_draws_companion_to_adapter_without_shell_copy(self):
+        helper = self.script("harness/mc_runner.sh")
+        body = helper.split("mc_record() {", 1)[1].split("\n}\n", 1)[0]
+        self.assertIn("--draws-csv", body)
+        self.assertIn("--allow-graded-fail", body)
+        self.assertNotIn(".md", body)
+        self.assertNotIn("cp ", body)
+
+
+class McRecordPublicationTests(unittest.TestCase):
+    """Issue #874: end-to-end `--record` publication through both MC wrappers
+    using a disposable checkout, fixed clock, and `test_evidence_store.FakeStore`."""
+
+    HARNESS = Path(__file__).resolve().parent
+    SIM = HARNESS.parent
+    STAMP = "20261204-120000"
+    SHA = "f82c8b83"
+    RID = f"{STAMP}-{SHA}"
+    BENCHES = (
+        ("closed-loop-vref-trim-mc", "trim_mc", "three_sigma_max_dev_pct"),
+        ("closed-loop-vref-mc", "closed_loop_vref_mc", "mean_vref_v"),
+    )
+
+    def _make_checkout(self) -> Path:
+        tmp = tempfile.TemporaryDirectory(prefix="mc-record-pub-")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name).resolve()
+
+        # Copy the small harness + env + lib + MC bench scripts/specs so
+        # klt_sim_evidence.py resolves repo_root inside this disposable tree.
+        (root / "sim" / "harness").mkdir(parents=True)
+        for src in self.HARNESS.iterdir():
+            if src.is_file() and (
+                not src.name.startswith("test_") or src.name == "test_evidence_store.py"
+            ):
+                shutil.copy2(src, root / "sim" / "harness" / src.name)
+        shutil.copy2(self.SIM / "env.sh", root / "sim" / "env.sh")
+        (root / "sim" / "lib").mkdir(parents=True)
+        shutil.copy2(self.SIM / "lib" / "msense_width.sh", root / "sim" / "lib" / "msense_width.sh")
+
+        seed_dir = root / "sim" / "closed-loop-startup" / "records"
+        seed_dir.mkdir(parents=True)
+        write_seed_csv(seed_dir / "20261118-082945-3e600d97.csv")
+
+        for exp, stem, _metric in self.BENCHES:
+            exp_dir = root / "sim" / exp
+            (exp_dir / "testbench").mkdir(parents=True)
+            shutil.copy2(self.SIM / exp / "run_klt_sim.sh", exp_dir / "run_klt_sim.sh")
+            shutil.copy2(
+                self.SIM / exp / "testbench" / f"{stem}.record-spec.json",
+                exp_dir / "testbench" / f"{stem}.record-spec.json",
+            )
+
+        # closed-loop-vref-mc resolves ANCHOR_CSV across records/*-draws.csv at source time.
+        anchor = root / "sim" / "closed-loop-vref-mc" / "records" / "20260909-232418-c9b83ab-draws.csv"
+        anchor.parent.mkdir(parents=True)
+        anchor.write_bytes(b"point,draw_index,vref_v\nnominal,0,1.050000\n")
+
+        osdi = root / "pdk" / "ihp-sg13g2" / "libs.tech" / "ngspice" / "osdi"
+        osdi.mkdir(parents=True)
+        (osdi / "psp103.osdi").write_bytes(b"")
+        (osdi / "r3_cmc.osdi").write_bytes(b"")
+
+        bindir = root / "bin"
+        bindir.mkdir()
+        date_stub = bindir / "date"
+        date_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            f'if [[ "$*" == "-u +%Y%m%d-%H%M%S" ]]; then echo "{self.STAMP}"; exit 0; fi\n'
+            'exec /bin/date "$@"\n',
+            encoding="utf-8",
+        )
+        date_stub.chmod(0o755)
+        git_stub = bindir / "git"
+        git_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            'case "$*" in\n'
+            f'  *"rev-parse --short HEAD") echo "{self.SHA}" ;;\n'
+            '  *"remote get-url origin") echo "https://github.com/2AMLogic/sg13g2-bandgap.git" ;;\n'
+            '  *"log -1 --format=%h"*) echo "abc1234" ;;\n'
+            '  *) exec /usr/bin/git "$@" ;;\n'
+            "esac\n",
+            encoding="utf-8",
+        )
+        git_stub.chmod(0o755)
+
+        pyshim = root / "pyshim"
+        pyshim.mkdir()
+        (pyshim / "sitecustomize.py").write_text(
+            "import evidence_store\n"
+            "from test_evidence_store import FakeStore\n"
+            "evidence_store.Store = FakeStore\n",
+            encoding="utf-8",
+        )
+        return root
+
+    def _make_work(
+        self,
+        root: Path,
+        name: str,
+        exp: str,
+        *,
+        corner_status: str = "pass",
+        draws_bytes: bytes | None = b"point,draw_index,vref_v\nnominal,0,1.050000\n",
+        log_text: str = "ngspice synthetic log\n",
+    ) -> Path:
+        _exp, _stem, metric = next(b for b in self.BENCHES if b[0] == exp)
+        work = root / name
+        rep_dir = work / "rep"
+        rep_dir.mkdir(parents=True)
+        (work / "msense_w.txt").write_text("10u", encoding="utf-8")
+        cid = "typ_mismatch_27c_3.30v"
+        log_path = rep_dir / f"{cid}.log"
+        deck_path = rep_dir / f"{cid}.spice"
+        log_path.write_text(log_text, encoding="utf-8")
+        deck_path.write_text("* synthetic deck\nR1 a 0 1k\n.end\n", encoding="utf-8")
+        report = {
+            "status": corner_status,
+            "corners": [
+                {
+                    "corner_id": "typ_mismatch/3.30V/27C",
+                    "process": "typ_mismatch",
+                    "temperature_c": 27,
+                    "supply_v": {"Vvdd": 3.30},
+                    "status": corner_status,
+                    "measurements": [
+                        {"name": "n_draws", "value": 2},
+                        {"name": "n_pass", "value": 2 if corner_status == "pass" else 1},
+                        {"name": metric, "value": 0.42 if corner_status == "pass" else 0.75},
+                    ],
+                    "artifacts": {"log": str(log_path), "deck": str(deck_path)},
+                }
+            ],
+        }
+        (work / "report-assembled.json").write_text(json.dumps(report), encoding="utf-8")
+        if draws_bytes is not None:
+            (work / "draws.csv").write_bytes(draws_bytes)
+        return work
+
+    def _run_record(self, root: Path, exp: str, work: Path) -> subprocess.CompletedProcess:
+        py_paths = [str(root / "pyshim"), str(root / "sim" / "harness")]
+        if os.environ.get("PYTHONPATH"):
+            py_paths.append(os.environ["PYTHONPATH"])
+        env = {
+            **os.environ,
+            "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
+            "PYTHONPATH": ":".join(py_paths),
+            "PDK_ROOT": str(root / "pdk"),
+            "KLT_SIM_KLT": "true",
+            "KLT_SIM_WORK": str(work),
+            "KLT_SIM_N": "2",
+        }
+        env.pop("KLT_ARTIFACT_BROKER", None)
+        return subprocess.run(
+            ["bash", str(root / "sim" / exp / "run_klt_sim.sh"), "--record"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    @staticmethod
+    def _published_files(root: Path, exp: str) -> dict[str, bytes]:
+        out: dict[str, bytes] = {}
+        for sub in (f"sim/{exp}/records", "manifests/artifacts"):
+            base = root / sub
+            if base.exists():
+                for p in sorted(base.rglob("*")):
+                    if p.is_file():
+                        out[p.relative_to(root).as_posix()] = p.read_bytes()
+        return out
+
+    def test_fresh_passing_and_graded_fail_mc_reports_publish_draw_bytes(self):
+        for exp, _stem, _metric in self.BENCHES:
+            for status, result_prefix in (("pass", "1/1 point PASS"), ("fail", "0/1 point PASS")):
+                with self.subTest(runner=exp, status=status):
+                    root = self._make_checkout()
+                    draws = f"point,draw_index,vref_v\nnominal,0,1.05\n# {exp} {status}\n".encode("utf-8")
+                    work = self._make_work(root, "work", exp, corner_status=status, draws_bytes=draws)
+                    res = self._run_record(root, exp, work)
+                    self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                    files = self._published_files(root, exp)
+                    rec_prefix = f"sim/{exp}/records/{self.RID}"
+                    self.assertEqual(files[f"{rec_prefix}-draws.csv"], draws)
+                    self.assertIn(f"- **Result**: {result_prefix}".encode("utf-8"), files[f"{rec_prefix}.md"])
+                    self.assertIn(f"manifests/artifacts/{exp}-{self.RID}.manifest.json", files)
+                    self.assertIn(f"{rec_prefix}.csv", files)
+                    self.assertIn(f"{rec_prefix}-report.json", files)
+
+    def test_repeated_id_with_different_draws_exits_nonzero_and_preserves_every_file(self):
+        for exp, _stem, _metric in self.BENCHES:
+            with self.subTest(runner=exp, shape="after-full-publish"):
+                root = self._make_checkout()
+                draws1 = b"point,draw_index,vref_v\nnominal,0,1.050000\n"
+                draws2 = b"point,draw_index,vref_v\nnominal,0,9.999999\n"
+                w1 = self._make_work(root, "work1", exp, corner_status="fail", draws_bytes=draws1, log_text="log 1\n")
+                self.assertEqual(self._run_record(root, exp, w1).returncode, 0)
+                before = self._published_files(root, exp)
+
+                for retry_status in ("pass", "fail"):
+                    w2 = self._make_work(
+                        root, f"work2-{retry_status}", exp,
+                        corner_status=retry_status, draws_bytes=draws2, log_text="log 2\n",
+                    )
+                    res = self._run_record(root, exp, w2)
+                    self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertEqual(self._published_files(root, exp), before)
+
+            with self.subTest(runner=exp, shape="preexisting-md-and-draws"):
+                root = self._make_checkout()
+                rec_dir = root / "sim" / exp / "records"
+                rec_dir.mkdir(parents=True, exist_ok=True)
+                (rec_dir / f"{self.RID}.md").write_bytes(b"# Preexisting record\n")
+                (rec_dir / f"{self.RID}-draws.csv").write_bytes(b"point,draw_index\nold,0\n")
+                before = self._published_files(root, exp)
+
+                for retry_status in ("pass", "fail"):
+                    w2 = self._make_work(
+                        root, f"work-{retry_status}", exp,
+                        corner_status=retry_status, draws_bytes=b"point,draw_index\nnew,0\n",
+                    )
+                    res = self._run_record(root, exp, w2)
+                    self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                    self.assertEqual(self._published_files(root, exp), before)
+
+    def test_existing_draw_companion_alone_blocks_publication(self):
+        for exp, _stem, _metric in self.BENCHES:
+            with self.subTest(runner=exp):
+                root = self._make_checkout()
+                rec_dir = root / "sim" / exp / "records"
+                rec_dir.mkdir(parents=True, exist_ok=True)
+                (rec_dir / f"{self.RID}-draws.csv").write_bytes(b"point,draw_index\nalone,0\n")
+                before = self._published_files(root, exp)
+
+                work = self._make_work(
+                    root, "work", exp, corner_status="pass", draws_bytes=b"point,draw_index\nnew,0\n"
+                )
+                res = self._run_record(root, exp, work)
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertEqual(self._published_files(root, exp), before)
+                self.assertFalse((root / ".evidence-scratch").exists())
+
+    def test_missing_draw_input_publishes_no_partial_record(self):
+        for exp, _stem, _metric in self.BENCHES:
+            with self.subTest(runner=exp):
+                root = self._make_checkout()
+                before = self._published_files(root, exp)
+                work = self._make_work(root, "work", exp, corner_status="pass", draws_bytes=None)
+                res = self._run_record(root, exp, work)
+                self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertEqual(self._published_files(root, exp), before)
+                self.assertFalse((root / ".evidence-scratch").exists())
 
 
 if __name__ == "__main__":
