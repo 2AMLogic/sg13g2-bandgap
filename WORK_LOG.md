@@ -15,6 +15,7 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-04
 
+- **Issue #879** (closed): Route PR #877 amplifier verification to a batch submit worker
 - **PR #876**: fix: publish MC draw companions exclusively in klt_sim_evidence
 - **Issue #874** (closed): Publish Monte Carlo draw CSVs through the existing append-only record writer
 - **PR #872**: chore(loom): resync installed Loom to v0.20.87
