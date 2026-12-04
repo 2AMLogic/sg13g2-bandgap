@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -20,7 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import enrich_pvt_report as epr  # noqa: E402
 import trim_mc_klt as tm  # noqa: E402
 import vref_mc_klt as vm  # noqa: E402
-from test_harness_runners import IDENTITY_ENTRY  # noqa: E402
+from test_harness_runners import (  # noqa: E402
+    CAPTURING_KLT, IDENTITY_ENTRY, batch_members, mc_submit_stage)
 from test_trim_mc_klt import write_seed_csv  # noqa: E402
 
 TEMPLATE = ("* point=@@POINT_LABEL@@ draw=@@DRAW_INDEX@@ temp=@@TEMP_C@@\n.options rndseed=@@SEED@@\n"
@@ -257,6 +258,42 @@ class RunnerSeamTests(unittest.TestCase):
         self.assertIn("--allow-graded-fail", body)
         self.assertNotIn(".md", body)
         self.assertNotIn("cp ", body)
+
+    def test_the_mc_stage_submits_its_manifest_once_with_resume(self):
+        """Issue #881, the other campaign on the shared submit step, twice
+        over an unchanged stage (the second pass being the resume): its
+        members come from manifest-mc.json -- nominal-first on purpose here --
+        and the batch command still receives each once, with --resume, in the
+        order the retired request-mc-*.json glob expanded to."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        work = root / "work"
+        work.mkdir()
+        template, seed_csv = root / "t.tmpl", root / "s.csv"
+        template.write_text(TEMPLATE)
+        write_seed_csv(seed_csv)
+        klt, argv = root / "klt", root / "argv.txt"
+        klt.write_text(CAPTURING_KLT)
+        klt.chmod(0o755)
+        with redirect_stdout(io.StringIO()):
+            rc = vm.main([
+                "prepare", "--work", str(work), "--template", str(template),
+                "--seed-csv", str(seed_csv), "--msense-w", "10u", "--dut-sha", "s",
+                "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
+                "--seed", "1", "--n", "3", "--draws-per-request", "2"])
+        self.assertEqual(rc, 0)
+        manifest = json.loads((work / "manifest-mc.json").read_text())
+        members = [entry["request"] for entry in manifest]
+        self.assertEqual((len(members), members[0]), (12, "request-mc-nominal-00.json"))
+        for _ in range(2):
+            run = mc_submit_stage(work, "mc", klt, argv)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            recorded = argv.read_text().splitlines()
+            self.assertEqual(batch_members(recorded), sorted(members))
+            self.assertIn("--resume", recorded)
+            self.assertEqual(recorded[recorded.index("-o") + 1], "artifacts-mc")
+            self.assertIn("mc stage -- 12 requests on the fleet", run.stdout)
 
 
 class McRecordPublicationTests(unittest.TestCase):
