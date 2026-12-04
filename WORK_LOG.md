@@ -11,8 +11,11 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - [2026-10](work_log/WORK_LOG_2026-10.md)
 - [2026-09](work_log/WORK_LOG_2026-09.md)
 
+## Entries
+
 ### 2026-12-03
 
+- **PR #868**: chore(loom): resync installed Loom to v0.20.84
 - **PR #865**: chore(loom): resync installed Loom to v0.20.82
 - **PR #863**: docs(layout): condense obsolete riser crossing notes in bandgap_top
 - **Issue #862** (closed): Condense the obsolete riser crossing notes in the SG13G2 top generator
@@ -555,8 +558,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
 - **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
 - **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
-
-### 2026-10-04
-
-- **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)
 

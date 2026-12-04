@@ -2,6 +2,10 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-04
+
+- **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)
+
 ### 2026-10-03
 
 - **PR #288**: spec(0014): keep the 1-point 27 °C Trim row explicitly (no hot insertion, no CTAT knob)
