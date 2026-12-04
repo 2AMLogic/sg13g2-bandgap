@@ -8,6 +8,8 @@ import argparse
 import csv
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -489,6 +491,13 @@ class CheckBatchSetTests(unittest.TestCase):
                 self.assertIn("no local fallback", str(cm.exception))
 
 
+def bash_request_glob(work, stage, env=None):
+    """Expand the original submitter's glob over a fixture of active requests."""
+    return subprocess.check_output(
+        ["bash", "-c", r"""printf '%s\n' request-"$1"-*.json""", "bash", stage],
+        cwd=work, env=env, text=True).splitlines()
+
+
 class StageRequestTests(unittest.TestCase):
     """The stage manifest as `mc_submit_stage` reads it (`stage-requests`,
     issue #881): the request files preparation listed, in the order the
@@ -504,12 +513,23 @@ class StageRequestTests(unittest.TestCase):
 
     def test_names_come_back_in_the_globs_collation_order(self):
         """vref's manifest is nominal-first on purpose; the glob expanded collated."""
-        listed = ["request-mc-nominal-00.json", "request-mc-negctrl-00.json",
-                  "request-mc-bcs_n40-00.json", "request-mc-bcs_125-00.json"]
+        ten, hundred = "request-mc-bcs_n40-10.json", "request-mc-bcs_n40-100.json"
+        listed = ["request-mc-nominal-00.json", "request-mc-negctrl-00.json", ten, hundred]
         with tempfile.TemporaryDirectory() as d:
-            manifest = [{"request": name, "stem": name[:-5], "point": "x", "ids": []}
-                        for name in listed]
-            self.assertEqual(self.names(d, json.dumps(manifest)), sorted(listed))
+            manifest = Path(d) / "manifest-mc.json"
+            manifest.write_text(json.dumps([{"request": name} for name in listed]))
+            for name in listed:
+                (Path(d) / name).touch()
+            for collate in ("C", "en_US.UTF-8"):
+                with self.subTest(collate=collate):
+                    env = {**os.environ, "LC_ALL": "", "LC_COLLATE": collate}
+                    expected = bash_request_glob(d, "mc", env)
+                    if collate != "C" and expected.index(ten) < expected.index(hundred):
+                        self.skipTest(f"{collate} does not distinguish 10 and 100 from C here")
+                    names = subprocess.check_output(
+                        [sys.executable, tm.__file__, "stage-requests", str(manifest)],
+                        env=env, text=True).splitlines()
+                    self.assertEqual(names, expected)
 
     def test_empty_manifest_lists_nothing(self):
         with tempfile.TemporaryDirectory() as d:

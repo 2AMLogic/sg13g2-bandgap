@@ -22,7 +22,7 @@ import trim_mc_klt as tm  # noqa: E402
 import vref_mc_klt as vm  # noqa: E402
 from test_harness_runners import (  # noqa: E402
     CAPTURING_KLT, IDENTITY_ENTRY, batch_members, mc_submit_stage)
-from test_trim_mc_klt import write_seed_csv  # noqa: E402
+from test_trim_mc_klt import bash_request_glob, write_seed_csv  # noqa: E402
 
 TEMPLATE = ("* point=@@POINT_LABEL@@ draw=@@DRAW_INDEX@@ temp=@@TEMP_C@@\n.options rndseed=@@SEED@@\n"
             ".nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@\n"
@@ -286,11 +286,13 @@ class RunnerSeamTests(unittest.TestCase):
         manifest = json.loads((work / "manifest-mc.json").read_text())
         members = [entry["request"] for entry in manifest]
         self.assertEqual((len(members), members[0]), (12, "request-mc-nominal-00.json"))
+        expected = bash_request_glob(work, "mc")
+        self.assertCountEqual(expected, members)
         for _ in range(2):
             run = mc_submit_stage(work, "mc", klt, argv)
             self.assertEqual(run.returncode, 0, run.stderr)
             recorded = argv.read_text().splitlines()
-            self.assertEqual(batch_members(recorded), sorted(members))
+            self.assertEqual(batch_members(recorded), expected)
             self.assertIn("--resume", recorded)
             self.assertEqual(recorded[recorded.index("-o") + 1], "artifacts-mc")
             self.assertIn("mc stage -- 12 requests on the fleet", run.stdout)

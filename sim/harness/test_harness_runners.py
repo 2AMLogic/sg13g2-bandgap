@@ -27,7 +27,7 @@ import klt_corner_bundle as bundle
 import submission_identity as si
 import trim_mc_klt as tm
 from test_trim_mc_klt import TEMPLATE as TRIM_TEMPLATE
-from test_trim_mc_klt import write_seed_csv
+from test_trim_mc_klt import bash_request_glob, write_seed_csv
 
 HARNESS = Path(__file__).resolve().parent
 SIM_DIR = HARNESS.parent
@@ -840,6 +840,8 @@ def mc_submit_stage(work: Path, stage: str, klt: Path, argv: Path) -> subprocess
     argv.unlink(missing_ok=True)
     script = (
         f'set -euo pipefail; WORK="{work}"; HARNESS_DIR="{HARNESS}"; KLT_BIN="{klt}"; '
+        # Bash 3.2 has no mapfile. Exercise that constraint on newer CI shells too.
+        "enable -n mapfile 2>/dev/null || :; "
         f'source "{HARNESS}/klt_sim_preamble.sh"; '
         "klt_sim_newest_seed_csv() { :; }; klt_sim_read_msense_width() { :; }; "
         f'source "{HARNESS}/mc_runner.sh"; mc_submit_stage {stage}'
@@ -929,11 +931,13 @@ class McSubmitStageTests(TempDirCase):
         the retired glob expanded to, behind the unchanged batch options."""
         members = self.prepare("fit", n=5, draws_per_request=2)
         self.assertEqual(len(members), 12)
+        expected = bash_request_glob(self.work, "fit")
+        self.assertCountEqual(expected, members)
         for _ in range(2):
             run = self.submit("fit")
             self.assertEqual(run.returncode, 0, run.stderr)
             recorded = self.argv.read_text().splitlines()
-            self.assertEqual(batch_members(recorded), members)
+            self.assertEqual(batch_members(recorded), expected)
             self.assertEqual(recorded[0], "sim")
             self.assertEqual(recorded[recorded.index("--max-in-flight") + 1], "4")
             self.assertIn("--resume", recorded)

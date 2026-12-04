@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import locale
 import math
 import re
 import sys
@@ -551,7 +552,15 @@ def stage_requests(manifest_path: str) -> list[str]:
             raise SystemExit(f"run_klt_sim.sh: stage manifest {path} entry {index} names no "
                              "request file -- nothing was submitted; re-run the stage's prepare")
         names.append(name)
-    return sorted(names)
+    # Bash globs use the caller's LC_COLLATE. Python starts this category in C.
+    previous = locale.setlocale(locale.LC_COLLATE)
+    try:
+        locale.setlocale(locale.LC_COLLATE, "")
+        return sorted(names, key=locale.strxfrm)
+    except locale.Error:
+        return sorted(names)  # Keep byte order if the requested locale is unavailable.
+    finally:
+        locale.setlocale(locale.LC_COLLATE, previous)
 
 
 def check_sanity(a: argparse.Namespace) -> None:

@@ -49,11 +49,13 @@ mc_prepare() {
 # membership: a reused work dir keeps an earlier preparation's request files,
 # which the glob matched too (#881).
 mc_submit_stage() {
-  local stage="$1" rc=0 names
+  local stage="$1" rc=0 names request
   local -a requests=()
   names="$(python3 "${TM_PY}" stage-requests "${WORK}/manifest-${stage}.json")" || return $?
   if [[ -n "${names}" ]]; then
-    mapfile -t requests <<< "${names}"
+    while IFS= read -r request; do
+      requests+=("${request}")
+    done < <(printf '%s\n' "${names}") || return $?
   fi
   echo "run_klt_sim.sh: ${stage} stage -- ${#requests[@]} requests on the fleet"
   if [[ ${#requests[@]} -eq 0 ]]; then
