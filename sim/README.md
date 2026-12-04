@@ -555,8 +555,9 @@ whichever of those trackers owns them.
   digital" framing does not apply to this analog-only block) and land
   45/45 PASS: `sg13cmos5l-core-open-loop-bias`'s open-loop `vref` ranges
   1.019-1.340 V across the grid (no ratified spec target yet — see
-  `spec/porting-plan-sg13cmos5l.md`); `sg13cmos5l-closed-loop-startup`'s
-  worst-corner `|sns1-sns2|` is 93 uV (well inside its 20 mV bar) with `vref`
+  `spec/porting-plan-sg13cmos5l.md`); the August `sg13cmos5l-closed-loop-startup`
+  grid used the amplifier before compensation. Its worst-corner `|sns1-sns2|`
+  was 93 uV (well inside its 20 mV bar) with `vref`
   in a 1.189-1.200 V band, and its `typ`/27 degC/3.3V point reproduces
   `design/sg13cmos5l/README.md`'s own informal single-corner check exactly
   (see that experiment's README "Cross-check" section). Historical note (old pin, 2026-08
