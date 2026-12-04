@@ -3,7 +3,8 @@
 # prepare / submit / record steps sim/closed-loop-vref-mc and
 # sim/closed-loop-vref-trim-mc had re-typed. Source it AFTER pex_runner.sh,
 # with TEMPLATE, SEED and BATCH_OSDI_DIR set. Sourcing sets TM_PY (both
-# campaigns reach trim_mc_klt.py's fail-closed check-batch-set), N,
+# campaigns reach trim_mc_klt.py's stage-requests read and fail-closed
+# check-batch-set), N,
 # CAPACITY_WAIT_S, SUBMIT_KLT and SEED_CSV (sim/closed-loop-startup's newest
 # committed record) and reads XMSENSE's width -- so DUT_SHA, which names
 # SEED_CSV, is built after the source. Then mc_prepare PY [extra prepare
@@ -42,12 +43,26 @@ mc_prepare() {
     --seed "${SEED}" --n "${N}" "$@"
 }
 
-# mc_submit_stage STAGE: submit every request-STAGE-*.json as one fleet set,
-# then the fail-closed check-batch-set guard on its report.
+# mc_submit_stage STAGE: submit the requests manifest-STAGE.json lists, in the
+# order a request-STAGE-*.json glob expands to, as one fleet set, then the
+# fail-closed check-batch-set guard on its report. The manifest is the
+# membership: a reused work dir keeps an earlier preparation's request files,
+# which the glob matched too (#881).
 mc_submit_stage() {
-  local stage="$1" rc=0
-  echo "run_klt_sim.sh: ${stage} stage -- $(ls "${WORK}"/request-"${stage}"-*.json | wc -l) requests on the fleet"
-  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set request-"${stage}"-*.json --max-in-flight 4 \
+  local stage="$1" rc=0 names request
+  local -a requests=()
+  names="$(python3 "${TM_PY}" stage-requests "${WORK}/manifest-${stage}.json")" || return $?
+  if [[ -n "${names}" ]]; then
+    while IFS= read -r request; do
+      requests+=("${request}")
+    done < <(printf '%s\n' "${names}") || return $?
+  fi
+  echo "run_klt_sim.sh: ${stage} stage -- ${#requests[@]} requests on the fleet"
+  if [[ ${#requests[@]} -eq 0 ]]; then
+    echo "run_klt_sim.sh: ${stage} stage: the manifest lists no requests; nothing to submit"
+    return 0
+  fi
+  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set "${requests[@]}" --max-in-flight 4 \
       --resume --format json -o "artifacts-${stage}" > "report-${stage}.json" \
       2> >(tee -a klt-stderr.log >&2) ) || rc=$?
   # Unit-level failures (timeouts, engine errors) are FAIL rows (klt exit 4); a

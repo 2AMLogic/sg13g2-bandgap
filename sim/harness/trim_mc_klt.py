@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import locale
 import math
 import re
 import sys
@@ -523,6 +524,45 @@ def check_batch_set_report(report_path: str, rc: int) -> None:
                          "  no local fallback -- re-run with the same KLT_SIM_WORK to resume")
 
 
+def stage_requests(manifest_path: str) -> list[str]:
+    """The request files `mc_submit_stage` (sim/harness/mc_runner.sh) hands to
+    `klt sim --batch-set` for one stage: the manifest `write_requests` wrote
+    and `assemble` reads back -- read once, for the announced count and the
+    members alike (issue #881). Not a `request-<stage>-*.json` glob: a reused
+    work dir keeps an earlier preparation's request files, and the glob
+    submitted those too -- decks outside the current campaign. The names come
+    back in the order that glob expanded to, so the submit order is unchanged.
+    An empty manifest is `[]`, nothing to submit; one that is missing,
+    unreadable, not a list, or has an entry naming no request file stops the
+    dispatch.
+    """
+    path = Path(manifest_path)
+    try:
+        manifest = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"run_klt_sim.sh: cannot read the stage manifest {path} ({exc}) -- "
+                         "nothing was submitted; re-run the stage's prepare") from exc
+    if not isinstance(manifest, list):
+        raise SystemExit(f"run_klt_sim.sh: stage manifest {path} is not a list -- "
+                         "nothing was submitted; re-run the stage's prepare")
+    names = []
+    for index, entry in enumerate(manifest):
+        name = entry.get("request") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name:
+            raise SystemExit(f"run_klt_sim.sh: stage manifest {path} entry {index} names no "
+                             "request file -- nothing was submitted; re-run the stage's prepare")
+        names.append(name)
+    # Bash globs use the caller's LC_COLLATE. Python starts this category in C.
+    previous = locale.setlocale(locale.LC_COLLATE)
+    try:
+        locale.setlocale(locale.LC_COLLATE, "")
+        return sorted(names, key=locale.strxfrm)
+    except locale.Error:
+        return sorted(names)  # Keep byte order if the requested locale is unavailable.
+    finally:
+        locale.setlocale(locale.LC_COLLATE, previous)
+
+
 def check_sanity(a: argparse.Namespace) -> None:
     """Gate: negctrl draw 0 / code 0 / 27 C must land on the committed record's
     fit0 (same engine, PDK, OSDI and renderer => same number). The nominal
@@ -647,6 +687,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("report")
     p.add_argument("rc", type=int)
     p.set_defaults(fn=lambda a: check_batch_set_report(a.report, a.rc))
+
+    p = sub.add_parser("stage-requests")
+    p.add_argument("manifest")
+    p.set_defaults(fn=lambda a: print("\n".join(stage_requests(a.manifest))))
 
     a = ap.parse_args(argv)
     a.fn(a)

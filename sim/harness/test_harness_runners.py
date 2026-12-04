@@ -25,6 +25,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixup_batch_report as fbr
 import klt_corner_bundle as bundle
 import submission_identity as si
+import trim_mc_klt as tm
+from test_trim_mc_klt import TEMPLATE as TRIM_TEMPLATE
+from test_trim_mc_klt import bash_request_glob, write_seed_csv
 
 HARNESS = Path(__file__).resolve().parent
 SIM_DIR = HARNESS.parent
@@ -792,6 +795,185 @@ class SetDispatchWiringTests(unittest.TestCase):
             / "testbench" / "closed_loop_vref_pvt_pex_boxtc.body.spice.tmpl"
         )
         self.assertFalse(per_stem.exists(), per_stem)
+
+
+CAPTURING_KLT = r"""#!/usr/bin/env bash
+# stand-in `klt` for the Monte Carlo stage submit: records its argv, one
+# argument per line, in ${MC_KLT_ARGV} and answers a passing --batch-set
+# envelope naming every request it was handed; runs no simulator
+printf '%s\n' "$@" > "${MC_KLT_ARGV}"
+report='{"requests": ['
+sep=""
+collecting=""
+for arg in "$@"; do
+  if [[ -z "${collecting}" ]]; then
+    [[ "${arg}" == --batch-set ]] && collecting=1
+    continue
+  fi
+  case "${arg}" in
+    -*) break ;;
+    *) report="${report}${sep}{\"request\": \"${arg}\", \"exit_code\": 0}"; sep="," ;;
+  esac
+done
+printf '%s]}\n' "${report}"
+"""
+
+
+def batch_members(argv: list[str]) -> list[str]:
+    """The request files a recorded stand-in argv hands `--batch-set`: the
+    arguments after it, up to the next option."""
+    members = []
+    for arg in argv[argv.index("--batch-set") + 1:]:
+        if arg.startswith("-"):
+            break
+        members.append(arg)
+    return members
+
+
+def mc_submit_stage(work: Path, stage: str, klt: Path, argv: Path) -> subprocess.CompletedProcess:
+    """The real mc_submit_stage STAGE (sim/harness/mc_runner.sh) over WORK,
+    submitting through the stand-in KLT. ARGV is removed first, so an absent
+    file afterwards means the batch command never ran. mc_runner.sh is sourced
+    the way its runners source it, behind the shared preamble, with the two
+    source-time lookups (seed record, XMSENSE width) stubbed: no PDK, no
+    committed record, no fleet."""
+    argv.unlink(missing_ok=True)
+    script = (
+        f'set -euo pipefail; WORK="{work}"; HARNESS_DIR="{HARNESS}"; KLT_BIN="{klt}"; '
+        # Bash 3.2 has no mapfile. Exercise that constraint on newer CI shells too.
+        "enable -n mapfile 2>/dev/null || :; "
+        f'source "{HARNESS}/klt_sim_preamble.sh"; '
+        "klt_sim_newest_seed_csv() { :; }; klt_sim_read_msense_width() { :; }; "
+        f'source "{HARNESS}/mc_runner.sh"; mc_submit_stage {stage}'
+    )
+    env = {k: v for k, v in os.environ.items() if not k.startswith("KLT_SIM_")}
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                          env={**env, "MC_KLT_ARGV": str(argv)})
+
+
+class McSubmitStageTests(TempDirCase):
+    """Issue #881: mc_submit_stage submits the requests the stage manifest
+    lists -- read once, for the count and the members alike. It used to expand
+    `request-<stage>-*.json` twice, so a reused work dir also submitted the
+    request files an earlier preparation had left behind: decks outside the
+    current campaign."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.work = self.tmp / "work"
+        self.work.mkdir()
+        self.argv = self.tmp / "argv.txt"
+        self.klt = self.write("bin/klt", CAPTURING_KLT)
+        self.klt.chmod(0o755)
+        self.write("t.tmpl", TRIM_TEMPLATE)
+        write_seed_csv(self.tmp / "s.csv")
+
+    def codes(self, code_stars: dict[str, int]) -> str:
+        """codes.json for one draw per point, at CODE_STARS[point]."""
+        path = self.tmp / "codes.json"
+        path.write_text(json.dumps({f"{point}|0": {"code_star": code}
+                                    for point, code in code_stars.items()}))
+        return str(path)
+
+    def prepare(self, stage: str, *, code_stars: dict[str, int] | None = None,
+                n: int = 1, draws_per_request: int = 100) -> list[str]:
+        """The real trim_mc_klt.py prepare CLI into the work dir: the stage
+        manifest's request filenames, in manifest order."""
+        extra = ["--codes", self.codes(code_stars)] if code_stars else []
+        run = subprocess.run(
+            [sys.executable, str(HARNESS / "trim_mc_klt.py"), "prepare", "--stage", stage,
+             "--work", str(self.work), "--template", str(self.tmp / "t.tmpl"),
+             "--seed-csv", str(self.tmp / "s.csv"), "--msense-w", "10u", "--dut-sha", "s",
+             "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
+             "--seed", "1", "--n", str(n), "--draws-per-request", str(draws_per_request),
+             *extra],
+            capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        manifest = json.loads((self.work / f"manifest-{stage}.json").read_text())
+        return [entry["request"] for entry in manifest]
+
+    def submit(self, stage: str) -> subprocess.CompletedProcess:
+        return mc_submit_stage(self.work, stage, self.klt, self.argv)
+
+    def submitted(self) -> list[str] | None:
+        """The request files that reached the batch command; None if it never ran."""
+        if not self.argv.is_file():
+            return None
+        return batch_members(self.argv.read_text().splitlines())
+
+    def test_a_reused_work_dir_submits_only_the_manifest_requests(self) -> None:
+        """The issue's two-pass fixture, one draw per point: all four fits
+        give code* 128, then the same work dir is prepared again with the BCS
+        fit failed (code* -1). Preparation skips that draw and lists three
+        requests, while the earlier BCS request file and its artifact tree
+        stay on disk -- and exactly the three listed files are submitted."""
+        fitted = {point: 128 for point in tm.POINTS}
+        self.assertEqual(len(self.prepare("verify", code_stars=fitted)), 4)
+        current = self.prepare("verify", code_stars={**fitted, "bcs": -1})
+        self.assertEqual(len(current), 3)
+        decks = sum(len(json.loads((self.work / name).read_text())["decks"]) for name in current)
+        self.assertEqual(decks, 9)
+        self.assertTrue((self.work / "request-verify-bcs-00.json").is_file())
+        stale_unit = (self.work / "artifacts-verify" / "request-verify-bcs-00"
+                      / tm.verify_id("bcs", 0, 27, 128))
+        stale_unit.mkdir(parents=True)
+
+        run = self.submit("verify")
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(self.submitted(), current)
+        self.assertIn("verify stage -- 3 requests on the fleet", run.stdout)
+        self.assertTrue(stale_unit.is_dir())
+
+    def test_an_unchanged_stage_submits_every_member_once_with_resume(self) -> None:
+        """Twice over an unchanged stage -- the second pass being the resume:
+        every manifest member reaches the batch command once, in the order
+        the retired glob expanded to, behind the unchanged batch options."""
+        members = self.prepare("fit", n=5, draws_per_request=2)
+        self.assertEqual(len(members), 12)
+        expected = bash_request_glob(self.work, "fit")
+        self.assertCountEqual(expected, members)
+        for _ in range(2):
+            run = self.submit("fit")
+            self.assertEqual(run.returncode, 0, run.stderr)
+            recorded = self.argv.read_text().splitlines()
+            self.assertEqual(batch_members(recorded), expected)
+            self.assertEqual(recorded[0], "sim")
+            self.assertEqual(recorded[recorded.index("--max-in-flight") + 1], "4")
+            self.assertIn("--resume", recorded)
+            self.assertEqual(recorded[recorded.index("--format") + 1], "json")
+            self.assertEqual(recorded[recorded.index("-o") + 1], "artifacts-fit")
+            self.assertIn("fit stage -- 12 requests on the fleet", run.stdout)
+
+    def test_an_empty_manifest_submits_nothing(self) -> None:
+        """No draw fits any more, so preparation lists nothing while the
+        earlier pass's request files are still on disk: not one is submitted,
+        and the empty stage is no failure."""
+        self.prepare("verify", code_stars={point: 128 for point in tm.POINTS})
+        self.assertEqual(self.prepare("verify", code_stars={point: -1 for point in tm.POINTS}), [])
+
+        run = self.submit("verify")
+
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertIsNone(self.submitted())
+        self.assertIn("verify stage -- 0 requests on the fleet", run.stdout)
+
+    def test_an_unreadable_manifest_stops_the_dispatch(self) -> None:
+        """Missing, malformed or not a list: the request files are on disk,
+        and none is submitted."""
+        self.prepare("verify", code_stars={point: 128 for point in tm.POINTS})
+        manifest = self.work / "manifest-verify.json"
+        for text in (None, "{not json", '{"request": "request-verify-nominal-00.json"}'):
+            with self.subTest(manifest=text):
+                if text is None:
+                    manifest.unlink()
+                else:
+                    manifest.write_text(text)
+                run = self.submit("verify")
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIsNone(self.submitted())
+                self.assertIn("stage manifest", run.stderr)
+                self.assertIn("nothing was submitted", run.stderr)
 
 
 class SchematicDutSeamTests(unittest.TestCase):

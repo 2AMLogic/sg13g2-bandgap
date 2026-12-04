@@ -6,10 +6,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -485,6 +489,81 @@ class CheckBatchSetTests(unittest.TestCase):
                     tm.check_batch_set_report(path, 7)
                 self.assertIn(f"no report: {path}", str(cm.exception))
                 self.assertIn("no local fallback", str(cm.exception))
+
+
+def bash_request_glob(work, stage, env=None):
+    """Expand the original submitter's glob over a fixture of active requests."""
+    return subprocess.check_output(
+        ["bash", "-c", r"""printf '%s\n' request-"$1"-*.json""", "bash", stage],
+        cwd=work, env=env, text=True).splitlines()
+
+
+class StageRequestTests(unittest.TestCase):
+    """The stage manifest as `mc_submit_stage` reads it (`stage-requests`,
+    issue #881): the request files preparation listed, in the order the
+    retired `request-<stage>-*.json` glob expanded to -- so moving the
+    membership to the manifest leaves the submit order alone. An empty
+    manifest lists nothing; one that is missing, unreadable, not a list, or
+    has an entry naming no request file stops the dispatch."""
+
+    def names(self, tmp, text):
+        path = Path(tmp) / "manifest-mc.json"
+        path.write_text(text)
+        return tm.stage_requests(str(path))
+
+    def test_names_come_back_in_the_globs_collation_order(self):
+        """vref's manifest is nominal-first on purpose; the glob expanded collated."""
+        ten, hundred = "request-mc-bcs_n40-10.json", "request-mc-bcs_n40-100.json"
+        listed = ["request-mc-nominal-00.json", "request-mc-negctrl-00.json", ten, hundred]
+        with tempfile.TemporaryDirectory() as d:
+            manifest = Path(d) / "manifest-mc.json"
+            manifest.write_text(json.dumps([{"request": name} for name in listed]))
+            for name in listed:
+                (Path(d) / name).touch()
+            for collate in ("C", "en_US.UTF-8"):
+                with self.subTest(collate=collate):
+                    env = {**os.environ, "LC_ALL": "", "LC_COLLATE": collate}
+                    expected = bash_request_glob(d, "mc", env)
+                    if collate != "C" and expected.index(ten) < expected.index(hundred):
+                        self.skipTest(f"{collate} does not distinguish 10 and 100 from C here")
+                    names = subprocess.check_output(
+                        [sys.executable, tm.__file__, "stage-requests", str(manifest)],
+                        env=env, text=True).splitlines()
+                    self.assertEqual(names, expected)
+
+    def test_empty_manifest_lists_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.names(d, "[]"), [])
+
+    def test_unusable_manifest_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "manifest-verify.json"
+            for text in (None, "{not json", "null", '{"request": "a.json"}', '["a.json"]',
+                         '[{"stem": "a"}]', '[{"request": ""}]'):
+                with self.subTest(manifest=text):
+                    if text is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_text(text)
+                    with self.assertRaises(SystemExit) as cm:
+                        tm.stage_requests(str(path))
+                    self.assertIn(str(path), str(cm.exception))
+                    self.assertIn("nothing was submitted", str(cm.exception))
+
+    def test_cli_prints_one_name_per_line(self):
+        """One filename per line, which is how mc_submit_stage reads them; an
+        empty manifest prints no line the shell would turn into a member."""
+        with tempfile.TemporaryDirectory() as d:
+            self.names(d, json.dumps([{"request": "b.json"}, {"request": "a.json"}]))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = tm.main(["stage-requests", str(Path(d) / "manifest-mc.json")])
+            self.assertEqual(rc, 0)
+            self.assertEqual(out.getvalue(), "a.json\nb.json\n")
+            self.names(d, "[]")
+            with redirect_stdout(io.StringIO()) as empty:
+                tm.main(["stage-requests", str(Path(d) / "manifest-mc.json")])
+            self.assertEqual(empty.getvalue().strip(), "")
 
 
 if __name__ == "__main__":
