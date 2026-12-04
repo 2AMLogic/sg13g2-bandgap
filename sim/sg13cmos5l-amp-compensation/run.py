@@ -184,6 +184,23 @@ def main():
     if args.bench in ("tian", "pulse"):
         deck = stability(request, args.bench)
     else:
+        # The fleet grader uses inclusive limits. Shift only strict targets
+        # to the nearest passing float, keeping the pinned fixture's units.
+        for measurement in request["measurements"]:
+            name = measurement["name"]
+            if name == "psrr_db":
+                limits = measurement["limits"]
+                limits["min"] = nextafter(limits["min"], inf)
+            elif name in {
+                "iq_a",
+                "iq_settle_a",
+                "tc_endpoint_ppm_per_c",
+                "tc_box_ppm_per_c",
+                "t_settle_s",
+                "vref_settle_v",
+            }:
+                limits = measurement["limits"]
+                limits["max"] = nextafter(limits["max"], -inf)
         deck = fixture(meta["testbench"].removeprefix("sim/"))
         deck = (
             deck.replace("@@VDD@@", "3.3")
