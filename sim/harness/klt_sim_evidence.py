@@ -523,6 +523,7 @@ def emit(
     expected_grid: list[str] | None = None,
     store: es.Store | None = None,
     report_path: Path | None = None,
+    draws_csv: Path | None = None,
 ) -> tuple[int, int]:
     """Validate a report and publish it as a stored record (issue #379).
 
@@ -564,6 +565,7 @@ def emit(
     csv_out = records_out / f"{rid}.csv"
     md_out = records_out / f"{rid}.md"
     report_out = records_out / f"{rid}-report.json"
+    draws_out = records_out / f"{rid}-draws.csv"
     try:
         manifest_out = es.manifest_path(repo_root, experiment.name, rid)
     except es.StoreError as exc:
@@ -582,7 +584,26 @@ def emit(
             f"klt_sim_evidence.py: corner ids are not unique after normalisation: {dupes}"
             " (their logs and snapshots would overwrite each other)"
         )
-    _reject_existing(rid, (csv_out, md_out, manifest_out, report_out))
+    _reject_existing(rid, (csv_out, md_out, manifest_out, report_out, draws_out))
+
+    draws_bytes: bytes | None = None
+    if draws_csv is not None:
+        if not _readable(draws_csv):
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is missing or unreadable"
+                " -- refusing to publish an incomplete Monte Carlo record"
+            )
+        try:
+            draws_bytes = draws_csv.read_bytes()
+        except OSError as exc:
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is unreadable: {exc}"
+            ) from None
+        if not draws_bytes:
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is empty"
+                " -- refusing to publish an incomplete Monte Carlo record"
+            )
 
     logs: dict[str, Path] = {}
     snapshots: dict[str, str] = {}
@@ -609,9 +630,10 @@ def emit(
             raise SystemExit(f"{exc} [corner {cid}, deck {deck}]") from None
 
     if dry_run:
+        draws_note = f", {records_out}/{rid}-draws.csv" if draws_bytes is not None else ""
         print(
             f"would store {len(logs)} log(s) + {len(snapshots)} netlist snapshot(s), then write"
-            f" {records_out}/{rid}.{{md,csv,report.json}} and {manifest_out}"
+            f" {records_out}/{rid}.{{md,csv,report.json}}{draws_note} and {manifest_out}"
         )
         print(f"  {passed}/{total} PASS; measurement columns: {', '.join(names)}")
         return passed, total
@@ -639,6 +661,7 @@ def emit(
         store or es.Store(),
         recheck=(lambda: xb.verify_captured(extraction, repo_root)) if extraction else None,
         report_json=report_json,
+        draws_bytes=draws_bytes,
     )
     return passed, total
 
@@ -740,6 +763,7 @@ def _publish(
     *,
     recheck=None,
     report_json: str | None = None,
+    draws_bytes: bytes | None = None,
 ) -> None:
     """Store the raw outputs, then publish manifest + record without overwriting.
 
@@ -755,13 +779,16 @@ def _publish(
 
     ``report_json`` (issue #629): the run's own report, host paths scrubbed,
     committed beside the record as ``records/<rid>-report.json`` -- the
-    citable ``klt sim`` envelope for T1 item 5. Installed just before the CSV
-    so the commit marker stays last.
+    citable ``klt sim`` envelope for T1 item 5. ``draws_bytes`` (issue #874):
+    the Monte Carlo per-draw companion, committed exclusively beside the record
+    as ``records/<rid>-draws.csv``. Both are installed just before the CSV so
+    the commit marker stays last.
     """
     records_out = experiment / "records"
     csv_out = records_out / f"{rid}.csv"
     md_out = records_out / f"{rid}.md"
     report_out = records_out / f"{rid}-report.json"
+    draws_out = records_out / f"{rid}-draws.csv"
     manifest_out = es.manifest_path(repo_root, experiment.name, rid)
     manifest_rel = manifest_out.relative_to(repo_root).as_posix()
     prefix = f"sim/{experiment.name}"
@@ -786,7 +813,7 @@ def _publish(
     try:
         # The placeholder is ours alone now; anything else under this id is a
         # pre-existing partial record. Leave it untouched and back out.
-        _reject_existing(rid, (md_out, manifest_out))
+        _reject_existing(rid, (md_out, manifest_out, report_out, draws_out))
         _rmtree_quiet(scratch)
         files: list[tuple[Path, str]] = []
         for sub, items in (("corners", logs), ("netlist-snapshots", snapshots)):
@@ -820,12 +847,16 @@ def _publish(
         es.install_manifest(manifest, manifest_out)
         installed.append(manifest_out)
         with open(md_out, "x", encoding="utf-8") as handle:
+            installed.append(md_out)
             handle.write(md_text)
-        installed.append(md_out)
         if report_json is not None:
             with open(report_out, "x", encoding="utf-8") as handle:
+                installed.append(report_out)
                 handle.write(report_json)
-            installed.append(report_out)
+        if draws_bytes is not None:
+            with open(draws_out, "xb") as handle:
+                installed.append(draws_out)
+                handle.write(draws_bytes)
         os.replace(tmp_csv, csv_out)  # commit: the placeholder becomes the record
         reserved = False
     except BaseException as exc:
@@ -873,6 +904,17 @@ def main(argv: list[str] | None = None) -> int:
         help="expected-grid file (see merge_batch_shards.load_expected); overrides"
         " the grid a batch merge embedded in the report",
     )
+    parser.add_argument(
+        "--draws-csv",
+        metavar="CSV",
+        help="per-draw companion CSV to publish exclusively as records/<id>-draws.csv",
+    )
+    parser.add_argument(
+        "--allow-graded-fail",
+        action="store_true",
+        help="exit 0 after a completed publication even when points are graded FAIL"
+        " (publication errors still exit nonzero)",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -882,6 +924,7 @@ def main(argv: list[str] | None = None) -> int:
     experiment = Path(args.experiment).resolve()
     repo_root = Path(__file__).resolve().parents[2]
     rid = args.record_id or record_id(repo_root)
+    draws_csv = Path(args.draws_csv) if args.draws_csv is not None else None
 
     extraction = None
     if args.extraction_sources:
@@ -900,9 +943,10 @@ def main(argv: list[str] | None = None) -> int:
         extraction=extraction,
         expected_grid=mbs.load_expected(args.expected_grid) if args.expected_grid else None,
         report_path=Path(args.report),
+        draws_csv=draws_csv,
     )
     print(f"klt_sim_evidence.py: {passed}/{total} PASS -> {experiment.name}/records/{rid}.md")
-    return 0 if passed == total else 1
+    return 0 if (passed == total or args.allow_graded_fail) else 1
 
 
 if __name__ == "__main__":

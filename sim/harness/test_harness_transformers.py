@@ -13,6 +13,8 @@ nothing under sim/ is written.
 from __future__ import annotations
 
 import ast
+import contextlib
+import io
 import json
 import re
 import sys
@@ -1931,8 +1933,18 @@ class PublicationTests(TempDirCase):
         bad = any(c["status"] != "pass" for c in corners)
         return {"status": "fail" if bad else "pass", "corners": list(corners)}
 
-    def emit(self, report: dict, rid: str = "rid1") -> tuple[int, int]:
-        return kse.emit(report, self.SPEC, self.exp, self.tmp, rid, store=FakeStore())
+    def emit(
+        self,
+        report: dict,
+        rid: str = "rid1",
+        *,
+        draws_csv: Path | None = None,
+        store: FakeStore | None = None,
+    ) -> tuple[int, int]:
+        kwargs = {"draws_csv": draws_csv} if draws_csv is not None else {}
+        return kse.emit(
+            report, self.SPEC, self.exp, self.tmp, rid, store=store or FakeStore(), **kwargs
+        )
 
     def setUp(self) -> None:
         super().setUp()
@@ -2094,6 +2106,137 @@ class PublicationTests(TempDirCase):
         self.assertEqual(len(seen), 2)
         self.assertEqual(self.tree(), {})
 
+    def test_draws_companion_publishes_on_pass_and_graded_fail(self) -> None:
+        for case, status, expected in (("pass", "pass", (2, 2)), ("graded-fail", "fail", (1, 2))):
+            with self.subTest(case=case):
+                root = self.tmp / case
+                exp = root / "sim" / "demo"
+                draws_bytes = f"point,draw_index,vref_v\nnominal,0,1.050000\n# {case}\r\n".encode("ascii")
+                draws_in = root / "work" / "draws.csv"
+                draws_in.parent.mkdir(parents=True, exist_ok=True)
+                draws_in.write_bytes(draws_bytes)
+                rep = self.report(self.corner(27), self.corner(85, status=status))
+                self.assertEqual(
+                    kse.emit(rep, self.SPEC, exp, root, "rid1", store=FakeStore(), draws_csv=draws_in),
+                    expected,
+                )
+                self.exp = exp
+                t = {
+                    **{str(p.relative_to(exp)): p.read_bytes() for p in sorted(exp.rglob("*")) if p.is_file()},
+                    **{
+                        "@" + str(p.relative_to(root / "manifests")): p.read_bytes()
+                        for p in sorted((root / "manifests").rglob("*"))
+                        if p.is_file()
+                    },
+                }
+                self.assertEqual(
+                    sorted(t),
+                    [
+                        "@artifacts/demo-rid1.manifest.json",
+                        "records/rid1-draws.csv",
+                        "records/rid1-report.json",
+                        "records/rid1.csv",
+                        "records/rid1.md",
+                    ],
+                )
+                self.assertEqual(t["records/rid1-draws.csv"], draws_bytes)
+
+    def test_existing_draws_companion_alone_blocks_publication(self) -> None:
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        for label, kw in (("with-draws", {"draws_csv": draws_in}), ("without-draws", {})):
+            with self.subTest(call=label):
+                self.exp = self.tmp / "sim" / f"demo-{label}"
+                existing = self.exp / "records" / "rid1-draws.csv"
+                existing.parent.mkdir(parents=True, exist_ok=True)
+                existing.write_bytes(b"precious-draws\n")
+                before = self.tree()
+                store = FakeStore()
+                with self.assertRaises(SystemExit) as ctx:
+                    self.emit(self.report(self.corner(27)), "rid1", store=store, **kw)
+                self.assertIn("already exists", str(ctx.exception))
+                self.assertEqual(store.put_names, [])
+                self.assertEqual(self.tree(), before)
+                self.assertEqual(existing.read_bytes(), b"precious-draws\n")
+
+    def test_missing_or_empty_draws_input_publishes_nothing(self) -> None:
+        empty = self.write("work/empty-draws.csv", "")
+        as_dir = self.tmp / "work" / "draws-dir"
+        as_dir.mkdir(parents=True, exist_ok=True)
+        for label, path in (
+            ("missing", self.tmp / "work" / "no-such-draws.csv"),
+            ("empty", empty),
+            ("directory", as_dir),
+        ):
+            with self.subTest(draws=label):
+                self.exp = self.tmp / "sim" / f"demo-{label}"
+                store = FakeStore()
+                with self.assertRaises(SystemExit):
+                    self.emit(self.report(self.corner(27)), "rid1", draws_csv=path, store=store)
+                self.assertEqual(store.put_names, [])
+                self.assertEqual(self.tree(), {})
+                self.assertFalse((self.tmp / ".evidence-scratch").exists())
+
+    def test_draws_companion_rolls_back_on_commit_failure(self) -> None:
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        rep = self.report(self.corner(27))
+        real_replace = kse.os.replace
+
+        def fail_replace(src, dst, *a, **k):
+            # Draws companion must already exist right before the CSV commit, and
+            # must be removed when the commit itself fails.
+            self.assertTrue((self.exp / "records" / "rid1-draws.csv").is_file())
+            raise OSError("simulated commit failure")
+
+        kse.os.replace = fail_replace
+        try:
+            with self.assertRaises(SystemExit):
+                self.emit(rep, "rid1", draws_csv=draws_in)
+        finally:
+            kse.os.replace = real_replace
+        self.assertEqual(self.tree(), {})
+        self.assertEqual([p.name for p in self.exp.rglob(".*")], [])
+        self.assertEqual(self.emit(rep, "rid1", draws_csv=draws_in), (1, 1))
+        self.assertEqual((self.exp / "records" / "rid1-draws.csv").read_bytes(), draws_in.read_bytes())
+
+    def test_cli_exit_distinguishes_graded_fail_when_opted_in_and_preserves_default(self) -> None:
+        spec_path = self.write("work/spec.json", json.dumps(self.SPEC))
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        pass_rep = self.write("work/pass.json", json.dumps(self.report(self.corner(27))))
+        fail_rep = self.write("work/fail.json", json.dumps(self.report(self.corner(27, status="fail"))))
+
+        def run_cli(rid: str, rep_path: Path, *extra: str) -> int:
+            argv = [
+                "--report", str(rep_path),
+                "--spec", str(spec_path),
+                "--experiment", str(self.exp),
+                "--record-id", rid,
+                *extra,
+            ]
+            with (
+                mock.patch.object(kse.es, "Store", FakeStore),
+                mock.patch.object(kse, "__file__", str(self.tmp / "sim" / "harness" / "klt_sim_evidence.py")),
+                io.StringIO() as buf,
+                contextlib.redirect_stdout(buf),
+                contextlib.redirect_stderr(buf),
+            ):
+                return kse.main(argv)
+
+        # Default CLI behavior preserved for non-MC benches: 0 on all-PASS, 1 on graded FAIL.
+        self.assertEqual(run_cli("rid-default-pass", pass_rep), 0)
+        self.assertEqual(run_cli("rid-default-fail", fail_rep), 1)
+        # Opted-in MC publication: 0 on both passing and graded-FAIL publications...
+        self.assertEqual(
+            run_cli("rid-mc-pass", pass_rep, "--draws-csv", str(draws_in), "--allow-graded-fail"), 0
+        )
+        self.assertEqual(
+            run_cli("rid-mc-fail", fail_rep, "--draws-csv", str(draws_in), "--allow-graded-fail"), 0
+        )
+        # ...while a publication error (collision) still raises SystemExit with nonzero code.
+        before = self.tree()
+        with self.assertRaises(SystemExit) as ctx:
+            run_cli("rid-mc-fail", fail_rep, "--draws-csv", str(draws_in), "--allow-graded-fail")
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertEqual(self.tree(), before)
 
 
 if __name__ == "__main__":
