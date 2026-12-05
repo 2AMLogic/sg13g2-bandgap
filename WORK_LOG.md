@@ -15,6 +15,13 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-04
 
+- **PR #886**: docs: pin second-knob note repro command to its evidence revision
+- **PR #884**: fix: pass the vref Monte Carlo probe its pre-trim record by name
+- **PR #883**: fix: select Monte Carlo batch requests from the stage manifest
+- **Issue #885** (closed): Pin the trim design note’s reproduction command to its evidence revision
+- **Issue #882** (closed): Use the fixed pre-trim reference only in the Vref Monte Carlo sanity probe
+- **Issue #881** (closed): Use the Monte Carlo stage manifest to select batch requests on resume
+- **Issue #792** (closed): Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path
 - **Issue #879** (closed): Route PR #877 amplifier verification to a batch submit worker
 - **PR #876**: fix: publish MC draw companions exclusively in klt_sim_evidence
 - **Issue #874** (closed): Publish Monte Carlo draw CSVs through the existing append-only record writer
