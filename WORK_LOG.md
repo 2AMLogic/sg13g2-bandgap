@@ -13,6 +13,10 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-05
+
+- **PR #888**: chore(loom): resync installed Loom to v0.20.92
+
 ### 2026-12-04
 
 - **PR #886**: docs: pin second-knob note repro command to its evidence revision
