@@ -32,26 +32,7 @@ import fixup_batch_report as fbr  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        # resolve(): inline_deck compares resolved include targets against
-        # the PDK root, so the fixture root must already be canonical.
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
-
-    def write_json(self, rel: str, obj: dict) -> Path:
-        return self.write(rel, json.dumps(obj))
+from _test_support import TempDirCase  # noqa: E402
 
 
 # --------------------------------------------------------------------------

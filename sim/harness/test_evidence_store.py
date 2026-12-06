@@ -27,7 +27,6 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -35,6 +34,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_store as es  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
+from _test_support import TempDirCase  # noqa: E402
 
 SPEC = {"Experiment": "e", "Claim": "c", "PDK": "p", "request": "r",
         "Corner matrix run": "m", "pass_requires": ["vref"]}
@@ -77,21 +77,6 @@ def tree(root: Path, *sub: str) -> dict[str, bytes]:
             out.update({str(p.relative_to(root)): p.read_bytes()
                         for p in sorted(base.rglob("*")) if p.is_file()})
     return out
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
 
 
 class PreflightTests(TempDirCase):
