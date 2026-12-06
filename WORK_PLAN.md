@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-06T09:23:04Z (snapshot; compare against live labels)_
+_Generated: 2026-12-06T20:00:17Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -72,12 +72,13 @@ Issues carrying `loom:curated`.
 - **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
+- **#829**: Share the temporary-directory fixture across five sim harness test suites *(curated)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
 - **#879**: Route PR #877 amplifier verification to a batch submit worker *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)* *(held)*
+- **#829**: Share the temporary-directory fixture across five sim harness test suites *(hermit)*
 
 ## Epics
 
@@ -95,7 +96,7 @@ _None._
 | Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 13 |
+| Curated | 14 |
 | Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
