@@ -28,22 +28,10 @@ import submission_identity as si
 import trim_mc_klt as tm
 from test_trim_mc_klt import TEMPLATE as TRIM_TEMPLATE
 from test_trim_mc_klt import bash_request_glob, write_seed_csv
+from _test_support import TempDirCase
 
 HARNESS = Path(__file__).resolve().parent
 SIM_DIR = HARNESS.parent
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name).resolve()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
 
 
 def report_of(corners: list[dict]) -> dict:

@@ -30,18 +30,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boxtc_companion as bxc  # noqa: E402
 import tc_companion as tcc  # noqa: E402
+from _test_support import TempDirCase  # noqa: E402
 
 HARNESS = Path(__file__).resolve().parent
 SIM_DIR = HARNESS.parent
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
 
 
 # --------------------------------------------------------------------------

@@ -52,6 +52,7 @@ import merge_batch_shards as mbs  # noqa: E402
 import sanity_anchors as sa  # noqa: E402
 import seed_deck  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
+from _test_support import TempDirCase  # noqa: E402
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 
@@ -74,21 +75,6 @@ def request(exp: str) -> dict:
 
 def spec(exp: str) -> dict:
     return json.loads(tb(exp, "record-spec.json").read_text(encoding="utf-8"))
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
 
 
 # --------------------------------------------------------------------------
