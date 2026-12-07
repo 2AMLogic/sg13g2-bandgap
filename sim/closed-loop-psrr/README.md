@@ -324,20 +324,19 @@ and the verdict pass (`sim/harness/enrich_ac_report.py --kind psrr`) are
 alongside. On a dispatch host a multi-corner grid must go through `--batch`:
 `run_pvt_sweep.sh` (removed in #438) was deleted in #438 (recoverable from git history); there is no local grid runner.
 
-**Point definition and a known stale header (#896).** The live point definition
-is `testbench/closed_loop_psrr.body.spice.tmpl` (DUT, `.options`, save list) plus
-`testbench/closed_loop_psrr.request.json.tmpl` (analysis and every `.meas`); the
-M2/M3 decomposition rationale is in the body's DUT comment, which cites
-`design/bandgap_core.sch`. The legacy `tb_closed_loop_psrr.spice.tmpl` was
-removed in #896 (recoverable from git history), but the header of that body
-(lines 7-8) and its M2/M3 comment (lines 70-72) still call it "the point-definition
-reference" / point at `tb_closed_loop_vref.spice.tmpl`. They are deliberately not
-reworded: `attribution/test_gen_probe_deck.py` regenerates every committed deck
-under `attribution/decks/` from this body and asserts byte equality, comments
-included, so a header edit fails 17 deck comparisons. Fixing it needs either a
-deliberate regeneration of those decks (committed evidence) or letting `norm()`
-ignore body comment lines, which is a follow-up decision. The `p12-w2` variant
-body is not byte-pinned and is already reworded.
+**Point definition and the as-built header (#896).** The live
+[as-built body](testbench/closed_loop_psrr.body.spice.tmpl) contains the DUT,
+`.options`, and save list. The [request](testbench/closed_loop_psrr.request.json.tmpl)
+contains the analysis and `.meas` definitions. See the schematic's
+[M2/M3 decomposition rationale](../../design/bandgap_core.sch#L153-L205),
+including the section that quantifies the electrical differences.
+
+The as-built body still cites the retired `tb_closed_loop_psrr.spice.tmpl`
+and `tb_closed_loop_vref.spice.tmpl`. Both templates are recoverable from git
+history. The attribution generator reads the as-built body for all 17 archived
+decks, including the `p12-w2` probe. The regression test compares the decks
+byte-for-byte, including comments, after normalizing the `wrdata` path.
+Issue #896 tracks the remaining as-built header update.
 
 Requires a committed `../closed-loop-startup/records/*.csv` to exist (see
 "DC bias: `.nodeset`" above) — already true in this repo; no separate
