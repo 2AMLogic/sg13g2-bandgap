@@ -91,9 +91,12 @@ assumed to reproduce. (It does not: see "What the layout changes" below.)
 The testbench template is deliberately the *device/parasitic half* of
 `sim/closed-loop-vref-pvt-pex/testbench/tb_closed_loop_vref_pex.spice.tmpl`
 (same extraction, same instance names, same wire-parasitic block, copied
-verbatim) driven by the *measurement half* of
-`sim/closed-loop-psrr/testbench/tb_closed_loop_psrr.spice.tmpl` (AC injection
-on `vdd`, `.nodeset`-seeded `.op`, `PSRR(f) = -db(v(vref))`). Everything each
+verbatim) driven by the *measurement half* of the legacy
+`sim/closed-loop-psrr/testbench/tb_closed_loop_psrr.spice.tmpl` (removed in
+#896; recoverable from git history; now
+`closed_loop_psrr.body.spice.tmpl` + `closed_loop_psrr.request.json.tmpl`
+there) -- AC injection
+on `vdd`, `.nodeset`-seeded `.op`, `PSRR(f) = -db(v(vref))`. Everything each
 of those files documents applies here unchanged and is not restated:
 
 - **What the extraction does and does not model** (bipolar devices are still

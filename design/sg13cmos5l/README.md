@@ -326,9 +326,10 @@ account of what this issue's Builder actually ran.
 - **Informal closed-loop sanity check (NOT `sim/` evidence)**: a single
   nominal-corner (`typ`/`mos_tt`/`res_typ`, 27°C, `vdd=3.3V`) transient,
   modeling `sim/closed-loop-startup/testbench/tb_closed_loop_startup.spice.tmpl`'s
+  (removed in #896; recoverable from git history)
   fixture shape (a `vdd` ramp `PWL(0 0 200u 3.3 2m 3.3)`, the same
   `rshunt=1e9 gmin=1e-9` convergence aids that testbench's own header
-  documents as needed for the numerically stiff early-ramp instant) but
+  documented as needed for the numerically stiff early-ramp instant) but
   hand-run in this environment rather than landed as a `sim/`
   testbench/script (that remains #65's scope) — co-simulating all three
   new netlists (`bandgap_core.spice` + `bandgap_amp.spice` +
