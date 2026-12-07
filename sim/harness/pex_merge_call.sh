@@ -18,8 +18,28 @@
 # Source this file; then call
 #   pex_merge_shards REQUEST_TEMPLATE REPORT_DIR OUTPUT
 # with HARNESS_DIR and CORNER_LABELS[] set, plus VDDS[] for per-supply benches.
-# Shard i is REPORT_DIR/report-<label>-<vid>-fixed.json (vid = vdd with '.' ->
-# 'p'), or REPORT_DIR/report-<label>-fixed.json when VDDS is unset.
+# Shard i is REPORT_DIR/report-<label>-<vid>-fixed.json (vid = pex_supply_vid
+# VDD), or REPORT_DIR/report-<label>-fixed.json when VDDS is unset.
+# pex_supply_vid is the one spelling of a supply's shard suffix: the generator
+# names by it, and pex_runner.sh's dispatch and fixup loops file their
+# requests and reports under it too (#899).
+
+# pex_supply_vid VDD -> the suffix a per-supply shard is filed under: "-" plus
+# the supply at two decimals with '.' as 'p' (3.3 -> -3p30), or "" for an
+# empty VDD (a native supply sweep's per-process shard). The generator's own
+# rule (gen_pex_batch_requests.py parses --supplies as floats and names by
+# f"{vdd:.2f}"), so every stage finds the generator's shard however the
+# runner's VDDS spells the value (3.3 or 3.30, #899). C locale: a ',' decimal
+# point must not leak into a name. A token that is not a number is a
+# diagnostic on stderr and status 1, never a shard name (printf answers 0.00
+# with its own error).
+pex_supply_vid() {  # VDD
+  local vdd="$1" dec
+  [[ -n "${vdd}" ]] || return 0
+  dec="$(LC_ALL=C printf '%.2f' "${vdd}" 2>/dev/null)" || dec=""
+  [[ -n "${dec}" ]] || { echo "pex_supply_vid: '${vdd}' is not a supply voltage" >&2; return 1; }
+  printf '%s' "-${dec//./p}"
+}
 
 # Print "<csv processes> <csv temps>" from a request template's corners.
 pex_request_axes() {  # $1 = request template json
@@ -69,8 +89,8 @@ pex_merge_args() {  # $1 = request template, $2 = report dir, $3 = output
       continue
     fi
     for vdd in "${VDDS[@]}"; do
-      vid="$(echo "${vdd}" | tr '.' 'p')"
-      echo "${label}@${vdd}=$2/report-${label}-${vid}-fixed.json"
+      vid="$(pex_supply_vid "${vdd}")"
+      echo "${label}@${vdd}=$2/report-${label}${vid}-fixed.json"
     done
   done
 }

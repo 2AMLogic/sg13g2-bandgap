@@ -8,7 +8,10 @@
 # Source it, from the experiment's run_klt_sim.sh, AFTER setting
 #   EXP    experiment directory name        STEM   testbench file stem
 #   VDDS   (optional) per-supply body variants; leave unset when the bench
-#          sweeps the supply natively (see pex_merge_call.sh)
+#          sweeps the supply natively (see pex_merge_call.sh). Any spelling of
+#          a value names the same shards (3.3, 3.30): every stage files them
+#          under pex_merge_call.sh's pex_supply_vid, the generator's own
+#          two-decimal rule (#899)
 #   BODY_TEMPLATE  (optional) the body template -- defaults to the
 #          experiment's own ${EXP_DIR}/testbench/${STEM}.body.spice.tmpl.
 #          Set BEFORE sourcing to make the submission identity below hash
@@ -159,7 +162,7 @@ pex_batch_dispatch() {
   for label in "${CORNER_LABELS[@]}"; do
     if [[ -n "${VDDS[*]-}" ]]; then
       for vdd in "${VDDS[@]}"; do
-        vid="-$(echo "${vdd}" | tr '.' 'p')"
+        vid="$(pex_supply_vid "${vdd}")"
         if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
           si_set_add "request-${label}${vid}.json" "report-${label}${vid}.json" \
             "${label}/${vdd}V"
@@ -181,7 +184,7 @@ pex_batch_dispatch() {
 
   for label in "${CORNER_LABELS[@]}"; do
     for v in "${VDDS[@]-}"; do
-      vid="${v:+-$(echo "${v}" | tr '.' 'p')}"
+      vid="$(pex_supply_vid "${v}")"
       sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${label}${vid}.spice" \
         > "${WORK}/body-fixed-${label}${vid}.spice"
       python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${label}${vid}.json" \
