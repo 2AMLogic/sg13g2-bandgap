@@ -13,8 +13,14 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-07
+
+- **PR #895**: chore(loom): resync installed Loom to v0.20.101
+
 ### 2026-12-06
 
+- **PR #894**: test: share one TempDirCase across the sim harness suites
+- **Issue #414** (closed): sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412)
 - **PR #890**: chore(loom): resync installed Loom to v0.20.95
 
 ### 2026-12-05

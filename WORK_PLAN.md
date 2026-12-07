@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-06T22:15:12Z (snapshot; compare against live labels)_
+_Generated: 2026-12-07T02:51:54Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -20,7 +20,7 @@ _None._
 
 `loom:important`; taken before unlabelled work.
 
-- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412)
+- **#381**: layout: regenerate bandgap_top with runset-recognizable devices, resolve the rppd property mismatch, and re-cite T1 items 4 and 11 *(held)*
 - **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails *(held)*
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(held)*
 - **#879**: Route PR #877 amplifier verification to a batch submit worker *(held)*
@@ -29,7 +29,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#829**: Share the temporary-directory fixture across five sim harness test suites
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -43,7 +43,6 @@ Issues currently being built (`loom:building`).
 
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#414**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412)
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation)
 
 ## PRs Awaiting Review
@@ -73,11 +72,10 @@ Issues carrying `loom:curated`.
 - **#653**: Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648) *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
-- **#879**: Route PR #877 amplifier verification to a batch submit worker *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#896**: Remove the six retired SG13G2 schematic tb_*.spice.tmpl legacy templates (2,816 LOC): the kept "point-definition reference" has already drifted on two benches *(hermit)* *(held)*
 
 ## Epics
 
@@ -90,12 +88,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 4 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
-| In Progress (`loom:building`) | 4 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 12 |
-| Architect / Hermit proposals | 0 |
+| Curated | 11 |
+| Architect / Hermit proposals | 1 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
