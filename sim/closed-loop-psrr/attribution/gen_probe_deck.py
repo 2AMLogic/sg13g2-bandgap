@@ -19,7 +19,8 @@ sim/closed-loop-startup's newest committed record, same XMSENSE w= read),
 then adds ONLY:
 
   * the three corner `.lib` cards the legacy `run_pvt_sweep.sh` bench
-    (tb_closed_loop_psrr.spice.tmpl) used to carry inline,
+    (`tb_closed_loop_psrr.spice.tmpl`; removed in #896, recoverable from
+    git history) used to carry inline,
   * `.options temp=<T> tnom=27`,
   * `.end`,
   * three probe additions INSIDE the body's own `.control` block, right

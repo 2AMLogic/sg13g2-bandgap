@@ -111,9 +111,9 @@ crossing-search failure alone. Fixed-time `AT=` sampling (`meas tran x find
 v(y) at=<t>`, the same form every other testbench in this tree already uses
 for its early/final checkpoints) has no such failure mode — it always
 succeeds unless the transient itself did not converge that far — so this
-testbench's `.control` block samples a ladder of `AT=` points instead. See
-`testbench/tb_startup_time_to_release.spice.tmpl`'s own header for the same
-account.
+testbench's `.control` block samples a ladder of `AT=` points instead. The
+legacy `testbench/tb_startup_time_to_release.spice.tmpl`'s header carried the
+same account (removed in #896; recoverable from git history).
 
 **Practical consequence**: resolution is bucketed to the ladder's own 100us
 step below 1ms, not an exact crossing instant. A reported `release_time_us`
