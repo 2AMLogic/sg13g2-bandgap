@@ -221,6 +221,18 @@ class GenPexBatchRequestsTests(unittest.TestCase):
         self.assertIn("* from. Corner: typ; ramp target: 2.97 V.\n",
                       (work / "body-typ-2p97.spice").read_text())
 
+    def test_supply_spelling_does_not_change_the_shard_names(self) -> None:
+        """3.3 and 3.30 are one supply: argparse's float and f"{vdd:.2f}" name
+        the shard 3p30 either way -- the spelling the shell stages share
+        through pex_merge_call.sh's pex_supply_vid (issue #899), which used to
+        turn the raw token into 3p3."""
+        listings = [sorted(p.name for p in self.run_gen(spelling, body=BODY_SUPPLY).iterdir())
+                    for spelling in (("3.3", "3.63"), ("3.30", "3.630"))]
+        self.assertEqual(listings[0], listings[1])
+        self.assertIn("request-typ-3p30.json", listings[0])
+        self.assertIn("body-wcs-3p63.spice", listings[0])
+        self.assertFalse([name for name in listings[0] if name.endswith(("-3p3.spice", "-3p6.spice"))])
+
     def test_unknown_body_token_is_refused(self) -> None:
         """A typo the private substitution left in every body (issue #818): the
         generator exits non-zero naming the token, so pex_runner.sh (set -e)

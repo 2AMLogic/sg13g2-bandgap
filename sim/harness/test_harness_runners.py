@@ -335,6 +335,14 @@ PEX_RUNNERS = {
 }
 
 
+def supply_vid(vdd: str) -> str:
+    """The suffix a shard's supply is filed under: the VALUE at two decimals,
+    '.' -> 'p' (3.3 and 3.30 are both 3p30) -- gen_pex_batch_requests.py's own
+    f"{vdd:.2f}" rule, which every shell stage shares through
+    pex_merge_call.sh's pex_supply_vid (#899)."""
+    return f"{float(vdd):.2f}".replace(".", "p")
+
+
 class PexMergeCallTests(TempDirCase):
     def template(self, exp: str) -> Path:
         return SIM_DIR / exp / "testbench" / f"{PEX_RUNNERS[exp]}.request.json.tmpl"
@@ -342,13 +350,14 @@ class PexMergeCallTests(TempDirCase):
     def temps(self, exp: str) -> list:
         return json.loads(self.template(exp).read_text())["corners"]["temperature_c"]
 
-    def shards(self, exp: str, skip: tuple = (), dup: tuple = ()) -> Path:
+    def shards(self, exp: str, skip: tuple = (), dup: tuple = (), vdds=SUPPLIES) -> Path:
         """Per-(label, vdd) `-fixed` reports as the runner leaves them: no
-        supply axis (the ramp is baked in); vref_v encodes the shard's vdd."""
+        supply axis (the ramp is baked in); vref_v encodes the shard's vdd.
+        Filed under supply_vid(): the supply's value, whatever VDDS spelled."""
         d = self.tmp / "work"
         d.mkdir(exist_ok=True)
         for label in LABELS:
-            for vdd in SUPPLIES:
+            for vdd in vdds:
                 if (label, vdd) in skip:
                     continue
                 corners = [
@@ -364,15 +373,16 @@ class PexMergeCallTests(TempDirCase):
                 if (label, vdd) in dup:
                     corners = corners + corners[:1]
                 rep = report_of(corners)
-                (d / f"report-{label}-{vdd.replace('.', 'p')}-fixed.json").write_text(json.dumps(rep))
+                (d / f"report-{label}-{supply_vid(vdd)}-fixed.json").write_text(json.dumps(rep))
         return d
 
-    def call(self, exp: str, work: Path, fn: str = "pex_merge_shards") -> subprocess.CompletedProcess:
+    def call(self, exp: str, work: Path, fn: str = "pex_merge_shards",
+             vdds=SUPPLIES) -> subprocess.CompletedProcess:
         out = self.tmp / "report-merged.json"
         script = (
             f'set -euo pipefail; HARNESS_DIR="{SIM_DIR / "harness"}"; '
             f'source "$HARNESS_DIR/pex_merge_call.sh"; '
-            f'CORNER_LABELS=({" ".join(LABELS)}); VDDS=({" ".join(SUPPLIES)}); '
+            f'CORNER_LABELS=({" ".join(LABELS)}); VDDS=({" ".join(vdds)}); '
             f'{fn} "{self.template(exp)}" "{work}" "{out}"'
         )
         return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
@@ -410,7 +420,7 @@ class PexMergeCallTests(TempDirCase):
                 for a in shard_args:
                     spec, path = a.split("=", 1)
                     label, vdd = spec.split("@")
-                    self.assertTrue(path.endswith(f"report-{label}-{vdd.replace('.', 'p')}-fixed.json"), a)
+                    self.assertTrue(path.endswith(f"report-{label}-{supply_vid(vdd)}-fixed.json"), a)
                 # End to end: every merged corner's baked vdd (vref_v) equals
                 # the supply identity the hint gave it.
                 self.assertEqual(self.call(exp, work).returncode, 0)
@@ -423,6 +433,32 @@ class PexMergeCallTests(TempDirCase):
                 self.assertIn(
                     "--expect-temps=" + ",".join(f"{t:g}" for t in self.temps(exp)), args)
                 (self.tmp / "report-merged.json").unlink()
+
+    def test_supply_spelling_does_not_change_the_shard_names(self) -> None:
+        # 3.3 and 3.30 are one supply. The generator files the shard under the
+        # value's two decimals (3p30) however VDDS spells it, so the merge
+        # call -- which used to rebuild the suffix from the raw token, 3p3 --
+        # has to read that same name for both spellings (#899), while the
+        # merger still hears the numeric supply as the runner declared it.
+        short = ("2.97", "3.3", "3.63")
+        for exp in PEX_RUNNERS:
+            with self.subTest(exp=exp):
+                work = self.shards(exp, vdds=short)  # on disk: the generator's names
+                grids = []
+                for vdds in (short, SUPPLIES):
+                    r = self.call(exp, work, vdds=vdds)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    merged = json.loads((self.tmp / "report-merged.json").read_text())
+                    self.assertTrue(merged["grid"]["complete"])
+                    grids.append(merged["grid"]["expected"])
+                    (self.tmp / "report-merged.json").unlink()
+                self.assertEqual(grids[0], grids[1])
+                self.assertEqual(len(grids[0]), len(LABELS) * len(SUPPLIES) * len(self.temps(exp)))
+                r = self.call(exp, work, "pex_merge_args", vdds=short)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                args = r.stdout.splitlines()
+                self.assertEqual(args[args.index("--expect-supplies") + 1], ",".join(short))
+                self.assertIn(f"typ@3.3={work}/report-typ-{supply_vid('3.3')}-fixed.json", args)
 
     def test_omitted_shard_rejected_before_publication(self) -> None:
         for exp in PEX_RUNNERS:
@@ -463,6 +499,216 @@ class PexMergeCallTests(TempDirCase):
             text = (SIM_DIR / exp / "run_klt_sim.sh").read_text()
             self.assertIn("harness/pex_runner.sh", text)
             self.assertNotIn("merge_batch_shards.py", text.replace("(sim/harness/merge_batch_shards.py)", ""))
+
+
+# --------------------------------------------------------------------------
+# PEX shard naming (#899). gen_pex_batch_requests.py files a per-supply shard
+# under its supply's VALUE at two decimals (3.3 -> 3p30); the driver's
+# dispatch and fixup loops and the merge call each used to rebuild that suffix
+# from the raw VDDS token (3p3), so a runner spelling `3.3` never found the
+# generator's request. Below, the real generator, the real pex_batch_dispatch
+# loops and the real submission identity run against a mock klt; only the two
+# stages that need fleet deck content (the report fixup and the merge) are
+# stood in by a recorder that refuses a shard file that is not on disk.
+# --------------------------------------------------------------------------
+
+#: Stands in for fixup_batch_report.py and merge_batch_shards.py: records its
+#: argv to $STAGE_LOG (one JSON list per call), refuses a shard file that is
+#: not on disk, and writes the output the next stage reads. Runs no simulator.
+STAGE_RECORDER = """\
+import json, os, pathlib, re, shutil, sys
+prog, argv = pathlib.Path(sys.argv[1]).name, sys.argv[2:]
+with open(os.environ["STAGE_LOG"], "a") as log:
+    log.write(json.dumps([prog, *argv]) + "\\n")
+out = pathlib.Path(argv[argv.index("-o") + 1])
+if prog == "fixup_batch_report.py":
+    shards = [pathlib.Path(argv[0]), pathlib.Path(argv[argv.index("--body") + 1])]
+else:
+    shards = [pathlib.Path(spec.split("=", 1)[1])
+              for spec in argv if re.fullmatch(r"[a-z]+(@[^=]+)?=.+", spec)]
+missing = [str(p) for p in shards if not p.is_file()]
+if missing:
+    sys.exit(f"{prog}: no shard file on disk: {missing}")
+if prog == "fixup_batch_report.py":
+    shutil.copy(argv[0], out)
+else:
+    out.write_text(json.dumps({"status": "pass"}))
+"""
+
+
+class PexShardNamingTests(TempDirCase):
+    """pex_supply_vid, and every stage of a PEX runner's --batch filing each
+    shard under the name the generator gave it, whatever VDDS's spelling."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.recorder = self.write("stage_recorder.py", STAGE_RECORDER)
+        self.write("env.sh", "PDK=fixture\n")
+        self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "")
+        (self.tmp / "harness").mkdir()
+        for name in ("pex_merge_call.sh", "submission_identity.sh", "submission_identity.py",
+                     "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py"):
+            (self.tmp / "harness" / name).symlink_to(HARNESS / name)
+
+    def bench(self, vdds=None, in_flight: int | None = None) -> Path:
+        """A PEX runner carrying only the driver's own config -- VDDS as
+        spelled (None: the supply swept natively), the concurrent-set opt-in
+        -- over templates for that layout, with the two fleet-content stages
+        recorded instead of run."""
+        corners = {"process": list(LABELS), "temperature_c": [-40, 27, 125]}
+        body = "* bench body\n.include @@PEX_BODY@@\n"
+        if vdds is None:
+            corners["supply_v"] = {"Vvdd": [3.3]}
+            body += "Vdd vdd 0 3.30\n"
+        else:
+            body += "Vdd vdd 0 @@VDD@@\n"
+        self.write("bench/testbench/bench.request.json.tmpl", json.dumps(
+            {"netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"}, "corners": corners}))
+        self.write("bench/testbench/bench.body.spice.tmpl", body)
+        lines = ["#!/usr/bin/env bash", "set -euo pipefail", "EXP=bench", "STEM=bench"]
+        if vdds is not None:
+            lines.append(f"VDDS=({' '.join(vdds)})")
+        if in_flight is not None:
+            lines.append(f"PEX_BATCH_MAX_IN_FLIGHT={in_flight}")
+        lines += [
+            "python3() {",
+            '  case "${1##*/}" in',
+            '    fixup_batch_report.py|merge_batch_shards.py) command python3 "${STAGE_RECORDER}" "$@" ;;',
+            '    *) command python3 "$@" ;;',
+            "  esac",
+            "}",
+            f'source "{HARNESS}/pex_runner.sh" "$@"',
+            'case "${MODE}" in',
+            "  --sanity) exit 0 ;;",  # the gate; pex_sanity_local needs a simulator
+            "  --batch) pex_batch_dispatch --supply-word supply ;;",
+            "esac",
+        ]
+        # Executable: the driver's sanity gate runs it by path, not via bash.
+        runner = self.write("bench/run_klt_sim.sh", "\n".join(lines) + "\n")
+        runner.chmod(0o755)
+        return runner
+
+    def batch(self, runner: Path, name: str, klt: str = MOCK_KLT) -> Path:
+        """RUNNER --batch in its own work dir (returned): the sanity gate,
+        the generator, the dispatch, the fixup and the merge all run, klt is
+        the mock, and the recorder's log and the mock's submissions land
+        beside the work dir."""
+        mock = self.write("bin/klt", klt)
+        mock.chmod(0o755)
+        work = self.tmp / name
+        self.log, self.count = self.tmp / f"{name}-stages.jsonl", self.tmp / f"{name}-submissions"
+        run = subprocess.run(
+            ["bash", str(runner), "--batch"], capture_output=True, text=True,
+            env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "PDK_ROOT": str(self.tmp),
+                 "KLT_SIM_KLT": str(mock), "KLT_SIM_WORK": str(work),
+                 "KLT_SIM_BATCH_PDK_ROOT": str(self.tmp / "runner-pdk"),
+                 "KLT_BATCH_PROVISION_SCRIPT": shutil.which("true"),
+                 "STAGE_RECORDER": str(self.recorder), "STAGE_LOG": str(self.log),
+                 "MOCK_COUNT": str(self.count)})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        return work
+
+    def recorded(self, prog: str) -> list[list[str]]:
+        return [a for a in map(json.loads, self.log.read_text().splitlines()) if a[0] == prog]
+
+    def assert_filed_under(self, work: Path, vdds, supplies: str) -> list[str]:
+        """Every stage filed each shard under the stem the generator gave it
+        (per `label-<supply vid>` with VDDS, bare `label` without): the
+        generator wrote exactly those requests and bodies, the dispatch handed
+        the mock klt exactly those requests, the fixup read each report and
+        body and wrote each -fixed report under it, and the merge call was
+        pointed at exactly those while hearing SUPPLIES as the runner declared
+        them. Returns the stems, in dispatch order."""
+        labels = list(LABELS)
+        if vdds is None:
+            stems, declared = labels, labels
+        else:
+            stems = [f"{label}-{supply_vid(vdd)}" for label in labels for vdd in vdds]
+            declared = [f"{label}@{vdd}" for label in labels for vdd in vdds]
+        self.assertEqual(sorted(p.name for p in work.glob("request-*.json")),
+                         sorted(f"request-{s}.json" for s in stems))
+        self.assertEqual(sorted(p.name for p in work.glob("body-*.spice")
+                                if not p.name.startswith("body-fixed-")),
+                         sorted(f"body-{s}.spice" for s in stems))
+        submitted = [a for a in self.count.read_text().splitlines()
+                     if re.fullmatch(r"request-.+\.json", a)]
+        self.assertEqual(submitted, [f"request-{s}.json" for s in stems])
+        fixups = self.recorded("fixup_batch_report.py")
+        self.assertEqual([Path(a[1]).name for a in fixups], [f"report-{s}.json" for s in stems])
+        self.assertEqual([Path(a[a.index("--body") + 1]).name for a in fixups],
+                         [f"body-fixed-{s}.spice" for s in stems])
+        self.assertEqual([Path(a[a.index("-o") + 1]).name for a in fixups],
+                         [f"report-{s}-fixed.json" for s in stems])
+        (merge,) = self.recorded("merge_batch_shards.py")
+        specs = [a for a in merge if re.fullmatch(r"[a-z]+(@[^=]+)?=.+", a)]
+        self.assertEqual([s.split("=", 1)[0] for s in specs], declared)
+        self.assertEqual([Path(s.split("=", 1)[1]).name for s in specs],
+                         [f"report-{s}-fixed.json" for s in stems])
+        self.assertEqual(merge[merge.index("--expect-supplies") + 1], supplies)
+        self.assertTrue((work / "report-merged.json").is_file())
+        return stems
+
+    def test_supply_spellings_file_the_same_shards(self) -> None:
+        # The issue's reproduction: a runner spelling `3.3` against a
+        # generator that names by value. Both spellings run the whole --batch
+        # path and leave the same request, body and report stems behind.
+        listings = []
+        for name, vdds in (("short", ("2.97", "3.3", "3.63")),
+                           ("padded", ("2.97", "3.30", "3.63"))):
+            work = self.batch(self.bench(vdds), name)
+            self.assert_filed_under(work, vdds, ",".join(vdds))
+            listings.append(sorted(p.name for p in work.iterdir()))
+        self.assertEqual(listings[0], listings[1])
+        self.assertIn("request-typ-3p30.json", listings[0])
+        self.assertIn("report-typ-3p30-fixed.json", listings[0])
+
+    def test_concurrent_set_dispatch_files_the_generated_shards(self) -> None:
+        # The opt-in `klt sim --batch-set` path (PEX_BATCH_MAX_IN_FLIGHT)
+        # builds the same names: ONE set, carrying exactly the generator's
+        # requests, each member report harvested under its own stem.
+        vdds = ("2.97", "3.3", "3.63")
+        work = self.batch(self.bench(vdds, in_flight=2), "set", klt=MOCK_KLT_SET)
+        stems = self.assert_filed_under(work, vdds, ",".join(vdds))
+        argv = self.count.read_text().splitlines()
+        self.assertEqual(argv.count("--batch-set"), 1)
+        self.assertEqual(batch_members(argv), [f"request-{s}.json" for s in stems])
+        for stem in stems:
+            self.assertTrue(si.sidecar_path(work / f"report-{stem}.json").is_file(), stem)
+
+    def test_native_supply_sweep_keeps_the_per_process_names(self) -> None:
+        # No VDDS: one shard per process under its bare label, no suffix, in
+        # both dispatch modes; the merger hears the request template's own
+        # supply rail, and nothing is filed under a supply.
+        for name, in_flight, klt in (("sequential", None, MOCK_KLT), ("set", 2, MOCK_KLT_SET)):
+            with self.subTest(dispatch=name):
+                work = self.batch(self.bench(None, in_flight), name, klt)
+                self.assert_filed_under(work, None, "3.3")
+
+    def test_supply_vid_is_the_value_at_two_decimals_or_a_refusal(self) -> None:
+        # The shared formatter on its own: the generator's f"{vdd:.2f}"
+        # ('.' -> 'p') for every spelling of a value, the empty suffix of a
+        # native supply sweep, and a non-number refused by name -- never filed
+        # as the 0p00 printf would otherwise hand back with its error.
+        spellings = ("3.3", "3.30", "3", "2.97", "3.630", "0.5", "12")
+        loop = ('for vdd in ' + " ".join(spellings)
+                + ' ""; do printf "%s\\n" "$(pex_supply_vid "${vdd}")"; done')
+        script = (f'set -euo pipefail; source "{HARNESS}/pex_merge_call.sh"; '
+                  f'{loop}; pex_supply_vid abc && echo accepted || echo "rc=$?"')
+        r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), [f"-{supply_vid(v)}" for v in spellings] + ["", "rc=1"])
+        self.assertIn("abc", r.stderr)
+
+    def test_the_shell_stages_share_the_one_formatter(self) -> None:
+        # The three filename sites call the helper; none rebuilds the suffix
+        # from the raw token any more.
+        merge_call = (HARNESS / "pex_merge_call.sh").read_text()
+        driver = (HARNESS / "pex_runner.sh").read_text()
+        self.assertIn("pex_supply_vid() {", merge_call)
+        self.assertEqual(driver.count("$(pex_supply_vid "), 2)
+        self.assertEqual(merge_call.count("$(pex_supply_vid "), 1)
+        for text in (merge_call, driver):
+            self.assertNotIn("tr '.' 'p'", text)
 
 
 # --------------------------------------------------------------------------
