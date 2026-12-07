@@ -324,6 +324,21 @@ and the verdict pass (`sim/harness/enrich_ac_report.py --kind psrr`) are
 alongside. On a dispatch host a multi-corner grid must go through `--batch`:
 `run_pvt_sweep.sh` (removed in #438) was deleted in #438 (recoverable from git history); there is no local grid runner.
 
+**Point definition and a known stale header (#896).** The live point definition
+is `testbench/closed_loop_psrr.body.spice.tmpl` (DUT, `.options`, save list) plus
+`testbench/closed_loop_psrr.request.json.tmpl` (analysis and every `.meas`); the
+M2/M3 decomposition rationale is in the body's DUT comment, which cites
+`design/bandgap_core.sch`. The legacy `tb_closed_loop_psrr.spice.tmpl` was
+removed in #896 (recoverable from git history), but the header of that body
+(lines 7-8) and its M2/M3 comment (lines 70-72) still call it "the point-definition
+reference" / point at `tb_closed_loop_vref.spice.tmpl`. They are deliberately not
+reworded: `attribution/test_gen_probe_deck.py` regenerates every committed deck
+under `attribution/decks/` from this body and asserts byte equality, comments
+included, so a header edit fails 17 deck comparisons. Fixing it needs either a
+deliberate regeneration of those decks (committed evidence) or letting `norm()`
+ignore body comment lines, which is a follow-up decision. The `p12-w2` variant
+body is not byte-pinned and is already reworded.
+
 Requires a committed `../closed-loop-startup/records/*.csv` to exist (see
 "DC bias: `.nodeset`" above) — already true in this repo; no separate
 `closed-loop-startup` run is required first.
