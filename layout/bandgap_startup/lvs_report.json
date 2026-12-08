@@ -34,7 +34,7 @@
   },
   "hints_applied": null,
   "constant_nets_applied": null,
-  "status": "match",
+  "status": "mismatch",
   "power_connectivity": {
     "status": "unchecked",
     "reason": "reference.form is 'plain-element', whose reference netlist carries its own power/ground pins and nets -- they take part in the ordinary compare, so this check (which exists to cover the signal-only 'gate-level-verilog' form) does not apply",
@@ -83,24 +83,27 @@
       ]
     }
   ],
-  "mismatch_count": 3,
-  "error_count": 0,
+  "mismatch_count": 7,
+  "error_count": 4,
   "category_counts": {
     "device.bulk_reconciled": 1,
     "device.geometry_not_compared": 1,
+    "device.property": 4,
     "topology": 1
   },
-  "category_error_counts": {},
+  "category_error_counts": {
+    "device.property": 4
+  },
   "counts": {
     "nets": {
       "layout": 5,
       "reference": 5,
-      "matched": 5
+      "matched": 2
     },
     "devices": {
       "layout": 3,
       "reference": 3,
-      "matched": 3
+      "matched": 2
     },
     "pins": {
       "layout": 5,
@@ -121,15 +124,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.13",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "97e4ee515400f620ba420c20b470ab2d53b450fa5f155a026ed65fef76619bd7",
+    "layout_sha256": "82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757",
     "reference_sha256": "03278ee874a41804e60729743f192f12d932103604fdf48ed36f49089e582a1b",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -137,7 +140,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:97e4ee515400f620ba420c20b470ab2d53b450fa5f155a026ed65fef76619bd7",
+      "content_hash": "sha256:82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -205,6 +208,90 @@
       "subcircuit": null
     },
     {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'r' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$3",
+        "reference": "PU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "r",
+        "layout": 1994628.3333333335,
+        "reference": 1999501.666667
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'l_um' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$3",
+        "reference": "PU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "l_um",
+        "layout": 1407.8600000000001,
+        "reference": 1411.3000000000002
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'a' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$3",
+        "reference": "PU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "a",
+        "layout": 1407.86,
+        "reference": 0.0
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'p' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$3",
+        "reference": "PU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "p",
+        "layout": 2817.7200000000003,
+        "reference": 0.0
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
       "category": "topology",
       "severity": "warning",
       "description": "device class has no counterpart on the other side, but no devices of this class were extracted either -- not a real topology mismatch: 'pfet'",
@@ -224,11 +311,6 @@
   ],
   "net_correspondence": [
     {
-      "layout": "DET",
-      "reference": "DET",
-      "pin": true
-    },
-    {
       "layout": "FB",
       "reference": "FB",
       "pin": true
@@ -236,16 +318,6 @@
     {
       "layout": "SNS1",
       "reference": "SNS1",
-      "pin": true
-    },
-    {
-      "layout": "VDD",
-      "reference": "VDD",
-      "pin": true
-    },
-    {
-      "layout": "VSS",
-      "reference": "VSS",
       "pin": true
     }
   ]

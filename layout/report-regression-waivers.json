@@ -1,4 +1,40 @@
 {
   "_comment": "Deliberate DRC/LVS report regressions, waived explicitly rather than silent. .github/scripts/check_report_regression.py compares every committed change to a bandgap_* cell's lvs_report.json / drc_report.json against the same file at the merge base and fails when a headline count worsens (LVS error_count up, counts.nets/devices.matched down, any category_error_counts class up; DRC violation_count or any rule_counts rule up). An entry here downgrades one such regression to a loud note -- and only that one: the entry names the exact report and, in 'expected', the exact new value of EVERY regressed predicate. It SELF-EXPIRES: once the report re-mints, the named values no longer match and the checker fails until the entry is deleted; an entry whose report stops regressing (or is not touched at all) fails the same way. Every entry must name a tracking issue. Waiving without one is a schema error, not a judgement call.",
-  "waivers": []
+  "waivers": [
+    {
+      "report": "layout/bandgap_startup/lvs_report.json",
+      "expected": {
+        "lvs.error_count": 4,
+        "lvs.devices.matched": 2,
+        "lvs.nets.matched": 2,
+        "lvs.category_error_counts.device.property": 4
+      },
+      "issue": "#907",
+      "reason": "Issue #907 drew RPU in the PDK's serpentine convention (32 stripes l_s = 41.535 over one span, links beyond it), so the parameters the PDK's own runset reports (l = 42.535, b = 31, ps = 0.54) reproduce the schematic's l = 1411.3u under the compact model (leff = 1411.37, +0.005 %). The curated deck's resistor class has no bend model (klayout-tools#9428): it extracts L = area/W, the drawn conductor length (1407.86u), and r from it (1994628.33 vs the reference's 1999501.67), so compare_parameters fires 4 device.property errors on r/l_um/a/p of the one rhigh and the comparer drops RPU, vdd and det from the match (status match -> mismatch). Not routed around: the reference card stays the schematic's and the compare stays on R/L/W. Self-expires when a klt release carrying klayout-tools#9428 is pinned and this report is re-minted."
+    },
+    {
+      "report": "layout/bandgap_core/lvs_report.json",
+      "expected": {
+        "lvs.error_count": 12,
+        "lvs.devices.matched": 261,
+        "lvs.nets.matched": 249,
+        "lvs.category_error_counts.device.property": 2,
+        "lvs.category_error_counts.device.unmatched": 5,
+        "lvs.category_error_counts.net.unmatched": 4
+      },
+      "issue": "#907",
+      "reason": "Issue #907 drew R1 and R2 in the PDK's serpentine convention: runset l/b/ps = 5.39/4/0.4 and 11.65/5/0.4 reproduce the schematic's l = 37.2u and 82.7u under the compact model within 0.013 %. The curated deck's resistor class has no bend model (klayout-tools#9428) and extracts L = area/W -- 34.55u for R1 (-7.1 %) and 79.9u for R2 (-3.4 %) -- so R1 pairs with 2 device.property errors on r/l_um while R2 no longer pairs at all (device.unmatched 3 -> 5 taking CB2's and VSS's nets with it, net.unmatched 0 -> 4). The 3 NPN13G2 device.unmatched and the 1 topology error are the permanent bipolar-recognition cause, unchanged. Not routed around: the reference cards stay the schematic's and the compare stays on R/L/W. Self-expires when a klt release carrying klayout-tools#9428 is pinned and this report is re-minted."
+    },
+    {
+      "report": "layout/bandgap_top/lvs_report.json",
+      "expected": {
+        "lvs.error_count": 10,
+        "lvs.devices.matched": 272,
+        "lvs.nets.matched": 252,
+        "lvs.category_error_counts.device.property": 6
+      },
+      "issue": "#907",
+      "reason": "The assembled composition of the two leaf regressions above: issue #907's PDK-convention redraw of R1, R2 and RPU extracts under the curated deck at L = area/W (34.55u / 79.9u / 1407.86u against the schematic's 37.2u / 82.7u / 1411.3u -- no bend model, klayout-tools#9428), so each of X1_R1, X1_R2 and X3_RPU pairs with 2 device.property errors on r/l_um (6) and 5 nets drop from the match. The 3 NPN13G2 device.unmatched and the 1 topology error are the permanent bipolar-recognition cause, unchanged; the 255 trim units still pair with zero findings. Not routed around: the reference cards stay the schematic's and the compare stays on R/L/W. Self-expires when a klt release carrying klayout-tools#9428 is pinned and this report is re-minted."
+    }
+  ]
 }

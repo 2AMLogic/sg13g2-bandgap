@@ -250,7 +250,7 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -258,7 +258,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:d9d21e72274c5f4a7851b072445bcc761e8eaf0ce890355719937cc24b433d24",
+      "content_hash": "sha256:5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
       "role": "layout"
     },
     "klayout_version_mismatch": true

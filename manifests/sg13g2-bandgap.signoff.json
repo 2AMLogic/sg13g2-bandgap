@@ -61,7 +61,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+        "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {
@@ -148,7 +148,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+        "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {

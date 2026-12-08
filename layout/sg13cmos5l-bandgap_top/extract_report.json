@@ -8,8 +8,8 @@
   "top": "sg13cmos5l_bandgap_top",
   "dbu_um": 0.001,
   "netlist_path": "sg13cmos5l-bandgap_top.extracted.spice",
-  "netlist_sha256": "8f6115ec3839b277248c74727a97381547afecd4fa9a4d8dfe4f57cadb3f88ed",
-  "netlist_normalized_sha256": "c4ab8f3afb6d9902b23b405d41568075d1cc456df2097475e4d5539c4cef2d27",
+  "netlist_sha256": "daa31afcdcee2e5d7913d3b749d8d99c860dfab2825f069e29d1737589e8ce80",
+  "netlist_normalized_sha256": "bf543ed5b66f19ce82a4a05ff77e6c4bec29869bc347f747454041ce4774ff15",
   "status": "extracted",
   "device_count": 17,
   "net_count": 13,
@@ -211,11 +211,11 @@
         "w": "vss"
       },
       "params": {
-        "r_ohm": 11064.910269,
-        "l_um": 85.1,
+        "r_ohm": 10701.999003,
+        "l_um": 82.3,
         "w_um": 2.0,
-        "area_um2": 170.2,
-        "perimeter_um": 174.2
+        "area_um2": 164.6,
+        "perimeter_um": 168.6
       },
       "instance_path": [
         {
@@ -233,11 +233,11 @@
         "w": "vss"
       },
       "params": {
-        "r_ohm": 83893.424726,
-        "l_um": 647.0,
+        "r_ohm": 83323.135593,
+        "l_um": 642.6,
         "w_um": 2.0,
-        "area_um2": 1294.0,
-        "perimeter_um": 1298.0
+        "area_um2": 1285.2,
+        "perimeter_um": 1289.2
       },
       "instance_path": [
         {
@@ -255,11 +255,11 @@
         "w": "vss"
       },
       "params": {
-        "r_ohm": 1999501.666667,
-        "l_um": 1411.3,
+        "r_ohm": 1994628.333333,
+        "l_um": 1407.86,
         "w_um": 1.0,
-        "area_um2": 1411.3,
-        "perimeter_um": 2824.6
+        "area_um2": 1407.86,
+        "perimeter_um": 2817.72
       },
       "instance_path": [
         {
@@ -1213,7 +1213,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -1221,7 +1221,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:d9d21e72274c5f4a7851b072445bcc761e8eaf0ce890355719937cc24b433d24",
+      "content_hash": "sha256:5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
       "role": "layout"
     }
   },
@@ -1236,13 +1236,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.09,
+      "device_extraction": 0.086,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.0,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.001
+      "netlist_normalized_hash": 0.0
     },
     "total_seconds": 0.168,
-    "unattributed_seconds": 0.076
+    "unattributed_seconds": 0.08
   }
 }
