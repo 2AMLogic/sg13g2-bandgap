@@ -24,7 +24,7 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #905** (closed): Pinned Guide surfaces keep the retired probe-protocol.md pointer: check-links goes red after the v0.20.108 resync
 - **Issue #896** (closed): Remove the six retired SG13G2 schematic tb_*.spice.tmpl legacy templates (2,816 LOC): the kept "point-definition reference" has already drifted on two benches
 - **Issue #899** (closed): Share PEX batch shard naming across dispatch, report fixup, and merge
-- **Issue #829** (closed): Share the temporary-directory fixture across five sim harness suites
+- **Issue #829** (closed): Share the temporary-directory fixture across five sim harness test suites
 - **PR #895**: chore(loom): resync installed Loom to v0.20.101
 
 ### 2026-12-06
