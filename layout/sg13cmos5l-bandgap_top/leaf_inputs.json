@@ -6,11 +6,11 @@
     },
     {
       "path": "../sg13cmos5l-bandgap_core/sg13cmos5l-bandgap_core.gds",
-      "sha256": "621ea6b295e9a25e2b9c3c89530a9c24ce6cf16d78eb3bdd5badbde5a5965100"
+      "sha256": "a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79"
     },
     {
       "path": "../sg13cmos5l-bandgap_startup/sg13cmos5l-bandgap_startup.gds",
-      "sha256": "38f98a4b307e5711cd29e01d8b934a8cec199b3a9ab477c0d80d34a5df76303c"
+      "sha256": "67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d"
     }
   ],
   "schema_version": 1

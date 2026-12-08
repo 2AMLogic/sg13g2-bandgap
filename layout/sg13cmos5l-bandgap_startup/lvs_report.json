@@ -90,17 +90,17 @@
       ]
     }
   ],
-  "mismatch_count": 17,
-  "error_count": 14,
+  "mismatch_count": 18,
+  "error_count": 15,
   "category_counts": {
     "device.body_unverified": 1,
     "device.geometry_not_compared": 1,
-    "device.unmatched": 3,
+    "device.unmatched": 4,
     "net.unmatched": 11,
     "topology": 1
   },
   "category_error_counts": {
-    "device.unmatched": 3,
+    "device.unmatched": 4,
     "net.unmatched": 11
   },
   "counts": {
@@ -129,15 +129,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.13",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "38f98a4b307e5711cd29e01d8b934a8cec199b3a9ab477c0d80d34a5df76303c",
+    "layout_sha256": "67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
     "reference_sha256": "7f95fdc494ecbd440ea1d2ef113dd7a43bc1ee468ee8c11af07737ea8007cda5",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -145,7 +145,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:38f98a4b307e5711cd29e01d8b934a8cec199b3a9ab477c0d80d34a5df76303c",
+      "content_hash": "sha256:67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -202,6 +202,40 @@
       "category": "device.unmatched",
       "severity": "error",
       "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$3",
+        "reference": null,
+        "class": "rhigh"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "PU",
+        "class": "RHIGH"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
       "side": "reference",
       "net": null,
       "device": {
@@ -225,23 +259,6 @@
         "layout": "\\$2",
         "reference": "KFB",
         "class": "nfet"
-      },
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.unmatched",
-      "severity": "error",
-      "description": "device has no counterpart on the other side",
-      "side": "reference",
-      "net": null,
-      "device": {
-        "layout": "\\$3",
-        "reference": "PU",
-        "class": "rhigh"
       },
       "property": null,
       "details": null,

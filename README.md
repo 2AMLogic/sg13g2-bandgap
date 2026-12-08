@@ -17,8 +17,11 @@ resistor fold fix (#573) cleared all four off-grid markers.
 [Layout verdicts](layout/README.md#verdicts).
 
 **LVS remains open.** The curated deck reports `match`
-on `bandgap_amp` and `bandgap_startup`, `mismatch` on `bandgap_core` and
-`bandgap_top`. The PDK runset reports `mismatch` on `bandgap_top` and
+on `bandgap_amp`, `mismatch` on `bandgap_startup`, `bandgap_core` and
+`bandgap_top` (issue #907, 2026-12-08: the PDK-convention serpentine fold made
+the deck's missing bend model, klayout-tools#9428, visible on the folded
+resistors, so `bandgap_startup` no longer reaches `match`; each regression is
+waived in `layout/report-regression-waivers.json`). The PDK runset reports `mismatch` on `bandgap_top` and
 recognizes no MOS or HBT devices (#380, #381).
 The evidence-ladder verdict of record is
 [`manifests/sg13g2-bandgap.signoff.json`](manifests/sg13g2-bandgap.signoff.json):
@@ -35,7 +38,8 @@ including pre- and post-layout (PEX) PVT sweeps and committed `klt drc` /
 `klt lvs` reports. The current open blockers are LVS — the `bandgap_top`
 PDK-runset report that T1 item 4 cites recognises no MOS or HBT at all
 (#380, #381), and the curated deck's `bandgap_core` `mismatch` is its three
-`NPN13G2` devices, which it cannot recognise because SiGe HBT recognition
+`NPN13G2` devices (plus, since #907's 2026-12-08 re-mint, the deck's bend-blind
+reading of the folded `R1`/`R2`, klayout-tools#9428), which it cannot recognise because SiGe HBT recognition
 was investigated and permanently declined upstream
 ([klayout-tools#1242](https://github.com/2AMLogic/klayout-tools/pull/1242)) —
 and the core resizing and trim re-aiming needed to meet the ratified trimmed
@@ -220,11 +224,16 @@ pre- and post-layout (PEX);
 the three leaf cells and the assembled top all report DRC `clean`/0
 under the pinned SG13G2 deck, with zero top-level DRC waivers. The
 curated-deck LVS reports show
-`match` on `bandgap_amp` and `bandgap_startup`, `mismatch` on
-`bandgap_core` — its three unrecognised `NPN13G2` devices,
-klayout-tools#1242, permanent — and on `bandgap_top`, whose re-mint
+`match` on `bandgap_amp` and `mismatch` on `bandgap_startup`,
+`bandgap_core` and `bandgap_top` (#907, 2026-12-08: the re-mint on the
+PDK-convention fold reads startup 7 findings / 4 error-severity, core 15 / 12,
+top 14 / 10 — the deck's bend-blind `R`/`L` on the folded resistors,
+klayout-tools#9428, waived; the paragraph below describes `bandgap_core` and
+`bandgap_top` as of the pre-#907 re-mint: `bandgap_core` — its three
+unrecognised `NPN13G2` devices,
+klayout-tools#1242, permanent — and `bandgap_top`, whose re-mint
 under the DR-0016 pin (against #561 step 1's
-`rppd.sym`-derived reference) reads 8 findings / 4 error-severity: the
+`rppd.sym`-derived reference) read 8 findings / 4 error-severity: the
 resistor-class pairing regression that dominated every earlier mint
 (klayout-tools#6313) is fixed at its root by the re-derived reference, and
 the residual 4 are exactly the permanent `NPN13G2`

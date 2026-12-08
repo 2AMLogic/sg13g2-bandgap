@@ -86,8 +86,9 @@ TRUNK_W = 0.3
 #: ``legs = sqrt(l / pitch) = sqrt(1411.3 / 1.5) = ~30.7``. 32 rounds that
 #: to an **even** count, which is what puts both terminals on the block's
 #: bottom row (odd counts leave end B on top -- see ``draw_poly_res``).
-#: Measured result: 48.74 um wide x 43.58 um tall, aspect 1.12, against the
-#: straight bar's 1411.3 x 1.
+#: Measured result: 48.74 um wide x 43.535 um tall, aspect 1.12, against the
+#: straight bar's 1411.3 x 1 (issue #907: the stripes are sized to the PDK's
+#: serpentine model, ``layout/serpentine.py``; the x-footprint is #173's).
 #:
 #: The block's *footprint* is ~``l * pitch`` (2175 um2) for **any** leg
 #: count -- folding trades aspect ratio, not area, and the area it does cost
@@ -96,9 +97,10 @@ TRUNK_W = 0.3
 #: its exact value.
 RPU_LEGS = 32
 
-#: Y of the bottom edge of ``RPU``'s folded core. Its two Metal1 terminal
+#: Y of the bottom edge of ``RPU``'s folded stripes. Its two Metal1 terminal
 #: pads hang ``RES_HEAD_UM + 0.1`` (0.5 um) below this, i.e. down to y=4.5,
-#: and ``DET_TRUNK_Y`` runs below *that*; the MSENSE/MKFB row tops out around
+#: and the fold's bottom links reach ``w`` (1 um) below it, to y=4.0; both
+#: clear ``DET_TRUNK_Y`` below, and the MSENSE/MKFB row tops out around
 #: y=1.4. Every one of those clearances is checked by this cell's own `klt
 #: drc` run, not assumed.
 RES_Y = 5.0

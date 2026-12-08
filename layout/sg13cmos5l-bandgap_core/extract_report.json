@@ -8,8 +8,8 @@
   "top": "sg13cmos5l_bandgap_core",
   "dbu_um": 0.001,
   "netlist_path": "sg13cmos5l-bandgap_core.extracted.spice",
-  "netlist_sha256": "99de6382c0c1040ee1907f556398e3df28ddd959f4cd6be2022cb7b81969a7de",
-  "netlist_normalized_sha256": "207b3ba7532592530787a5260092b75f1287e1bed6b67a563eca11b553e8fead",
+  "netlist_sha256": "943efaf43a7280441d326fc71c6b677376ba4f4fb552eebfc37a1a93e7a92d8a",
+  "netlist_normalized_sha256": "521a37df52e1b9d2f85cc7eb20ce7ffa7c11154602b50cf85a608b1cbe27ab89",
   "status": "extracted",
   "device_count": 5,
   "net_count": 8,
@@ -122,11 +122,11 @@
         "w": "vss"
       },
       "params": {
-        "r_ohm": 11064.910269,
-        "l_um": 85.1,
+        "r_ohm": 10701.999003,
+        "l_um": 82.3,
         "w_um": 2.0,
-        "area_um2": 170.2,
-        "perimeter_um": 174.2
+        "area_um2": 164.6,
+        "perimeter_um": 168.6
       },
       "instance_path": []
     },
@@ -139,11 +139,11 @@
         "w": "vss"
       },
       "params": {
-        "r_ohm": 83893.424726,
-        "l_um": 647.0,
+        "r_ohm": 83323.135593,
+        "l_um": 642.6,
         "w_um": 2.0,
-        "area_um2": 1294.0,
-        "perimeter_um": 1298.0
+        "area_um2": 1285.2,
+        "perimeter_um": 1289.2
       },
       "instance_path": []
     }
@@ -483,7 +483,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -491,7 +491,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:621ea6b295e9a25e2b9c3c89530a9c24ce6cf16d78eb3bdd5badbde5a5965100",
+      "content_hash": "sha256:a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79",
       "role": "layout"
     }
   },
@@ -506,13 +506,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.033,
+      "device_extraction": 0.022,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.14,
-    "unattributed_seconds": 0.105
+    "total_seconds": 0.102,
+    "unattributed_seconds": 0.079
   }
 }
