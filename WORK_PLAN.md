@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T01:26:45Z (snapshot; compare against live labels)_
+_Generated: 2026-12-08T19:27:51Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -29,7 +29,7 @@ _None._
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#907**: layout: the shared serpentine fold double-counts every bend under the PDK's serpentine model — redraw in the PCell's convention (finding from sg13cmos5l-bandgap#286)
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -73,7 +73,6 @@ Issues carrying `loom:curated`.
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
 - **#902**: chore(sim): update as-built PSRR body header that still cites retired tb_*.spice.tmpl templates *(curated)* *(held)*
-- **#907**: layout: the shared serpentine fold double-counts every bend under the PDK's serpentine model — redraw in the PCell's convention (finding from sg13cmos5l-bandgap#286) *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -90,12 +89,12 @@ _None._
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
 | Important | 4 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 1 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 3 |
 | Held, no other bucket | 9 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 13 |
+| Curated | 12 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

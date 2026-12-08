@@ -13,6 +13,14 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-08
+
+- **PR #910**: chore(loom): resync installed Loom to v0.20.112
+- **PR #912**: fix(ci): unconsulted report-regression waivers are notes, not failures
+- **PR #909**: fix(layout): draw the folded poly resistors in the PDK's serpentine convention
+- **Issue #911** (closed): main is red: the three standing #907 LVS regression waivers fail check_report_regression on every diff that does not re-mint their reports
+- **Issue #907** (closed): layout: the shared serpentine fold double-counts every bend under the PDK's serpentine model — redraw in the PCell's convention (finding from sg13cmos5l-bandgap#286)
+
 ### 2026-12-07
 
 - **PR #906**: docs(guide): drop retired probe-protocol pointer from pinned files
