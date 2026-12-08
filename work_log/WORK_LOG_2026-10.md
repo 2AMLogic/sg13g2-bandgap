@@ -2,6 +2,19 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-08
+
+- **PR #307**: measurements: October characterization report bound to T1 item 8 (#300)
+- **Issue #300** (closed): measurements: refresh the aggregated characterization report against the current spec and trim-bearing core, and wrap it for T1 item 8
+
+- **PR #306**: signoff: bind T1 items 1 and 10 to audited artifacts, bump klt pin to 3a75c3ae (#299)
+- **PR #305**: docs(readme): Trim-row disposition now tracked in #303
+- **PR #301**: ci: run solve-quality and harness-transformer self-tests in hygiene
+- **PR #296**: chore: pin tracker-state-comment helper as repo-owned (#295)
+- **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
+- **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
+- **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
+
 ### 2026-10-04
 
 - **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)

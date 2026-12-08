@@ -15,6 +15,16 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-07
 
+- **PR #906**: docs(guide): drop retired probe-protocol pointer from pinned files
+- **PR #904**: chore(loom): resync installed Loom to v0.20.108
+- **PR #903**: docs(psrr): reword stale tb_* citations; regenerate 17 probe decks
+- **PR #898**: chore(sim): remove six retired schematic tb_*.spice.tmpl templates
+- **PR #900**: chore(loom): resync installed Loom to v0.20.103
+- **PR #901**: fix: share the PEX shard supply suffix across dispatch, fixup and merge
+- **Issue #905** (closed): Pinned Guide surfaces keep the retired probe-protocol.md pointer: check-links goes red after the v0.20.108 resync
+- **Issue #896** (closed): Remove the six retired SG13G2 schematic tb_*.spice.tmpl legacy templates (2,816 LOC): the kept "point-definition reference" has already drifted on two benches
+- **Issue #899** (closed): Share PEX batch shard naming across dispatch, report fixup, and merge
+- **Issue #829** (closed): Share the temporary-directory fixture across five sim harness test suites
 - **PR #895**: chore(loom): resync installed Loom to v0.20.101
 
 ### 2026-12-06
@@ -574,17 +584,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #312** (closed): design: add a netlist-vs-schematic drift check and fix the regen docs (trim missing, author paths embedded)
 - **PR #311**: sim: bind PEX simulation records to their consumed extraction hashes
 - **Issue #309** (closed): sim: bind PEX simulation records to their consumed extraction hashes
-
-### 2026-10-08
-
-- **PR #307**: measurements: October characterization report bound to T1 item 8 (#300)
-- **Issue #300** (closed): measurements: refresh the aggregated characterization report against the current spec and trim-bearing core, and wrap it for T1 item 8
-
-- **PR #306**: signoff: bind T1 items 1 and 10 to audited artifacts, bump klt pin to 3a75c3ae (#299)
-- **PR #305**: docs(readme): Trim-row disposition now tracked in #303
-- **PR #301**: ci: run solve-quality and harness-transformer self-tests in hygiene
-- **PR #296**: chore: pin tracker-state-comment helper as repo-owned (#295)
-- **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
-- **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
-- **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
 
