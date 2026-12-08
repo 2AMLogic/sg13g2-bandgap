@@ -2240,6 +2240,13 @@ re-mint the #572 GDS read clean 0 with 4 waived.
 
 **LVS**: run for the same CI-evidence-format-gate reason `bandgap_amp`'s own
 "LVS" section above explains -- committed as-is, not chased to `"match"`.
+**#907 (2026-12-08) update:** the committed
+`layout/bandgap_top/lvs_report.json` now reads `status: "mismatch"`, **14
+findings / 10 error-severity** (`device.property` 6, `device.unmatched` 3,
+`topology` 1), devices **272/275** matched, nets **252/261** -- the six
+`device.property` errors are the deck's bend-blind reading of the folded
+`X1_R1`/`X1_R2`/`X3_RPU` resistors (klayout-tools#9428, waived). The
+paragraph below is the **pre-#907** state, kept as the dated record:
 `layout/bandgap_top/lvs_report.json` (re-minted under the `klt 0.8.0` pin
 on the post-#572/#593 merged GDS, counts identical to the #561 step-2
 re-mint, against the #561 step-1 `rppd.sym`-derived reference): `status:
@@ -2349,8 +2356,9 @@ upstream per `CLAUDE.md`'s friction protocol, no design-specific detail:
 [`klayout-tools#1484`](https://github.com/2AMLogic/klayout-tools/issues/1484).
 
 **What's left, and why it is out of scope here.** `layout/bandgap_top/
-lvs_report.json` still reports `status: "mismatch"`, **8 findings / 4
-error-severity** -- issue
+lvs_report.json` reported (pre-#907; it now reads **14 findings / 10
+error-severity**, see the #907 note at the top of this section's LVS
+paragraph) `status: "mismatch"`, **8 findings / 4 error-severity** -- issue
 #184 resolved the one non-permanent, non-upstream-gated cause left
 (`bandgap_amp`'s own `MP1`/`MP2` body-tie simplification -- previously 2
 `device.unmatched`, class `pfet`, `X2_MP1`/`X2_MP2`, now gone entirely; see
@@ -2365,11 +2373,13 @@ remains is entirely the permanently-declined bipolar-recognition gap:
 | -- | 2 `device.geometry_not_compared` (`severity: "warning"`, never affects `status`) | klt's own resistor-geometry disclosure (klayout-tools#2461, closed): the `rppd`/`rhigh` classes' `A`/`P` parameters are declared *secondary*, so `kdb.NetlistComparer` compares primary parameters only and the geometry dimensions take no part in the compare (see "LVS: three real pieces of friction" above) | disclosure, not a defect |
 
 Consistent with the rest of this file, none of the above is a reason to treat
-the `mismatch` as benign: `bandgap_top` is **not** LVS-clean. Its remaining
-`mismatch` verdict now rests entirely on the one permanently-declined,
+the `mismatch` as benign: `bandgap_top` is **not** LVS-clean. Pre-#907, its
+remaining `mismatch` verdict rested entirely on the one permanently-declined,
 already-documented leaf-level cause (`bandgap_core`'s `npn13G2` recognition
-gap, plus its class-level topology entry) -- as close to `bandgap_startup`'s
-own already-clean bar as this deck allows. (That "rests entirely" holds as
+gap, plus its class-level topology entry); since #907 (2026-12-08) 6 of its
+10 errors are the bend-blind `device.property` errors on
+`X1_R1`/`X1_R2`/`X3_RPU`. The pre-#907 state was as close to
+`bandgap_startup`'s own already-clean bar as this deck allows. (That "rests entirely" held as
 of the 0.6.0-era mint this section narrates; every mint since the
 2026-11-17 DR-0016 re-mint under the evidence-standard pin `klt 0.8.0`
 added the upstream resistor-class pairing regression on top of it — until
@@ -2381,9 +2391,10 @@ error the 2026-11-17 pin mint briefly
 carried (`rhigh` `X3_RPU` `r` +4.2%) was traced to
 klayout-tools#2652 and closed by #563's reference fix; see the verdict
 table above and DR-0016. What this section called "as close to
-`bandgap_startup`'s own already-clean bar as this deck allows" is now the
-actual state: the bipolar-recognition cause alone is what separates this
-cell from `match`.)
+`bandgap_startup`'s own already-clean bar as this deck allows" was the
+actual state pre-#907: the bipolar-recognition cause alone separated this
+cell from `match`. It no longer is, and `bandgap_startup` is itself
+`mismatch` since #907.)
 
 **Determinism**: `python3 layout/bandgap_top/generate.py` re-run leaves
 `git diff --stat` empty, as long as the three leaf GDS files it reads are
@@ -3111,7 +3122,8 @@ each commit:
 | as #174 audited it (report state through `a19b60b`) | 22 | 15 | 2 | 4 | 1 | 2 of 15 | 8 of 17 |
 | after #240's well taps (`c6998b0`, PR #244) | 15 | 9 | 2 | 3 | 1 | 5 of 14 | 14 of 17 |
 | after #243's `e2` trunk fix (`b1d5425`, PR #245) | **14** | **9** | **2** | **2** | **1** | **5 of 13** | **14 of 17** |
-| after #633's pnpMPA base-contact repair — **current** (the 0.8.0 comparer's shape: 17 findings / 15 error-severity = 6 `device.unmatched` + 9 `topology` + 2 `device.geometry_not_compared` warnings) | **17** (same mismatch set) | **6** | 0 | 0 | **9** | **5 of 13** | **14 of 17** |
+| after #633's pnpMPA base-contact repair — **current until #907's re-mint** (the 0.8.0 comparer's shape: 17 findings / 15 error-severity = 6 `device.unmatched` + 9 `topology` + 2 `device.geometry_not_compared` warnings) | **17** (same mismatch set) | **6** | 0 | 0 | **9** | **5 of 13** | **14 of 17** |
+| **#907 (2026-12-08) re-mint — current** (16 findings / 14 error-severity, read from the committed `lvs_report.json`: 9 `device.unmatched` + 2 `net.merged` + 2 `net.split` + 1 `topology`, plus 2 warning-severity findings) | **16** | **9** | 2 | 2 | **1** | **5 of 13** | **14 of 17** |
 
 Neither step is a deck or engine drift: both are geometry changes in this
 repo, and each re-minted this cell's own evidence against the toolchain of
@@ -3136,7 +3148,8 @@ its day. What they did, in the terms of the four causes below:
 - **#633 drew the pnpMPA base-ring contacts.** The pinned deck recognises
   n-wells and taps, but its `EXTRACTION_DECK.bipolars` is empty. The three
   schematic PNPs still have no layout device to pair with. The regenerated
-  top LVS report has the same 17 findings, including 15 errors.
+  top LVS report had the same 17 findings, including 15 errors (pre-#907;
+  the #907 re-mint reads 16 findings, including 14 errors).
 
 **Cause 1 — no bipolar device class (`klayout-tools#1242`) — still fully
 open, unchanged.** The three bipolar instances the composed netlist declares
