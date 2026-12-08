@@ -57,6 +57,16 @@ sky130-comparator#332.
 - **`sim/tools/test_gen_pex_netlist_body.py`** — self-test of the PEX
   netlist-body generator (#278): the committed extractions generate a
   closed 255-unit ladder chain.
+- **`layout/test_serpentine.py`** — self-test of the PDK-convention
+  serpentine (#907): for every folded poly resistor (R1/R2/RPU in both PDK
+  variants, the trim unit) the `(w, l, b, ps)` the IHP LVS runset reports,
+  re-derived from the drawn boxes, reproduce the schematic's `l` under the
+  PDK compact model within grid rounding; the geometry is the PCell's own
+  construction on the #173 x-footprint, and #173's fold is a known-bad
+  control. Stdlib only; no klayout, PDK or klt.
+- **`layout/test_lvs_reference.py`** — self-test of the LVS reference
+  generator's resistor guard (#582) and internal-net scoping (#846).
+  Stdlib only; no klayout.
 - **`sim/loop-gain-phase-margin/tools/test_solve_quality.py`** — regression
   test of the loop-gain solve-quality gate (#289, wired in by #297). It
   replays committed corrupted and clean AC responses, read-only, through

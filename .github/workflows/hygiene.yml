@@ -82,6 +82,15 @@ jobs:
         # lvs_reference imports no klayout.
         run: python3 layout/test_lvs_reference.py
 
+      - name: PDK-convention serpentine self-test
+        # Issue #907: every folded poly resistor must draw so that the
+        # (w, l, b, ps) the IHP LVS runset reports reproduce the schematic's
+        # l under the PDK compact model. Checks the plan and geometry for
+        # R1/R2/RPU (both PDK variants) and the trim unit, with #173's
+        # corner-squares-in-the-legs fold as a known-bad control. Stdlib only
+        # -- serpentine imports no klayout.
+        run: python3 layout/test_serpentine.py
+
       - name: Loop-gain solve-quality gate self-test
         # Issue #297: the guard that stops numerically corrupted AC solves
         # (#289's 36.3 / 43.9 deg artifacts) from being recorded as evidence.
