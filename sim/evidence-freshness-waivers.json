@@ -2,6 +2,13 @@
   "_comment": "Known-stale sim/ evidence, waived explicitly rather than silently. .github/scripts/check_evidence_formats.py compares each experiment's NEWEST record's committed per-point netlist snapshots against the design/ netlist that record names as its own provenance; a record produced against a superseded DUT is stale evidence, and stale evidence fails ('staleness is failure', klayout-tools docs/design-evidence-tiers.md). An entry here downgrades exactly one such failure to a loud note: it names the exact record, the exact DUT netlist, and the exact stale device signature digest. It SELF-EXPIRES two ways -- if the record is re-run the digest no longer matches, and if a NEWER record is appended to the experiment this entry stops matching any check the checker runs. Either way CI fails until the entry is deleted. Every entry must name a tracking issue; waiving without one is a schema error, not a judgement call. This is the sim/ counterpart of layout/evidence-freshness-waivers.json. Entries whose check is 'extraction-sources' (issue #309) waive a different thing: a legacy newest PEX record that carries no 'Extraction sources' binding, so its parasitic freshness is NOT checked. recorded_hash there is the sha256 of the record .md itself; the entry self-expires when a newer record lands (it then matches nothing) and becomes an error once the record gains the binding. Such a waiver never covers the record's schematic-DUT check or any other record.",
   "waivers": [
     {
+      "report": "sim/sg13cmos5l-closed-loop-startup/records/20260829-085039-94869af.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:2a25fd9f549fc6aa09222af2f067f612624e1b1d54783a0fa6ecda39001a593e",
+      "issue": "#336",
+      "reason": "The August startup grid exercised the amplifier before #875 added Miller compensation, changed the tail bias and resized the NMOS devices. Remove this waiver when #336 appends a 45-point schematic startup record for the compensated amplifier."
+    },
+    {
       "report": "sim/closed-loop-vref-pvt-pex/records/20260905-114438-8abe2aa.md",
       "check": "design/netlist/bandgap_core.spice",
       "recorded_hash": "sha256:fc1118a5a72f6d76ccac5bec07108d958db25d0267aca5ee77a570eb9840e523",

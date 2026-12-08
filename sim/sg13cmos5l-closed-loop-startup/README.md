@@ -22,7 +22,13 @@ sim/sg13cmos5l-closed-loop-startup/run_klt_sim.sh --sanity
 Requires ngspice on `PATH`. This PDK ships its OSDI device models prebuilt --
 see `sim/pdk-sg13cmos5l.json` `"osdi_toolchain"`.
 
-## What this claims
+## What the August startup grid established
+
+The 45-point result below applies to the amplifier recorded on 2026-08-29.
+The compensated amplifier has startup spot checks. Its full schematic startup
+grid is pending under [issue #336](https://github.com/2AMLogic/sg13g2-bandgap/issues/336).
+See the [August record](records/20260829-085039-94869af.md) and the
+[compensated-amplifier measurements](../sg13cmos5l-amp-compensation/README.md).
 
 Wired exactly as `design/sg13cmos5l/bandgap_top.sch` specifies (`core.fb <-
 amp.out`, `core.sns1 -> amp.in_n`, `core.sns2 -> amp.in_p`, `startup` shares
@@ -73,15 +79,13 @@ record's own CSV row for the exact re-run values), confirming this formal
 testbench's fixture matches the informal check's fixture rather than
 introducing a new discrepancy.
 
-## Not attempted
+## Limits of the August record
 
-Mismatch/Monte Carlo, AC/loop-stability (phase margin -- no compensation
-capacitor exists in `bandgap_amp.sch` yet), DRC/LVS, layout. No MoM-cap-
-dependent measurement exists in this testbench (none of the three DUTs
-instantiate a capacitor) -- when a future phase adds a compensation/filter
-cap, its spec row must be marked `insufficient-evidence` per issue #65's own
-acceptance criteria, since MoM caps carry no corner/mismatch spread in this
-PDK's models (`spec/decision-records/0004-cmos5l-bipolar-device-selection.md`).
+The August startup grid used an amplifier without a compensation capacitor.
+Mismatch, phase margin, DRC, LVS and layout were outside its scope. Issue #65
+marks MoM-capacitor-dependent results as `insufficient-evidence` because the
+PDK models omit MoM capacitor corner and mismatch spread.
+[Device model coverage](../../spec/decision-records/0004-cmos5l-bipolar-device-selection.md)
 
 ## `klt sim` harness (issue #337, Part of #322)
 
@@ -150,7 +154,7 @@ maps of the legacy scripts that generated every committed record and against
 the section names in the installed `*.lib` files
 (`cmos5l_klt.py check-mapping`).
 
-### Status -- read before trusting any of this
+### Harness status at conversion (issue #337)
 
 * **Nothing here has been run.** Issue #337 is a conversion with no
   simulation and no evidence: the request/body/spec files were checked only

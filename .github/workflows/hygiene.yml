@@ -323,3 +323,12 @@ jobs:
 
       - name: SG13CMOS5L PNP contact geometry
         run: python3 layout/test_sg13cmos5l_pnp_contacts.py
+
+      - name: SG13CMOS5L amplifier request limits
+        env:
+          CM5_BENCH: ${{ runner.temp }}/cm5-limit-fixtures
+        run: |
+          git init --bare -q "$CM5_BENCH"
+          rev=$(cd sim/sg13cmos5l-amp-compensation && python3 -c 'from run import BENCH_REV; print(BENCH_REV)')
+          git -C "$CM5_BENCH" fetch --depth=1 https://github.com/2AMLogic/sg13cmos5l-bandgap.git "$rev"
+          python3 sim/sg13cmos5l-amp-compensation/test_limits.py

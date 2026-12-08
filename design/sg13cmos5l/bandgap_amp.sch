@@ -54,48 +54,19 @@ v {xschem version=3.4.8RC file_version=1.3
 * practically the same place at this design current, so no input-pair
 * polarity flip or level-shift is needed).
 *
-* ---------------------------------------------------------------- topology
-* Unchanged from ../bandgap_amp.sch: single-stage, current-mirror-folded
-* OTA, all real sg13_hv_pmos/sg13_hv_nmos devices (3.3V-rated, DR-0002
-* inherited unchanged), no bipolar device -- confirmed identical devices to
-* SG13G2's own (sg13cmos5l_pr/sg13_hv_pmos.sym and
-* sg13cmos5l_pr/sg13_hv_nmos.sym are relative symlinks into a sibling
-* ihp-sg13g2 checkout, read directly -- see
-* design/sg13cmos5l/README.md "Tooling/PDK friction encountered").
+* ----------------------------------------------------------- gain and bias
+* MPB and RB bias MTAIL independently of out. MN2 is diode connected at
+* d2. MN1 mirrors its current into d1, the high-impedance first-stage
+* output. An increase in in_p reduces MP1 current and pulls d1 down.
+* MN3 then sinks less current at out. MP4 supplies the output from the
+* MP3/MN4 branch, so out rises as required by the polarity check above.
 *
-*   MTAIL   sg13_hv_pmos, gate=out (this amplifier's own output/fb node),
-*           source=vdd, drain=tail. Matched 1:1 (w=10u l=1u) to
-*           design/sg13cmos5l/bandgap_core.sch's M1/M2/M3 -- same
-*           self-consistency argument as ../bandgap_amp.sch's header,
-*           unchanged since this core's M1-M3 use the identical w=10u l=1u
-*           geometry.
-*   MP1/MP2 sg13_hv_pmos input pair (w=20u l=1u), sources tied to "tail".
-*           MP1 gate = in_p (sns2 at the top level), MP2 gate = in_n
-*           (sns1) -- see "polarity" above.
-*   MN1/MN2 sg13_hv_nmos diode-connected loads (w=10u l=1u) on each input-
-*           pair drain (d1, d2).
-*   MN3     sg13_hv_nmos, gate=d1 (mirrors MN1 1:1), drain=out.
-*   MN4/MP3/MP4
-*           MN4 (gate=d2, mirrors MN2 1:1) pulls down internal node "pn";
-*           MP3 (diode-connected on pn) supplies that current from vdd;
-*           MP4 (gate=pn, mirrors MP3 1:1) sources the same current INTO
-*           the output node -- same NMOS-then-PMOS fold as ../bandgap_amp.sch,
-*           for the identical reason (output must be able to swing near
-*           vdd to fully shut off M1-M3).
-*
-* No compensation capacitor in this first pass, same as ../bandgap_amp.sch
-* -- loop stability not yet measured (out of this issue's scope; #65).
-* DR-0004 additionally notes this PDK has no MIM cap (only MoM/MOS caps),
-* forward guidance for whichever future phase adds compensation here.
-*
-* --------------------------------------------------------------- bias order
-* Unchanged from ../bandgap_amp.sch: MTAIL's own gate is this amplifier's
-* output, which collapses toward vdd right along with bandgap_core's own
-* degenerate (zero-current) state -- both this amp and the core come up
-* from the same startup kick (design/sg13cmos5l/bandgap_startup.sch's
-* MKFB pulling "fb" low), not one bootstrapping the other independently.
-* See design/sg13cmos5l/bandgap_top.sch for how the three blocks share
-* that one "fb" node.
+* MN1-MN4 retain W/L = 10 at 40u/4u. MCOMP connects the gate of MN3
+* (d1) to its drain (out) through the gate capacitance of a 3.3 V PMOS.
+* Its source, drain and isolated N-well all connect to out. This gives
+* Miller compensation around the inverting stage and uses the PDK's HV
+* transistor model for the capacitance. See the measurements for #875
+* under sim/sg13cmos5l-amp-compensation/.
 *
 * Pins: vdd, vss, in_p, in_n, out
 }
@@ -108,7 +79,7 @@ C {sg13cmos5l_pr/sg13_hv_pmos.sym} -600 0 0 0 {name=MTAIL model=sg13_hv_pmos w=1
 N -580 -30 -560 -50 {}
 C {lab_pin.sym} -560 -50 0 0 {name=l1 lab=vdd}
 N -620 0 -640 0 {}
-C {lab_pin.sym} -640 0 0 0 {name=l2 lab=out}
+C {lab_pin.sym} -640 0 0 0 {name=l2 lab=nb}
 N -580 0 -560 0 {}
 C {lab_pin.sym} -560 0 0 0 {name=l3 lab=vdd}
 N -580 30 -560 50 {}
@@ -149,16 +120,16 @@ N 1620 0 1640 0 {}
 C {lab_pin.sym} 1640 0 0 0 {name=l19 lab=vdd}
 N 1620 30 1640 50 {}
 C {lab_pin.sym} 1640 50 0 0 {name=l20 lab=out}
-C {sg13cmos5l_pr/sg13_hv_nmos.sym} 0 400 0 0 {name=MN1 model=sg13_hv_nmos w=10u l=1u ng=1 m=1}
+C {sg13cmos5l_pr/sg13_hv_nmos.sym} 0 400 0 0 {name=MN1 model=sg13_hv_nmos w=40u l=4u ng=1 m=1}
 N 20 370 40 350 {}
 C {lab_pin.sym} 40 350 0 0 {name=l21 lab=d1}
 N -20 400 -40 400 {}
-C {lab_pin.sym} -40 400 0 0 {name=l22 lab=d1}
+C {lab_pin.sym} -40 400 0 0 {name=l22 lab=d2}
 N 20 400 40 400 {}
 C {lab_pin.sym} 40 400 0 0 {name=l23 lab=vss}
 N 20 430 40 450 {}
 C {lab_pin.sym} 40 450 0 0 {name=l24 lab=vss}
-C {sg13cmos5l_pr/sg13_hv_nmos.sym} 400 400 0 0 {name=MN2 model=sg13_hv_nmos w=10u l=1u ng=1 m=1}
+C {sg13cmos5l_pr/sg13_hv_nmos.sym} 400 400 0 0 {name=MN2 model=sg13_hv_nmos w=40u l=4u ng=1 m=1}
 N 420 370 440 350 {}
 C {lab_pin.sym} 440 350 0 0 {name=l25 lab=d2}
 N 380 400 360 400 {}
@@ -167,7 +138,7 @@ N 420 400 440 400 {}
 C {lab_pin.sym} 440 400 0 0 {name=l27 lab=vss}
 N 420 430 440 450 {}
 C {lab_pin.sym} 440 450 0 0 {name=l28 lab=vss}
-C {sg13cmos5l_pr/sg13_hv_nmos.sym} 800 400 0 0 {name=MN3 model=sg13_hv_nmos w=10u l=1u ng=1 m=1}
+C {sg13cmos5l_pr/sg13_hv_nmos.sym} 800 400 0 0 {name=MN3 model=sg13_hv_nmos w=40u l=4u ng=1 m=1}
 N 820 370 840 350 {}
 C {lab_pin.sym} 840 350 0 0 {name=l29 lab=out}
 N 780 400 760 400 {}
@@ -176,7 +147,7 @@ N 820 400 840 400 {}
 C {lab_pin.sym} 840 400 0 0 {name=l31 lab=vss}
 N 820 430 840 450 {}
 C {lab_pin.sym} 840 450 0 0 {name=l32 lab=vss}
-C {sg13cmos5l_pr/sg13_hv_nmos.sym} 1200 400 0 0 {name=MN4 model=sg13_hv_nmos w=10u l=1u ng=1 m=1}
+C {sg13cmos5l_pr/sg13_hv_nmos.sym} 1200 400 0 0 {name=MN4 model=sg13_hv_nmos w=40u l=4u ng=1 m=1}
 N 1220 370 1240 350 {}
 C {lab_pin.sym} 1240 350 0 0 {name=l33 lab=pn}
 N 1180 400 1160 400 {}
@@ -185,6 +156,29 @@ N 1220 400 1240 400 {}
 C {lab_pin.sym} 1240 400 0 0 {name=l35 lab=vss}
 N 1220 430 1240 450 {}
 C {lab_pin.sym} 1240 450 0 0 {name=l36 lab=vss}
+C {sg13cmos5l_pr/sg13_hv_pmos.sym} -600 400 0 0 {name=MPB model=sg13_hv_pmos w=5u l=1u ng=1 m=1}
+N -580 370 -560 350 {}
+C {lab_pin.sym} -560 350 0 0 {name=l37 lab=vdd}
+N -620 400 -640 400 {}
+C {lab_pin.sym} -640 400 0 0 {name=l38 lab=nb}
+N -580 400 -560 400 {}
+C {lab_pin.sym} -560 400 0 0 {name=l39 lab=vdd}
+N -580 430 -560 450 {}
+C {lab_pin.sym} -560 450 0 0 {name=l40 lab=nb}
+C {sg13cmos5l_pr/rhigh.sym} -600 600 0 0 {name=RB model=rhigh body=sub! spiceprefix=X w=1u l=1000u b=0 m=1}
+N -600 550 -600 570 {}
+C {lab_pin.sym} -600 550 0 0 {name=l41 lab=nb}
+N -600 630 -600 650 {}
+C {lab_pin.sym} -600 650 0 0 {name=l42 lab=vss}
+C {sg13cmos5l_pr/sg13_hv_pmos.sym} 1600 400 0 0 {name=MCOMP model=sg13_hv_pmos w=10u l=5u ng=1 m=12}
+N 1620 370 1640 350 {}
+C {lab_pin.sym} 1640 350 0 0 {name=l43 lab=out}
+N 1580 400 1560 400 {}
+C {lab_pin.sym} 1560 400 0 0 {name=l44 lab=d1}
+N 1620 400 1640 400 {}
+C {lab_pin.sym} 1640 400 0 0 {name=l45 lab=out}
+N 1620 430 1640 450 {}
+C {lab_pin.sym} 1640 450 0 0 {name=l46 lab=out}
 C {iopin.sym} -900 0 0 0 {name=p1 lab=vdd}
 C {iopin.sym} -900 700 0 0 {name=p2 lab=vss}
 C {iopin.sym} -900 -100 0 0 {name=p3 lab=in_p}
