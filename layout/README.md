@@ -1803,11 +1803,13 @@ DRC `violation_count` up or any `rule_counts` rule up (per-class, so a
 A deliberate regression stays expressible: an entry in
 `layout/report-regression-waivers.json` names the exact report and, in
 `expected`, the exact new value of **every** regressed predicate, plus the
-mandatory tracking issue and reason — and it **self-expires** twice over,
-like the freshness waivers: on the next re-mint the named values no longer
-match, and on the first PR where the report stops regressing (or is never
-touched) the entry is unused/obsolete; either way the checker fails until
-the entry is deleted. The `sg13cmos5l-*` cells, `pex_extract_report.json`
+mandatory tracking issue and reason — and it **self-expires**: on the next
+re-mint the named values no longer match, and on the first re-mint where the
+report stops regressing the entry is obsolete; either way the checker fails
+until the entry is deleted. An entry whose report a diff does not touch is not
+consulted there — a note, not a failure (issue #911) — so a waiver recorded
+against an upstream fix can stand across unrelated PRs until its report is
+next re-minted. The `sg13cmos5l-*` cells, `pex_extract_report.json`
 and `erc_report.json` are not guarded yet — widen `REPORT_RE` when wanted.
 
 **The file's first use is #907's (2026-12-08).** Three entries, one per
