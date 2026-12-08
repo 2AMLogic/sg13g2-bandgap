@@ -168,7 +168,8 @@ and `pnpMPA`'s pin count/naming).
   inline comments at each callsite). Both `bandgap_core.gds` and
   `bandgap_startup.gds` still report `status: "clean"`, `violation_count:
   0` after #20's routing shapes were added — see the committed reports.
-- **Is LVS-`match` on `bandgap_startup`, still `mismatch` on
+- **Was LVS-`match` on `bandgap_startup` (pre-#907; now `mismatch` -- see the #907 dated notes under "DRC/LVS
+  verification"), still `mismatch` on
   `bandgap_core`** — see "DRC/LVS verification" below for the full, itemized
   finding. The three independent causes this bullet used to list (the
   curated deck's bipolar *and* resistor recognition gap, its lack of any
@@ -182,6 +183,10 @@ and `pnpMPA`'s pin count/naming).
   `Q1`/`Q2`/`Q3` (`NPN13G2`) plus their class-level `topology` entry — SiGe
   HBT recognition was investigated and **permanently declined** upstream
   (`klayout-tools`#1242), so this one is not fixable from either side.
+  *(As of #907, 2026-12-08, the committed `bandgap_core` report also carries
+  the curated deck's bend-blind `R1`/`R2` regressions, klayout-tools#9428 --
+  15 findings / 12 error-severity, waived; the paragraph above is the
+  pre-#907 state.)*
 - **Is not** a re-implementation of each device's real PCell. `Q1`/`Q2`/`Q3`
   (`draw_npn13g2` in `layout/common.py`) faithfully replicate the one
   geometric fact this issue's tooling-friction check turned on (the real,
@@ -636,7 +641,8 @@ contact polygons per marked shape, and gets exactly two. Had the fold instead
 left the corners un-marked, each leg would have recognised as its own device
 and the layout would have carried `legs` resistors against the reference
 netlist's one -- a new `device.unmatched` class on a cell
-(`bandgap_startup`) that currently reaches `status: "match"`.
+(`bandgap_startup`) that, pre-#907, reached `status: "match"` (it no longer
+does: see the dated note at the top of this section).
 
 **What the fold does change** is the device's parasitics and its matching --
 and both move in the favourable direction. A folded block sees a far smaller
@@ -1624,7 +1630,7 @@ schematic-level circuit change:
    `Q1`–`Q3` (`bandgap_core`) instance stays `device.unmatched`,
    class `NPN13G2`, indefinitely.
 
-`bandgap_startup` reaches `status: "match"` (`error_count: 0`; its
+Pre-#907 (2026-12-08), `bandgap_startup` reached `status: "match"` (`error_count: 0`; its
 `mismatch_count: 3` is three `severity: "warning"` disclosures — the
 `device.bulk_reconciled` reconciliation, a `device.geometry_not_compared`
 disclosure, and the benign `nfet` topology note — never a real
