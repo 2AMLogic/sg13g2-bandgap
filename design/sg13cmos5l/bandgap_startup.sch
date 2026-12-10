@@ -46,7 +46,8 @@ v {xschem version=3.4.8RC file_version=1.3
 * against pnpMPA's own PVT grid (#65's job) -- see
 * design/sg13cmos5l/README.md's own informal-check account for what WAS
 * checked in this environment.
-*   RPU:     rhigh, w=1u, l=1411.3u (R~=2Mohm) -- unchanged from
+*   RPU:     rhigh, w=1u, model length 1411.3u (R~=2Mohm), restated as the
+*            serpentine l=42.657u b=31 ps=0.412u (#914); same R as
 *            ../bandgap_startup.sch.
 *   MSENSE:  sg13_hv_nmos, W=10u L=0.5u -- unchanged (the #24-resized value,
 *            not the original W=2u).
@@ -59,7 +60,7 @@ K {}
 V {}
 S {}
 E {}
-C {sg13cmos5l_pr/rhigh.sym} 0 0 0 0 {name=RPU model=rhigh body=sub! spiceprefix=X w=1u l=1411.3u b=0 m=1}
+C {sg13cmos5l_pr/rhigh.sym} 0 0 0 0 {name=RPU model="rhigh ps=0.412u" body=sub! spiceprefix=X w=1u l=42.657u b=31 ps=0.412u m=1}
 N 0 -30 0 -50 {}
 C {lab_pin.sym} 0 -50 0 0 {name=l1 lab=vdd}
 N 0 30 0 50 {}
