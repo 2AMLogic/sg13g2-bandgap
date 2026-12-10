@@ -68,18 +68,36 @@ VARIANTS = (
       "layout/sg13cmos5l-bandgap_startup/generate.py")),
 )
 
-_CARD = re.compile(r"^X(?P<name>\w+)\s+\S+\s+\S+\s+\S+\s+(?:rppd|rhigh)\s+w=(?P<w>\S+)\s+l=(?P<l>\S+)")
+_CARD = re.compile(r"^X(?P<name>\w+)\s+\S+\s+\S+\s+\S+\s+(?:rppd|rhigh)\s+(?P<params>.*)$")
 _LEGS = re.compile(r"^(?P<name>[A-Z0-9]+)_LEGS\s*=\s*(?P<legs>\d+)\s*$")
 
 
 def schematic_cards(*netlists: str) -> dict[str, tuple[float, float]]:
-    """``name -> (w, l)`` for every resistor card in the committed netlists."""
+    """``name -> (w, nominal l)`` for every resistor card in the committed netlists.
+
+    Two card shapes exist. A straight-bar card (``w=.. l=..``) carries the
+    nominal ``l`` itself. A pre-folded card (``ps=.. w=.. l=.. b=N``, the
+    ``(l, b, ps)`` restatement LVS pairs against) carries the per-leg stripe
+    ``l``, so its nominal is the PDK model's ``leff`` for that ``(w, l, b, ps)``,
+    rounded to the 0.1 um a straight-bar card states.
+    Parameters are read by name, so their order on the card does not matter.
+    """
     cards = {}
     for rel in netlists:
         for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
             match = _CARD.match(line)
-            if match:
-                cards[match["name"]] = (float(match["w"].rstrip("u")), float(match["l"].rstrip("u")))
+            if not match:
+                continue
+            params = dict(tok.split("=", 1) for tok in match["params"].split() if "=" in tok)
+            num = lambda key, default=None: (  # noqa: E731
+                float(params[key].rstrip("u")) if key in params else default
+            )
+            w, l, b, ps = num("w"), num("l"), int(num("b", 0)), num("ps", 0.0)
+            # The restatement preserves the straight-bar nominal to the 0.1 um the
+            # schematic states it in (647.0004 -> 647.0); the 0.1 % tolerance below
+            # still holds the model's leff to it.
+            nominal = round(model_leff_um(w, l, b, ps), 1) if b > 0 else l
+            cards[match["name"]] = (w, nominal)
     return cards
 
 

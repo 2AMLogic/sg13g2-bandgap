@@ -84,13 +84,17 @@ v {xschem version=3.4.8RC file_version=1.3
 *                                    own nf=1.015 non-ideality factor)
 *   R2 = dVEB/I = 0.055352V/5uA ~= 11.07 kOhm
 *       -> rppd, w=2u (>=2um precision-resistor recommendation, same as
-*          ../bandgap_core.sch), l ~= 85.1um (solved from rppd.sym's own
-*          R(w,l) formula, b=0 bends)
+*          ../bandgap_core.sch), model length 85.1um (solved from rppd.sym's own
+*          R(w,l) formula), restated as the PDK serpentine
+*          l=12.048u b=5 ps=0.4u so LVS can pair it (#914)
+*          NB: the PDK rppd/rhigh symbols' format string does not emit ps,
+*          so ps also rides in model="<dev> ps=.." to reach the netlist
 *   R1 sized for a provisional vref ~= 1.2V target using the same-size
 *   Q3's VEB(1u,2u) = 0.780540V measured above (not yet re-measured with
 *   R1/R2 loading -- see caveats below):
 *       R1 = (1.2V - 0.780540V)/5uA ~= 83.89 kOhm
-*       -> rppd, w=2u, l ~= 647.0um (same formula)
+*       -> rppd, w=2u, model length 647.0um (same formula), restated as the
+*          serpentine l=38.028u b=15 ps=0.408u (#914)
 *   Mirror M1=M2=M3: sg13_hv_pmos, W=10u/L=1u (matched across all three
 *   legs by construction, same geometry ../bandgap_core.sch uses -- not
 *   independently re-sized for pnpMPA's own gain here).
@@ -137,7 +141,7 @@ N 380 200 360 200 {}
 C {lab_pin.sym} 360 200 0 0 {name=l11 lab=fb}
 N 420 230 440 250 {}
 C {lab_pin.sym} 440 250 0 0 {name=l12 lab=sns2}
-C {sg13cmos5l_pr/rppd.sym} 400 400 0 0 {name=R2 model=rppd body=sub! spiceprefix=X w=2u l=85.1u b=0 m=1}
+C {sg13cmos5l_pr/rppd.sym} 400 400 0 0 {name=R2 model="rppd ps=0.4u" body=sub! spiceprefix=X w=2u l=12.048u b=5 ps=0.4u m=1}
 N 400 370 400 350 {}
 C {lab_pin.sym} 400 350 0 0 {name=l13 lab=sns2}
 N 400 430 400 450 {}
@@ -158,7 +162,7 @@ N 780 200 760 200 {}
 C {lab_pin.sym} 760 200 0 0 {name=l21 lab=fb}
 N 820 230 840 250 {}
 C {lab_pin.sym} 840 250 0 0 {name=l22 lab=vref}
-C {sg13cmos5l_pr/rppd.sym} 800 400 0 0 {name=R1 model=rppd body=sub! spiceprefix=X w=2u l=647.0u b=0 m=1}
+C {sg13cmos5l_pr/rppd.sym} 800 400 0 0 {name=R1 model="rppd ps=0.408u" body=sub! spiceprefix=X w=2u l=38.028u b=15 ps=0.408u m=1}
 N 800 370 800 350 {}
 C {lab_pin.sym} 800 350 0 0 {name=l23 lab=vref}
 N 800 430 800 450 {}

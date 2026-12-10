@@ -59,10 +59,10 @@ Vsub sub! vss dc 0
 XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 as=4p ad=4p ps=20.8u pd=20.8u
 XQ1 vss vss sns1 pnpMPA a={ 1u * 2u } p={ ( 1u + 2u ) * 2 } m=1
 XM2 sns2 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 as=4p ad=4p ps=20.8u pd=20.8u
-XR2 sns2 e2 sub! rppd w=2u l=85.1u m=1 b=0
+XR2 sns2 e2 sub! rppd ps=0.4u w=2u l=12.048u m=1 b=5
 XQ2 vss vss e2 pnpMPA a={ 1u * 2u } p={ ( 1u + 2u ) * 2 } m=8
 XM3 vref fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 as=4p ad=4p ps=20.8u pd=20.8u
-XR1 vref e3 sub! rppd w=2u l=647.0u m=1 b=0
+XR1 vref e3 sub! rppd ps=0.408u w=2u l=38.028u m=1 b=15
 XQ3 vss vss e3 pnpMPA a={ 1u * 2u } p={ ( 1u + 2u ) * 2 } m=1
 
 * DUT -- bandgap_amp, fully extracted MOS geometry (no bipolar/resistor
@@ -86,7 +86,7 @@ XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1 as=4p ad=4p ps=20.8u pd=20.8
 * FIXTURE -- Vmkfb is a 0 V ammeter in series with XMKFB's drain, so the
 * startup circuit's own contribution to the shared fb node is measured
 * directly (i_mkfb_final_a). A 0 V source is a DC/transient short.
-XRPU vdd det sub! rhigh w=1u l=1411.3u m=1 b=0
+XRPU vdd det sub! rhigh ps=0.412u w=1u l=42.657u m=1 b=31
 XMSENSE det sns1 vss vss sg13_hv_nmos w=10u l=0.5u ng=1 m=1 as=4p ad=4p ps=20.8u pd=20.8u
 Vmkfb fb fbx dc 0
 XMKFB fbx det vss vss sg13_hv_nmos w=2u l=0.5u ng=1 m=1 as=0.8p ad=0.8p ps=4.8u pd=4.8u
