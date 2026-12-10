@@ -13,6 +13,10 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-10
+
+- **PR #915**: feat(sg13cmos5l): restate R1/R2/RPU as (l, b, ps) serpentines for LVS pairing
+
 ### 2026-12-08
 
 - **PR #910**: chore(loom): resync installed Loom to v0.20.112
@@ -583,13 +587,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
 - **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
 - **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
-
-### 2026-10-09
-
-- **PR #316**: ci: detect dependency drift in the active characterization report (#315)
-- **Issue #315** (closed): ci: detect dependency drift in the active characterization summary
-- **PR #314**: design: opt-in netlist drift check (#312)
-- **Issue #312** (closed): design: add a netlist-vs-schematic drift check and fix the regen docs (trim missing, author paths embedded)
-- **PR #311**: sim: bind PEX simulation records to their consumed extraction hashes
-- **Issue #309** (closed): sim: bind PEX simulation records to their consumed extraction hashes
 
