@@ -298,8 +298,8 @@ class TemplateTests(unittest.TestCase):
         gate's own corner, minted from its own spec because the grid spec's
         Claim is the 45-point grid. Its CSV shape -- `extra_columns` ahead of
         the measurement columns -- must be the grid spec's, so the point's row
-        reads under the header every grid record has (the two tests above walk
-        `records/*.csv` newest-first and do not know which kind of record it
+        reads under the header every grid record has (the two tests above read
+        the newest `records/*.csv` and do not know which kind of record it
         is)."""
         exp = "sg13cmos5l-core-open-loop-bias"
         point = sanity_point_spec(exp)

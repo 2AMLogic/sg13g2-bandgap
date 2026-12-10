@@ -38,9 +38,10 @@ That file carries **two distinct SG13CMOS5L pins; do not conflate them**
   matching `klayout-tools`' `scripts/fetch-ihp-sg13cmos5l.sh`
   (klayout-tools#2720, which re-pointed it from the now-archived standalone
   repo). Only the pin file/text was checked for consistency with that script;
-  the tarball was not downloaded or hashed here. **No record in this tree
-  was generated with this pin**, and its runtime compatibility is
-  **unverified**.
+  the tarball was not downloaded or hashed here. **No 45-point grid record
+  in this tree was generated with this pin** (one single-corner record was:
+  [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md),
+  issue #917), and its runtime compatibility is **unverified**.
 - **Historical pin** (what every existing `sim/sg13cmos5l-*/` record was
   actually generated against): the standalone `IHP-GmbH/ihp-sg13cmos5l`
   repository, branch `main`, commit

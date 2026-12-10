@@ -1,0 +1,2 @@
+corner_label,pnp_section,mos_section,res_section,temp_c,vdd_v,status,vref_v,vfb_v,veb_q1_v,veb_q2_v,veb_q3_v,dveb_ptat_v,i_leg1_a,i_leg2_a,i_leg3_a,r1_ohm,r2_ohm
+typ,typ,mos_tt,res_typ,27,3.30,PASS,1.206150e+00,2.495260e+00,7.810090e-01,7.256440e-01,7.809110e-01,5.536540e-02,5.087180e-06,5.087140e-06,5.068830e-06,8.389370e+04,1.106480e+04

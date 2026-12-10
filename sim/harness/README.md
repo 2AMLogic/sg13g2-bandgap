@@ -655,9 +655,11 @@ was factored out of `enrich` (behaviour unchanged, tested).
 The corner mapping is **derived for CMOS5L** (pnpMPA from `cornerPNP.lib`'s
 `typ/bcs/wcs`; MOS/resistor from the symlinked SG13G2 files), not borrowed
 from SG13G2's HBT table -- see any of the four experiment READMEs for the
-table. Status: converted and fixture-tested only; **no grid, sanity corner
-or batch job has been run**, and `--batch` refuses until a CMOS5L-provisioned
-runner image exists (`sim/pdk-sg13cmos5l.json`
+table. Status: converted and fixture-tested only; **no grid or batch job has
+been run** (one sanity corner has, for `sg13cmos5l-core-open-loop-bias`:
+issue #917 re-stamped its anchors on the installed target pin, and that
+experiment's README says why), and `--batch` refuses until a
+CMOS5L-provisioned runner image exists (`sim/pdk-sg13cmos5l.json`
 `deferred_requirements.provisioning`). Tests:
 `python3 sim/harness/test_cmos5l_harness.py`.
 
