@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-08T19:27:51Z (snapshot; compare against live labels)_
+_Generated: 2026-12-10T01:12:41Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -44,6 +44,8 @@ Issues currently being built (`loom:building`).
 - **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation)
+- **#914**: SG13CMOS5L: restate R1/R2/RPU cards as (l, b, ps) serpentines so LVS can pair them (from sg13cmos5l-bandgap#291)
+- **#917**: sim: sg13cmos5l-core-open-loop-bias --sanity anchors are out of tolerance on main
 
 ## PRs Awaiting Review
 
@@ -73,6 +75,8 @@ Issues carrying `loom:curated`.
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
 - **#902**: chore(sim): update as-built PSRR body header that still cites retired tb_*.spice.tmpl templates *(curated)* *(held)*
+- **#914**: SG13CMOS5L: restate R1/R2/RPU cards as (l, b, ps) serpentines so LVS can pair them (from sg13cmos5l-bandgap#291) *(curated)*
+- **#917**: sim: sg13cmos5l-core-open-loop-bias --sanity anchors are out of tolerance on main *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -90,11 +94,11 @@ _None._
 | Very important | 1 |
 | Important | 4 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
-| Held, no other bucket | 9 |
+| In Progress (`loom:building`) | 5 |
+| Held, no other bucket | 10 |
 | PRs awaiting review | 0 |
 | Approved PRs awaiting merge | 0 |
-| Curated | 12 |
+| Curated | 14 |
 | Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
