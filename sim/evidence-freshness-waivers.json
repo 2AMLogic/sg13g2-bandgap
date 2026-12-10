@@ -63,6 +63,48 @@
       "recorded_hash": "sha256:c1ea93d4e79dc7033804f0985a3d004e8e19c9d77712fd23c670facddb629ab0",
       "issue": "#309",
       "reason": "Legacy PEX record minted before extraction-source binding existed (#309): it records no hashes of the extraction netlists it consumed, and none are invented here. Parasitic freshness of this record is therefore UNCHECKED. Delete this entry when a genuine re-run (the PEX re-runs tracked in #278/#275) lands a record carrying an 'Extraction sources' field; appending that newer record also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-closed-loop-startup/records/20260829-085039-94869af.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_core.spice",
+      "recorded_hash": "sha256:137b466a376ae45733fc6f6f5d348277917bcea30b0ef43d89ace656be70e4f2",
+      "issue": "#916",
+      "reason": "Issue #914 restated R1 (rppd w=2u l=647.0u b=0 -> l=38.028u b=15 ps=0.408u) and R2 (rppd w=2u l=85.1u b=0 -> l=12.048u b=5 ps=0.4u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-closed-loop-startup/records/20260829-085039-94869af.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_startup.spice",
+      "recorded_hash": "sha256:3832f6acd7d8d3ce401c505dc9d79272efab71610220dc880b2cda6f9318b8bb",
+      "issue": "#916",
+      "reason": "Issue #914 restated RPU (rhigh w=1u l=1411.3u b=0 -> l=42.657u b=31 ps=0.412u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-closed-loop-startup-pex/records/20260905-033836-fe97115.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_core.spice",
+      "recorded_hash": "sha256:137b466a376ae45733fc6f6f5d348277917bcea30b0ef43d89ace656be70e4f2",
+      "issue": "#916",
+      "reason": "Issue #914 restated R1 (rppd w=2u l=647.0u b=0 -> l=38.028u b=15 ps=0.408u) and R2 (rppd w=2u l=85.1u b=0 -> l=12.048u b=5 ps=0.4u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-closed-loop-startup-pex/records/20260905-033836-fe97115.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_startup.spice",
+      "recorded_hash": "sha256:3832f6acd7d8d3ce401c505dc9d79272efab71610220dc880b2cda6f9318b8bb",
+      "issue": "#916",
+      "reason": "Issue #914 restated RPU (rhigh w=1u l=1411.3u b=0 -> l=42.657u b=31 ps=0.412u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-core-open-loop-bias/records/20260829-085010-94869af.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_core.spice",
+      "recorded_hash": "sha256:137b466a376ae45733fc6f6f5d348277917bcea30b0ef43d89ace656be70e4f2",
+      "issue": "#916",
+      "reason": "Issue #914 restated R1 (rppd w=2u l=647.0u b=0 -> l=38.028u b=15 ps=0.408u) and R2 (rppd w=2u l=85.1u b=0 -> l=12.048u b=5 ps=0.4u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/sg13cmos5l-startup-trip-point/records/20260825-203726-8361d0d.md",
+      "check": "design/sg13cmos5l/netlist/bandgap_startup.spice",
+      "recorded_hash": "sha256:3832f6acd7d8d3ce401c505dc9d79272efab71610220dc880b2cda6f9318b8bb",
+      "issue": "#916",
+      "reason": "Issue #914 restated RPU (rhigh w=1u l=1411.3u b=0 -> l=42.657u b=31 ps=0.412u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
     }
   ]
 }
