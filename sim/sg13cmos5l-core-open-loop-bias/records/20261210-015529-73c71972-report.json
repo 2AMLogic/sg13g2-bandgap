@@ -1,0 +1,324 @@
+{
+  "schema_version": 4,
+  "netlist": {
+    "path": null,
+    "scope": "external"
+  },
+  "status": "pass",
+  "corner_count": 1,
+  "passed": 1,
+  "failed": 0,
+  "errored": 0,
+  "inconclusive": 0,
+  "diagnostic_counts": {
+    "by_code": {},
+    "by_severity": {},
+    "corners_with_diagnostics": 0
+  },
+  "metrics": {
+    "sim__corner__count": 1,
+    "sim__corner__passed_count": 1,
+    "sim__corner__failed_count": 0,
+    "sim__corner__errored_count": 0,
+    "sim__corner__inconclusive_count": 0
+  },
+  "environment": {
+    "engine": "ngspice",
+    "engine_version": "47",
+    "ngspice_binary": "<home>/.local/bin/ngspice",
+    "engine_build": {
+      "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******",
+      "binary_sha256": "39ca1adb826660324c3626f72bd946ec40704f0f3fc8e243c623f76e24b3eee2",
+      "probe": "ok",
+      "reason": null
+    },
+    "ngspice_init": {
+      "source": "none",
+      "lines": null,
+      "sha256": null
+    },
+    "models_lib": {
+      "path": null,
+      "scope": "external"
+    },
+    "models_lib_sha256": "8d4ebb546972ce1b284199a588572846b440a371ee9eb50e7510f59c8da39bf6",
+    "models_lib_sha256_scope": "local",
+    "netlist_sha256": "cf05fd041029f8e9db805dc67ff5b45a59ae6f5fe3e838669b5b5575256c24bc",
+    "netlist_sha256_scope": "staged",
+    "netlist_closure": [
+      {
+        "path": null,
+        "scope": "external",
+        "sha256": "cf05fd041029f8e9db805dc67ff5b45a59ae6f5fe3e838669b5b5575256c24bc"
+      }
+    ],
+    "max_workers": 1,
+    "netlist_identity": "sha256:a9dfebdc72bb23644b0923a7c4240bd2fa5c95db33f9d425e3da55a0753a7f56",
+    "netlist_source": "extracted",
+    "device_multiplier": {
+      "findings": [],
+      "note": "1 instance(s) pass m=/mult= to a subcircuit whose text is not in the scanned include closure (models supplied outside it): XQ2 (pnpMPA). Their vendor-mult/m= pair was not cross-checked."
+    },
+    "engine_host": "local",
+    "backend": {
+      "resolved": "local",
+      "source": "flag",
+      "requested": "local"
+    }
+  },
+  "coverage": {
+    "corners_simulated": 1,
+    "measurements_declared": 11,
+    "measurements_with_limits": 0,
+    "unrecognized_limit_keys": [],
+    "schema_version": 1,
+    "known": true,
+    "checked": [],
+    "skipped": [],
+    "inapplicable": [],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": []
+  },
+  "provenance": {
+    "klt_version": "0.10.1.dev1532+g784f070e9948",
+    "klt_git_commit": "784f070e9948575a44f14b1e18153e5fb3d0de60",
+    "klt_reinstall_spec": "klayout-tools @ git+https://github.com/2AMLogic/klayout-tools@784f070e9948575a44f14b1e18153e5fb3d0de60",
+    "klayout_version": "0.30.14",
+    "pdk": null,
+    "deck": {
+      "name": "sg13cmos5l_corners.lib",
+      "content_hash": "sha256:8d4ebb546972ce1b284199a588572846b440a371ee9eb50e7510f59c8da39bf6",
+      "released": false
+    },
+    "input": {
+      "content_hash": "sha256:cf05fd041029f8e9db805dc67ff5b45a59ae6f5fe3e838669b5b5575256c24bc",
+      "role": "netlist"
+    }
+  },
+  "measurements": [
+    {
+      "name": "vref_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 1.20615,
+        "margin": null
+      }
+    },
+    {
+      "name": "vfb_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 2.49526,
+        "margin": null
+      }
+    },
+    {
+      "name": "veb_q1_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 0.781009,
+        "margin": null
+      }
+    },
+    {
+      "name": "veb_q2_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 0.725644,
+        "margin": null
+      }
+    },
+    {
+      "name": "veb_q3_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 0.780911,
+        "margin": null
+      }
+    },
+    {
+      "name": "dveb_ptat_v",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 0.0553654,
+        "margin": null
+      }
+    },
+    {
+      "name": "i_leg1_a",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 5.08718e-06,
+        "margin": null
+      }
+    },
+    {
+      "name": "i_leg2_a",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 5.08714e-06,
+        "margin": null
+      }
+    },
+    {
+      "name": "i_leg3_a",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 5.06883e-06,
+        "margin": null
+      }
+    },
+    {
+      "name": "r1_ohm",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 83893.7,
+        "margin": null
+      }
+    },
+    {
+      "name": "r2_ohm",
+      "unit": null,
+      "limits": null,
+      "status": "pass",
+      "worst_case": {
+        "corner_id": "typ/3.300V/27C",
+        "value": 11064.8,
+        "margin": null
+      }
+    }
+  ],
+  "corners": [
+    {
+      "corner_id": "typ/3.300V/27C",
+      "process": "typ",
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "temperature_c": 27,
+      "status": "pass",
+      "runtime_s": 0.068,
+      "peak_rss_bytes": 128131072,
+      "engine_exit_code": 0,
+      "engine_killed_by_signal": null,
+      "measurements": [
+        {
+          "name": "vref_v",
+          "value": 1.20615,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "vfb_v",
+          "value": 2.49526,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "veb_q1_v",
+          "value": 0.781009,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "veb_q2_v",
+          "value": 0.725644,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "veb_q3_v",
+          "value": 0.780911,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "dveb_ptat_v",
+          "value": 0.0553654,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "i_leg1_a",
+          "value": 5.08718e-06,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "i_leg2_a",
+          "value": 5.08714e-06,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "i_leg3_a",
+          "value": 5.06883e-06,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "r1_ohm",
+          "value": 83893.7,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        },
+        {
+          "name": "r2_ohm",
+          "value": 11064.8,
+          "unit": null,
+          "status": "pass",
+          "margin": null
+        }
+      ],
+      "diagnostics": [],
+      "artifacts": {
+        "log": "<work>/artifacts/typ_3p300V_27C/ngspice.log",
+        "raw": null,
+        "waveform": null,
+        "deck": "<work>/artifacts/typ_3p300V_27C/corner.cir"
+      },
+      "monte_carlo": null
+    }
+  ]
+}
