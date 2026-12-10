@@ -77,6 +77,10 @@ def spec(exp: str) -> dict:
     return json.loads(tb(exp, "record-spec.json").read_text(encoding="utf-8"))
 
 
+def sanity_point_spec(exp: str) -> dict:
+    return json.loads(tb(exp, "sanity-point.record-spec.json").read_text(encoding="utf-8"))
+
+
 # --------------------------------------------------------------------------
 # corner mapping
 # --------------------------------------------------------------------------
@@ -288,6 +292,36 @@ class TemplateTests(unittest.TestCase):
                     self.assertEqual(sorted(header), sorted(legacy))
                 else:
                     self.assertEqual(header, legacy)
+
+    def test_sanity_point_spec_is_the_grid_spec_at_one_point(self) -> None:
+        """Issue #917: the record that re-stamps the `--sanity` anchors is the
+        gate's own corner, minted from its own spec because the grid spec's
+        Claim is the 45-point grid. Its CSV shape -- `extra_columns` ahead of
+        the measurement columns -- must be the grid spec's, so the point's row
+        reads under the header every grid record has (the two tests above walk
+        `records/*.csv` newest-first and do not know which kind of record it
+        is)."""
+        exp = "sg13cmos5l-core-open-loop-bias"
+        point = sanity_point_spec(exp)
+        grid = spec(exp)
+        for key in ("extra_columns", "pass_requires", "request"):
+            self.assertEqual(point[key], grid[key], key)
+        self.assertEqual(point["Experiment"], exp)
+        self.assertIn("ihp-sg13cmos5l", point["PDK"])
+        # it claims one point, and names the grid record it does not replace
+        self.assertIn("ONE point", point["Corner matrix run"])
+        self.assertIn("20260829-085010-94869af", point["Claim"])
+        self.assertNotIn("across the full", point["Claim"])
+        names = [m["name"] for m in request(exp)["measurements"]]
+        corner = {
+            "corner_id": "typ/3.300V/27C", "process": "typ", "temperature_c": 27,
+            "supply_v": {"Vvdd": 3.3}, "status": "pass",
+            "measurements": [{"name": n, "value": 1.0} for n in names],
+        }
+        rows, passed = kse.build_csv({"corners": [corner]}, point, names)
+        grid_rows, _ = kse.build_csv({"corners": [corner]}, grid, names)
+        self.assertEqual((passed, len(rows)), (1, 1))
+        self.assertEqual(list(rows[0]), list(grid_rows[0]))
 
 
 class PrepareTests(TempDirCase):
