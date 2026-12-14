@@ -13,9 +13,22 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-14
+
+- **PR #923**: docs(guide): update comment-posting reference path in pinned skill
+- **Issue #922** (closed): Update the pinned Guide link to the relocated comment-posting reference
+
+### 2026-12-13
+
+- **PR #921**: chore(loom): resync installed Loom to v0.20.125
+
 ### 2026-12-10
 
+- **PR #919**: fix(sim): re-stamp CMOS5L open-loop sanity anchors on the target pin
 - **PR #915**: feat(sg13cmos5l): restate R1/R2/RPU as (l, b, ps) serpentines for LVS pairing
+- **Issue #902** (closed): chore(sim): update as-built PSRR body header that still cites retired tb_*.spice.tmpl templates
+- **Issue #917** (closed): sim: sg13cmos5l-core-open-loop-bias --sanity anchors are out of tolerance on main
+- **Issue #914** (closed): SG13CMOS5L: restate R1/R2/RPU cards as (l, b, ps) serpentines so LVS can pair them (from sg13cmos5l-bandgap#291)
 
 ### 2026-12-08
 
@@ -561,30 +574,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 ### 2026-10-15
 
 - **PR #347**: Bump Repo Skills 0.19.5 -> 0.24.1
-
-### 2026-10-13
-
-- **PR #346**: sim: convert the four SG13CMOS5L experiments to the klt sim harness (#337)
-- **Issue #337** (closed): sim: convert the four SG13CMOS5L experiments to the klt sim harness (Part of #322)
-- **PR #344**: ci: hoist duplicated checker scaffolding into _ci_common
-- **Issue #342** (closed): Simplify CI checkers: hoist duplicated manifest discovery, report printing and sha256: wrapper into _ci_common
-- **PR #343**: docs(sim): index five missing experiments, enforce index completeness
-- **Issue #341** (closed): docs: add the five unindexed sim/ experiments to sim/README.md and enforce index completeness
-- **PR #340**: sim: reject unresolved local include closures before minting snapshots
-- **Issue #333** (closed): sim: reject unresolved local include closures before minting snapshots
-- **PR #338**: sim: bind resumed batch reports to the exact submitted inputs
-- **Issue #332** (closed): sim: bind resumed batch reports to the exact submitted inputs
-- **PR #334**: sim: repair PEX batch callers missing the mandatory expected-grid arguments
-- **Issue #331** (closed): sim: repair PEX batch callers missing the mandatory expected-grid arguments
-
-### 2026-10-12
-
-- **PR #330**: sim: enforce append-only staged publication in the evidence adapter
-- **Issue #328** (closed): sim: enforce append-only staged publication in the evidence adapter
-- **PR #329**: sim: reject incomplete and malformed batch shard grids before publishing evidence
-- **Issue #327** (closed): sim: reject incomplete and malformed batch shard grids before publishing evidence
-- **PR #326**: ci: detect stale inputs behind the active T1 design-source audit
-- **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
-- **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
-- **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
 
