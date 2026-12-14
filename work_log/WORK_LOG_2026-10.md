@@ -2,6 +2,32 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-13
+
+- **PR #346**: sim: convert the four SG13CMOS5L experiments to the klt sim harness (#337)
+- **Issue #337** (closed): sim: convert the four SG13CMOS5L experiments to the klt sim harness (Part of #322)
+- **PR #344**: ci: hoist duplicated checker scaffolding into _ci_common
+- **Issue #342** (closed): Simplify CI checkers: hoist duplicated manifest discovery, report printing and sha256: wrapper into _ci_common
+- **PR #343**: docs(sim): index five missing experiments, enforce index completeness
+- **Issue #341** (closed): docs: add the five unindexed sim/ experiments to sim/README.md and enforce index completeness
+- **PR #340**: sim: reject unresolved local include closures before minting snapshots
+- **Issue #333** (closed): sim: reject unresolved local include closures before minting snapshots
+- **PR #338**: sim: bind resumed batch reports to the exact submitted inputs
+- **Issue #332** (closed): sim: bind resumed batch reports to the exact submitted inputs
+- **PR #334**: sim: repair PEX batch callers missing the mandatory expected-grid arguments
+- **Issue #331** (closed): sim: repair PEX batch callers missing the mandatory expected-grid arguments
+
+### 2026-10-12
+
+- **PR #330**: sim: enforce append-only staged publication in the evidence adapter
+- **Issue #328** (closed): sim: enforce append-only staged publication in the evidence adapter
+- **PR #329**: sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **Issue #327** (closed): sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **PR #326**: ci: detect stale inputs behind the active T1 design-source audit
+- **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
+- **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
+- **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
+
 ### 2026-10-09
 
 - **PR #316**: ci: detect dependency drift in the active characterization report (#315)
