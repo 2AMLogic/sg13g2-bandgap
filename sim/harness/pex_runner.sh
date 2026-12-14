@@ -9,9 +9,9 @@
 #   EXP    experiment directory name        STEM   testbench file stem
 #   VDDS   (optional) per-supply body variants; leave unset when the bench
 #          sweeps the supply natively (see pex_merge_call.sh). Any spelling of
-#          a value names the same shards (3.3, 3.30): every stage files them
-#          under pex_merge_call.sh's pex_supply_vid, the generator's own
-#          two-decimal rule (#899)
+#          a value names the same shards (3.3, 3.30): gen_pex_batch_requests.py
+#          writes the shard plan (manifest.tsv), and dispatch, fixup, and merge
+#          consume those rows directly (#924)
 #   BODY_TEMPLATE  (optional) the body template -- defaults to the
 #          experiment's own ${EXP_DIR}/testbench/${STEM}.body.spice.tmpl.
 #          Set BEFORE sourcing to make the submission identity below hash
@@ -84,6 +84,7 @@ IDENT_ARGS+=(
 
 klt_sim_work_dir "${MODE}" || exit $?
 
+# shellcheck disable=SC2034  # read by pex_merge_call.sh for independent grid validation
 CORNER_LABELS=(typ bcs wcs sf fs)
 
 # pex_instantiate_body OSDI_DIR PEX_BODY_REF [KEY=VALUE ...]
@@ -131,7 +132,8 @@ PY
 # the image's baked PDK paths do not exist here, and the adapter would ship
 # device-less snapshots). Leaves WORK/report-merged.json.
 pex_batch_dispatch() {
-  local label vdd vid v
+  local label vdd stem extra desc
+  local manifest="${WORK}/manifest.tsv"
   klt_sim_require_provision || exit $?
   # The gate: no grid before the local sanity anchor passes.
   echo "run_klt_sim.sh: sanity gate before dispatch"
@@ -146,7 +148,12 @@ pex_batch_dispatch() {
     --pdk "${PDK}" --work "${WORK}"
     --osdi "${BATCH_PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi")
   [[ -n "${VDDS[*]-}" ]] && gen+=(--supplies "${VDDS[@]}")
+  rm -f "${manifest}"
   "${gen[@]}" "$@"
+  if [[ ! -s "${manifest}" ]]; then
+    echo "run_klt_sim.sh: generator wrote no shard plan at ${manifest}" >&2
+    return 1
+  fi
 
   # Each request's body includes the generated PEX body by its bare staged
   # name; klt stages the include closure from the body's own directory.
@@ -159,44 +166,48 @@ pex_batch_dispatch() {
   if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
     si_set_reset
   fi
-  for label in "${CORNER_LABELS[@]}"; do
-    if [[ -n "${VDDS[*]-}" ]]; then
-      for vdd in "${VDDS[@]}"; do
-        vid="$(pex_supply_vid "${vdd}")"
-        if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-          si_set_add "request-${label}${vid}.json" "report-${label}${vid}.json" \
-            "${label}/${vdd}V"
-        else
-          si_shard "request-${label}${vid}.json" "report-${label}${vid}.json" \
-            "artifacts-${label}${vid}" "${label}/${vdd}V (3 points, one fleet job)"
-        fi
-      done
-    elif [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-      si_set_add "request-${label}.json" "report-${label}.json" "${label}"
-    else
-      si_shard "request-${label}.json" "report-${label}.json" "artifacts-${label}" \
-        "${label} (one fleet job)"
+  while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
+    if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
+      echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
+      return 1
     fi
-  done
+    if [[ "${vdd}" == "-" ]]; then
+      if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
+        si_set_add "request-${stem}.json" "report-${stem}.json" "${label}"
+      else
+        si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" \
+          "${label} (one fleet job)"
+      fi
+    else
+      desc="${label}/${vdd}V"
+      if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
+        si_set_add "request-${stem}.json" "report-${stem}.json" "${desc}"
+      else
+        si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" \
+          "${desc} (3 points, one fleet job)"
+      fi
+    fi
+  done 3< "${manifest}"
   if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
     si_set_dispatch "${PEX_BATCH_SET_OUTDIR:-batch-set}" "${PEX_BATCH_MAX_IN_FLIGHT}" || true
   fi
 
-  for label in "${CORNER_LABELS[@]}"; do
-    for v in "${VDDS[@]-}"; do
-      vid="$(pex_supply_vid "${v}")"
-      sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${label}${vid}.spice" \
-        > "${WORK}/body-fixed-${label}${vid}.spice"
-      python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${label}${vid}.json" \
-        "${FIXUP_UNBOUND[@]}" --body "${WORK}/body-fixed-${label}${vid}.spice" \
-        --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
-        --decks-out "${WORK}/decks-fixed-${label}${vid}" \
-        -o "${WORK}/report-${label}${vid}-fixed.json"
-    done
-  done
+  while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
+    if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
+      echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
+      return 1
+    fi
+    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${stem}.spice" \
+      > "${WORK}/body-fixed-${stem}.spice"
+    python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${stem}.json" \
+      "${FIXUP_UNBOUND[@]}" --body "${WORK}/body-fixed-${stem}.spice" \
+      --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --decks-out "${WORK}/decks-fixed-${stem}" \
+      -o "${WORK}/report-${stem}-fixed.json"
+  done 3< "${manifest}"
 
   pex_merge_shards "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" "${WORK}" \
-    "${WORK}/report-merged.json"
+    "${WORK}/report-merged.json" "${manifest}"
 }
 
 # pex_record_mint REPORT

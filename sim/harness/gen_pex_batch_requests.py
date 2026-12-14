@@ -6,10 +6,13 @@ Shared by the closed-loop-{vref-pvt,psrr,zout}-pex and core-open-loop-bias-pex
 process corner (the runner image's klt carries one model library and SG13G2's
 corner set spans three per-device-family files, klayout-tools#2668); with
 --supplies, one per (process x supply) so the supply rides in a per-supply body
-variant, optionally seeded from a committed record (--seed-csv).
+variant, optionally seeded from a committed record (--seed-csv). Also writes
+`manifest.tsv` (`<process>\\t<supply or ->\\t<stem>`) so dispatch, fixup, and
+merge consume the generator's exact stems and physical supplies (#924).
 """
 import argparse
 import json
+import math
 import pathlib
 
 import klt_corner_bundle as bundle
@@ -50,16 +53,34 @@ def main() -> None:
     ap.add_argument("--seed-csv", default=None)
     a = ap.parse_args()
 
+    out = pathlib.Path(a.work)
+    manifest = out / "manifest.tsv"
+    manifest.unlink(missing_ok=True)
+    supplies = a.supplies if a.supplies is not None else [None]
+    if a.supplies is not None:
+        seen_vids: dict[str, float] = {}
+        for vdd in a.supplies:
+            if not math.isfinite(vdd):
+                raise SystemExit(f"gen_pex_batch_requests: supply must be finite (got {vdd!r})")
+            vid = f"{vdd:.2f}".replace(".", "p")
+            if vid in seen_vids:
+                raise SystemExit(
+                    f"gen_pex_batch_requests: supplies {seen_vids[vid]} and {vdd} "
+                    f"collide on shard suffix {vid!r}"
+                )
+            seen_vids[vid] = vdd
+
     seeds = load_seeds(a.seed_csv) if a.seed_csv else {}
 
     body_tmpl = pathlib.Path(a.body_template)
     base = json.loads(pathlib.Path(a.request_template).read_text())
     models_dir = f"{a.lib_root}/{a.pdk}/libs.tech/ngspice/models"
-    out = pathlib.Path(a.work)
 
+    rows: list[str] = []
     for label, (hbt, mos, res) in bundle.CORNER_SECTIONS.items():
-        for vdd in (a.supplies if a.supplies is not None else [None]):
+        for vdd in supplies:
             vid = "" if vdd is None else "-" + f"{vdd:.2f}".replace(".", "p")
+            stem = f"{label}{vid}"
             mapping = {"@@OSDI_DIR@@": a.osdi, "@@PEX_BODY@@": "pex_body.inc"}
             where = f"Corner: {label}"
             if vdd is not None:
@@ -77,7 +98,7 @@ def main() -> None:
 .lib "{models_dir}/cornerMOShv.lib" {mos}
 .lib "{models_dir}/cornerRES.lib" {res}
 """
-            body = out / f"body-{label}{vid}.spice"
+            body = out / f"body-{stem}.spice"
             body.write_text(fill_deck(text, mapping, "body"))
             req = json.loads(fill_deck(json.dumps(base), {
                 "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": "UNUSED-BATCH"}, "request"))
@@ -85,8 +106,10 @@ def main() -> None:
             req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
             req["corners"]["process"] = [hbt]
             req["batch"] = {"provision_script_path": a.provision_script}
-            (out / f"request-{label}{vid}.json").write_text(
+            (out / f"request-{stem}.json").write_text(
                 fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
+            rows.append(f"{label}\t{'-' if vdd is None else vdd}\t{stem}")
+    manifest.write_text("\n".join(rows) + ("\n" if rows else ""))
     print("per-variant requests written" if a.supplies is not None else "per-process requests written")
 
 

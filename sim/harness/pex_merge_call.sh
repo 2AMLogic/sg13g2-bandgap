@@ -16,30 +16,13 @@
 # the expected supplies come from the template's supply_v axis.
 #
 # Source this file; then call
-#   pex_merge_shards REQUEST_TEMPLATE REPORT_DIR OUTPUT
+#   pex_merge_shards REQUEST_TEMPLATE REPORT_DIR OUTPUT [SHARD_PLAN]
 # with HARNESS_DIR and CORNER_LABELS[] set, plus VDDS[] for per-supply benches.
-# Shard i is REPORT_DIR/report-<label>-<vid>-fixed.json (vid = pex_supply_vid
-# VDD), or REPORT_DIR/report-<label>-fixed.json when VDDS is unset.
-# pex_supply_vid is the one spelling of a supply's shard suffix: the generator
-# names by it, and pex_runner.sh's dispatch and fixup loops file their
-# requests and reports under it too (#899).
-
-# pex_supply_vid VDD -> the suffix a per-supply shard is filed under: "-" plus
-# the supply at two decimals with '.' as 'p' (3.3 -> -3p30), or "" for an
-# empty VDD (a native supply sweep's per-process shard). The generator's own
-# rule (gen_pex_batch_requests.py parses --supplies as floats and names by
-# f"{vdd:.2f}"), so every stage finds the generator's shard however the
-# runner's VDDS spells the value (3.3 or 3.30, #899). C locale: a ',' decimal
-# point must not leak into a name. A token that is not a number is a
-# diagnostic on stderr and status 1, never a shard name (printf answers 0.00
-# with its own error).
-pex_supply_vid() {  # VDD
-  local vdd="$1" dec
-  [[ -n "${vdd}" ]] || return 0
-  dec="$(LC_ALL=C printf '%.2f' "${vdd}" 2>/dev/null)" || dec=""
-  [[ -n "${dec}" ]] || { echo "pex_supply_vid: '${vdd}' is not a supply voltage" >&2; return 1; }
-  printf '%s' "-${dec//./p}"
-}
+# gen_pex_batch_requests.py writes SHARD_PLAN (default: REPORT_DIR/manifest.tsv)
+# with `<process>\t<supply or ->\t<stem>` rows for every request it generated
+# (#924). Expected process, temperature, and supply axes stay independent of
+# that plan (derived from REQUEST_TEMPLATE, CORNER_LABELS[], and VDDS[]) so
+# missing rows or reports still fail grid validation.
 
 # Print "<csv processes> <csv temps>" from a request template's corners.
 pex_request_axes() {  # $1 = request template json
@@ -65,9 +48,11 @@ PY
 }
 
 # Print the merger argv (one argument per line) for the declared grid.
-pex_merge_args() {  # $1 = request template, $2 = report dir, $3 = output
-  local axes procs temps label vdd vid csv_vdds
-  local native_supply=0
+pex_merge_args() {  # $1 = request template, $2 = report dir, $3 = output, [$4 = shard plan]
+  local axes procs temps label vdd stem extra csv_vdds
+  local plan="${4:-$2/manifest.tsv}"
+  local native_supply=0 count=0
+  local -a specs=()
   [[ -z "${VDDS[*]-}" ]] && native_supply=1
   axes="$(pex_request_axes "$1")" || return 1
   procs="${axes% *}"
@@ -81,23 +66,45 @@ pex_merge_args() {  # $1 = request template, $2 = report dir, $3 = output
   else
     csv_vdds="$(IFS=,; echo "${VDDS[*]}")"
   fi
-  printf '%s\n' -o "$3" --expect-process "${procs}" \
-    --expect-supplies "${csv_vdds}" "--expect-temps=${temps}"
-  for label in "${CORNER_LABELS[@]}"; do
-    if [[ ${native_supply} -eq 1 ]]; then
-      echo "${label}=$2/report-${label}-fixed.json"
-      continue
+  if [[ ! -r "${plan}" ]]; then
+    echo "pex_merge_args: shard plan not found: ${plan}" >&2
+    return 1
+  fi
+  while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
+    if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
+      echo "pex_merge_args: malformed shard plan row in ${plan}" >&2
+      return 1
     fi
-    for vdd in "${VDDS[@]}"; do
-      vid="$(pex_supply_vid "${vdd}")"
-      echo "${label}@${vdd}=$2/report-${label}${vid}-fixed.json"
-    done
-  done
+    if [[ ${native_supply} -eq 1 ]]; then
+      if [[ "${vdd}" != "-" ]]; then
+        echo "pex_merge_args: shard plan ${plan} specifies supply '${vdd}' for native-supply bench" >&2
+        return 1
+      fi
+      specs+=("${label}=$2/report-${stem}-fixed.json")
+    else
+      if [[ "${vdd}" == "-" ]]; then
+        echo "pex_merge_args: shard plan ${plan} omits supply for per-supply bench" >&2
+        return 1
+      fi
+      specs+=("${label}@${vdd}=$2/report-${stem}-fixed.json")
+    fi
+    count=$((count + 1))
+  done 3< "${plan}"
+  if [[ ${count} -eq 0 ]]; then
+    echo "pex_merge_args: shard plan is empty: ${plan}" >&2
+    return 1
+  fi
+  printf '%s\n' -o "$3" --expect-process "${procs}" \
+    --expect-supplies "${csv_vdds}" "--expect-temps=${temps}" "${specs[@]}"
 }
 
-pex_merge_shards() {  # $1 = request template, $2 = report dir, $3 = output
-  local args
-  mapfile -t args < <(pex_merge_args "$1" "$2" "$3") || return 1
-  [[ ${#args[@]} -gt 0 ]] || return 1
+pex_merge_shards() {  # $1 = request template, $2 = report dir, $3 = output, [$4 = shard plan]
+  local raw line
+  local -a args=()
+  raw="$(pex_merge_args "$1" "$2" "$3" "${4-}")" || return $?
+  [[ -n "${raw}" ]] || return 1
+  while IFS= read -r line; do
+    args+=("${line}")
+  done <<< "${raw}"
   python3 "${HARNESS_DIR}/merge_batch_shards.py" "${args[@]}"
 }

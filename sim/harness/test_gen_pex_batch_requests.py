@@ -223,15 +223,101 @@ class GenPexBatchRequestsTests(unittest.TestCase):
 
     def test_supply_spelling_does_not_change_the_shard_names(self) -> None:
         """3.3 and 3.30 are one supply: argparse's float and f"{vdd:.2f}" name
-        the shard 3p30 either way -- the spelling the shell stages share
-        through pex_merge_call.sh's pex_supply_vid (issue #899), which used to
-        turn the raw token into 3p3."""
-        listings = [sorted(p.name for p in self.run_gen(spelling, body=BODY_SUPPLY).iterdir())
-                    for spelling in (("3.3", "3.63"), ("3.30", "3.630"))]
+        the shard 3p30 either way, and both spellings write identical shard
+        plans."""
+        works = [self.run_gen(spelling, body=BODY_SUPPLY)
+                 for spelling in (("3.3", "3.63"), ("3.30", "3.630"))]
+        listings = [sorted(p.name for p in w.iterdir()) for w in works]
         self.assertEqual(listings[0], listings[1])
+        self.assertEqual((works[0] / "manifest.tsv").read_text(),
+                         (works[1] / "manifest.tsv").read_text())
         self.assertIn("request-typ-3p30.json", listings[0])
         self.assertIn("body-wcs-3p63.spice", listings[0])
         self.assertFalse([name for name in listings[0] if name.endswith(("-3p3.spice", "-3p6.spice"))])
+
+    def test_shard_plan_records_process_supply_and_exact_stem(self) -> None:
+        """Issue #924: the generator writes process, optional physical supply,
+        and exact stem for every request it generates, including 3.005 whose
+        Python two-decimal stem (3p00) disagreed with shell printf (3p01)."""
+        per_process = self.run_gen()
+        self.assertEqual(
+            (per_process / "manifest.tsv").read_text().splitlines(),
+            [f"{label}\t-\t{label}" for label in bundle.CORNER_SECTIONS],
+        )
+
+        per_supply = self.run_gen(SUPPLIES, body=BODY_SUPPLY)
+        self.assertEqual(
+            (per_supply / "manifest.tsv").read_text().splitlines(),
+            [
+                f"{label}\t{vdd}\t{label}-{f'{vdd:.2f}'.replace('.', 'p')}"
+                for label in bundle.CORNER_SECTIONS
+                for vdd in SUPPLIES
+            ],
+        )
+
+        halfway = self.run_gen(("3.005",), body=BODY_SUPPLY)
+        self.assertEqual(
+            (halfway / "manifest.tsv").read_text().splitlines(),
+            [f"{label}\t3.005\t{label}-3p00" for label in bundle.CORNER_SECTIONS],
+        )
+        self.assertTrue((halfway / "request-typ-3p00.json").is_file())
+        self.assertIn("Vdd vdd 0 3.005\n", (halfway / "body-typ-3p00.spice").read_text())
+
+    def test_reused_work_dir_replaces_and_clears_stale_shard_plan(self) -> None:
+        """Re-running into a reused work dir replaces manifest.tsv with only
+        the current invocation's rows; a failed run clears any prior plan."""
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        (tmp / "req.tmpl").write_text(json.dumps(REQUEST))
+        (tmp / "body.tmpl").write_text(BODY_SUPPLY)
+        work = tmp / "work"
+        work.mkdir()
+
+        def invoke(supplies, body_path=None):
+            argv = [
+                "--request-template", str(tmp / "req.tmpl"),
+                "--body-template", str(body_path or (tmp / "body.tmpl")),
+                "--lib-root", LIB_ROOT,
+                "--provision-script", "/p.sh",
+                "--pdk", PDK,
+                "--work", str(work),
+                "--osdi", OSDI,
+                "--supplies", *map(str, supplies),
+            ]
+            old, sys.argv = sys.argv, ["gen_pex_batch_requests.py", *argv]
+            try:
+                gen.main()
+            finally:
+                sys.argv = old
+
+        invoke(("2.97", "3.30", "3.63"))
+        self.assertEqual(len((work / "manifest.tsv").read_text().splitlines()),
+                         3 * len(bundle.CORNER_SECTIONS))
+        invoke(("3.005",))
+        self.assertEqual(
+            (work / "manifest.tsv").read_text().splitlines(),
+            [f"{label}\t3.005\t{label}-3p00" for label in bundle.CORNER_SECTIONS],
+        )
+        self.assertTrue((work / "request-typ-2p97.json").is_file())
+
+        bad_body = tmp / "bad.tmpl"
+        bad_body.write_text(BODY_SUPPLY + "@@UNKNOWN_TOKEN@@\n")
+        with self.assertRaises(SystemExit):
+            invoke(("3.30",), body_path=bad_body)
+        self.assertFalse((work / "manifest.tsv").exists())
+
+    def test_colliding_and_non_finite_supplies_are_refused(self) -> None:
+        for name, supplies in (
+            ("nan", ("nan",)),
+            ("inf", ("inf",)),
+            ("same-value-spellings", ("3.3", "3.30")),
+            ("two-decimal-collision", ("3.001", "3.004")),
+        ):
+            with self.subTest(name):
+                with self.assertRaises(SystemExit):
+                    self.run_gen(supplies, body=BODY_SUPPLY)
+                self.assertEqual(list(self.work.glob("request-*.json")), [])
+                self.assertFalse((self.work / "manifest.tsv").exists())
 
     def test_unknown_body_token_is_refused(self) -> None:
         """A typo the private substitution left in every body (issue #818): the
