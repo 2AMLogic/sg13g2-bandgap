@@ -13,8 +13,15 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-16
+
+- **PR #928**: chore(loom): resync installed Loom to v0.20.144
+- **PR #927**: chore(loom): resync installed Loom to v0.20.136
+
 ### 2026-12-14
 
+- **PR #926**: fix: drive PEX dispatch, fixup, and merge from generated shard plan
+- **Issue #924** (closed): Use the generated PEX shard plan in dispatch, fixup, and merge
 - **PR #923**: docs(guide): update comment-posting reference path in pinned skill
 - **Issue #922** (closed): Update the pinned Guide link to the relocated comment-posting reference
 
@@ -566,12 +573,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 - **PR #357**: refactor(ci): single-source path containment and sha256 pin check in _ci_common
 - **Issue #356** (closed): Consolidate duplicated sha256-pin validation in CI evidence checkers
-
-### 2026-10-16
-
-- **PR #350**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #347**: Bump Repo Skills 0.19.5 -> 0.24.1
 
