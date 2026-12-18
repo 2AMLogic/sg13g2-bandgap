@@ -15,6 +15,7 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-16
 
+- **PR #930**: Bump Repo Skills 0.27.3 -> 0.29.20
 - **PR #928**: chore(loom): resync installed Loom to v0.20.144
 - **PR #927**: chore(loom): resync installed Loom to v0.20.136
 
