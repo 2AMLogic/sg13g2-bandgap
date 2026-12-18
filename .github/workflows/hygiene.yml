@@ -144,9 +144,10 @@ jobs:
 
       - name: Pinned-binary installer self-test
         # Issue #932: proves the installer below retries a refused-then-serving
-        # loopback endpoint and fails closed — nothing executable, run or on
-        # PATH — on persistent refusal, a checksum mismatch or a binary that
-        # does not run. Loopback HTTP only; no external network.
+        # loopback endpoint; that a failed download or checksum mismatch
+        # leaves nothing executable, run or on PATH; and that a verified binary
+        # whose --version fails (it was run, from staging) is never installed
+        # as DEST. Loopback HTTP only; no external network.
         run: python3 .github/scripts/test_install_pinned_binary.py
 
       - name: Install pinned loom-daemon for the Guide suites

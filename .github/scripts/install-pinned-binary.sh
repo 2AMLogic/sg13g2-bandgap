@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
 # Installs a pinned release binary for the rest of a CI job: downloads it
-# with a bounded retry, checks it against its pinned sha256, and only then
-# makes it executable, runs it and puts its directory on PATH.
+# with a bounded retry, checks it against its pinned sha256, makes the staged
+# file executable and runs it, and only once that succeeds moves it into place
+# and puts its directory on PATH.
 #
 # Usage: install-pinned-binary.sh URL SHA256 DEST [--attempts N] [--delay SECONDS]
 #   DEST        the file the verified binary is installed as
 #   --attempts  total download attempts before giving up (default 5)
 #   --delay     seconds to wait between attempts (default 5)
 # $GITHUB_PATH, when set, receives DEST's directory once the binary is verified.
-# Exit status: 0 once the verified binary is installed and `DEST --version`
-# succeeds; 1 otherwise (every attempt failed, the digest did not match the
-# pin, the binary did not run, or an argument is unusable). A failure leaves
-# no DEST behind: nothing unverified is made executable, run or put on PATH.
+# Exit status: 0 once the verified binary's `--version` succeeds and it is
+# installed as DEST; 1 otherwise. Two kinds of failure differ in what ran:
+#   - every attempt failed, the digest did not match the pin, or an argument is
+#     unusable: nothing unverified was made executable or run;
+#   - the digest matched but the staged binary's `--version` exited nonzero: the
+#     verified file was executed once, from its staging path.
+# Either way DEST is left exactly as it was (absent, or the previous binary on
+# a reinstall) and nothing is put on PATH. DEST may be a bare filename; it is
+# resolved against the current directory, and PATH is never searched for it.
 #
 # Every download failure is retried, not only curl's "transient" set: curl's
 # own --retry skips the low-level connection errors (exit 7, "Failed to
@@ -47,9 +53,10 @@ done
 [[ "$attempts" =~ ^[1-9][0-9]*$ ]] || die "--attempts must be a positive integer (got '$attempts')"
 [[ "$delay" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "--delay must be a number of seconds (got '$delay')"
 bin_dir=$(dirname -- "$dest")
-part=$dest.part
-
 mkdir -p -- "$bin_dir"
+bin_dir=$(cd -- "$bin_dir" && pwd -P)
+dest=$bin_dir/$(basename -- "$dest")
+part=$dest.part
 trap 'rm -f -- "$part"' EXIT
 
 attempt=1
@@ -73,11 +80,11 @@ got=${got%% *}
 [ "$got" = "$want" ] || die "sha256 mismatch for $url: pinned $want, downloaded $got"
 echo "$dest: sha256 OK"
 
-mv -f -- "$part" "$dest"
-chmod +x -- "$dest"
+chmod +x -- "$part"
 rc=0
-"$dest" --version || rc=$?
-[ "$rc" -eq 0 ] || die "$dest --version exited $rc"
+"$part" --version || rc=$?
+[ "$rc" -eq 0 ] || die "verified binary $dest: --version exited $rc; $dest left unchanged"
+mv -f -- "$part" "$dest"
 
 if [ -n "${GITHUB_PATH:-}" ]; then
   echo "$bin_dir" >> "$GITHUB_PATH"

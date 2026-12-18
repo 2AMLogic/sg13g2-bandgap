@@ -234,7 +234,44 @@ def main() -> int:
         expect("the binary's own failure is surfaced",
                "--version" in out and "cannot start" in out, out)
         expect("the binary was run after verification", sb.ran_with() == "--version\n")
+        expect("DEST does not exist and nothing is executable in the install dir",
+               sb.nothing_installed())
         expect("$GITHUB_PATH is untouched", sb.path_untouched())
+
+        print("case 5b: a verified binary that does not start, over a previous install")
+        sb = Sandbox(root / "broken-reinstall")
+        sb.bin.mkdir()
+        sb.dest.write_bytes(FIXTURE)
+        sb.dest.chmod(0o755)
+        port = refused_port()
+        server = Endpoint(port, BROKEN)
+        rc, out = sb.install(f"http://127.0.0.1:{port}/loom-daemon", BROKEN_PIN)
+        server.shutdown()
+        server.server_close()
+        expect("the install fails", rc == 1, f"rc={rc}\n{out}")
+        expect("the previous binary is still in place, executable and unchanged",
+               sb.installed(FIXTURE))
+        expect("no staging file is left behind", not Path(f"{sb.dest}.part").exists())
+        expect("$GITHUB_PATH is untouched", sb.path_untouched())
+
+        print("case 5c: a bare DEST filename is run from the current directory, not PATH")
+        sb = Sandbox(root / "bare")
+        port = refused_port()
+        server = Endpoint(port, FIXTURE)
+        env = dict(os.environ, INSTALL_TEST_MARKER=str(sb.marker), GITHUB_PATH=str(sb.path_file),
+                   no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
+        proc = subprocess.run([str(INSTALLER), f"http://127.0.0.1:{port}/loom-daemon", PIN,
+                               "bare-dest-fixture"], cwd=sb.bin.parent, env=env, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=WAIT)
+        server.shutdown()
+        server.server_close()
+        bare = sb.bin.parent / "bare-dest-fixture"
+        expect("the install succeeds", proc.returncode == 0, f"rc={proc.returncode}\n{proc.stdout}")
+        expect("the binary is installed executable and byte-identical",
+               bare.is_file() and os.access(bare, os.X_OK) and bare.read_bytes() == FIXTURE)
+        expect("the absolute install directory is appended to $GITHUB_PATH",
+               sb.path_file.read_text(encoding="utf-8")
+               == f"/pre/existing\n{sb.bin.parent.resolve()}\n")
 
         print("case 6: no $GITHUB_PATH is set (a local run)")
         sb, rc, out, _ = run("no-path", FIXTURE, PIN, serving="up_front", path_file=False)

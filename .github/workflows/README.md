@@ -34,9 +34,11 @@ sky130-comparator#332.
   `install-pinned-binary.sh`, which the `hygiene` job uses to download the
   pinned daemon (issue #932). Against a loopback HTTP endpoint: a
   refused-then-serving connection is retried (the reported flake, `curl: (7)`)
-  and then installs; persistent refusal, a checksum mismatch or a binary that
-  does not run fails the job with nothing made executable, run or put on
-  `PATH`. Stdlib only; no network beyond the loopback interface.
+  and then installs; persistent refusal or a checksum mismatch fails the job
+  with nothing made executable, run or put on `PATH`; a checksum-verified
+  binary whose `--version` fails was executed once from staging, and fails the
+  job without replacing `DEST` or touching `PATH`. A bare `DEST` filename is
+  resolved to the current directory, not searched on `PATH`. Stdlib only; no network beyond the loopback interface.
 - **`.github/scripts/check-decision-records.sh`** — every file in
   `spec/decision-records/*.md` (other than `TEMPLATE.md` itself) has the
   structure `TEMPLATE.md` requires: a `# NNNN: <title>` heading, the
