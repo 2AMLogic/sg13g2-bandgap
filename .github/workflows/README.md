@@ -30,6 +30,13 @@ sky130-comparator#332.
   assertions need it). The pin list is the single source: an empty selection,
   a missing file or a nonzero exit fails the job. Expected-red upstream suites
   are not run.
+- **`.github/scripts/test_install_pinned_binary.py`** — self-test of
+  `install-pinned-binary.sh`, which the `hygiene` job uses to download the
+  pinned daemon (issue #932). Against a loopback HTTP endpoint: a
+  refused-then-serving connection is retried (the reported flake, `curl: (7)`)
+  and then installs; persistent refusal, a checksum mismatch or a binary that
+  does not run fails the job with nothing made executable, run or put on
+  `PATH`. Stdlib only; no network beyond the loopback interface.
 - **`.github/scripts/check-decision-records.sh`** — every file in
   `spec/decision-records/*.md` (other than `TEMPLATE.md` itself) has the
   structure `TEMPLATE.md` requires: a `# NNNN: <title>` heading, the
@@ -200,6 +207,7 @@ ngspice, no PDK), runnable locally the same way CI runs them:
 .github/scripts/check-decision-records.sh
 .github/scripts/check-repo-structure.sh
 python3 .github/scripts/test_check_evidence_formats.py
+python3 .github/scripts/test_install_pinned_binary.py
 python3 sim/tools/test_gen_pex_netlist_body.py
 python3 sim/loop-gain-phase-margin/tools/test_solve_quality.py
 python3 sim/harness/test_harness_runners.py
