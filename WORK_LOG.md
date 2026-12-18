@@ -15,6 +15,7 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-16
 
+- **PR #930**: Bump Repo Skills 0.27.3 -> 0.29.20
 - **PR #928**: chore(loom): resync installed Loom to v0.20.144
 - **PR #927**: chore(loom): resync installed Loom to v0.20.136
 
@@ -561,16 +562,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
 - **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
 - **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
-
-### 2026-10-18
-
-- **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards
-- **Issue #360** (closed): Consolidate PEX klt-sim batch runners: zout-pex duplicates psrr-pex, three bypass pex_merge_call.sh
-- **PR #353**: feat(lvs): grade bandgap_top with the PDK LVS runset for T1 items 4 and 11
-- **Issue #352** (closed): layout: close T1 items 4 and 11 with a klayout-runset LVS report (PDK runset recognizes NPN13G2)
-
-### 2026-10-17
-
-- **PR #357**: refactor(ci): single-source path containment and sha256 pin check in _ci_common
-- **Issue #356** (closed): Consolidate duplicated sha256-pin validation in CI evidence checkers
 
