@@ -37,6 +37,10 @@ refused run leaves no header-only file on disk either (issue #536): the
 derivation is checked before the companion path is opened, so a refusal
 never creates the file and leaves an earlier run's derivation untouched.
 
+Only the derivation is this module's own: the grid constants, the CSV writer
+and the command line are shared with the box method through
+`boxtc_companion.py` (issue #807).
+
 Usage (the shell side is `pex_endpoint_tc_companion` in
 sim/harness/pex_vref_runner.sh, which picks the newest minted record):
 
@@ -45,20 +49,16 @@ sim/harness/pex_vref_runner.sh, which picks the newest minted record):
 
 from __future__ import annotations
 
-import argparse
-import csv
 import sys
 from pathlib import Path
 
-from boxtc_companion import key_summary
-
-#: The -40..125 degC grid both endpoint benches sweep, in degC. The committed
-#: companions' disclosure names it; it is the formula's denominator span.
-SPAN_C = 165
-
-#: Grid axes, in the committed companions' row order.
-CORNERS = ("typ", "bcs", "wcs", "sf", "fs")
-VDDS = ("2.97", "3.30", "3.63")
+from boxtc_companion import (
+    CORNERS,
+    SPAN_C,
+    VDDS,
+    run_companion_cli,
+    write_companion_csv,
+)
 
 #: The three endpoint temperatures, as the committed records write them.
 TEMPS = ("-40", "27", "125")
@@ -96,47 +96,22 @@ def companion_rows(rows: list[dict]) -> list[list]:
     return out
 
 
-def _write_rows(dst: Path, body: list[list]) -> None:
-    """Write the header and `body` rows to `dst`."""
-    with dst.open("w", newline="") as fh:
-        w = csv.writer(fh, lineterminator="\n")
-        w.writerow(HEADER)
-        for row in body:
-            w.writerow(row)
-
-
 def write_companion(src: Path, dst: Path) -> list[list]:
     """Derive `dst` from the minted record `src`; returns the rows written."""
-    with src.open() as fh:
-        rows = list(csv.DictReader(fh))
-    body = companion_rows(rows)
-    _write_rows(dst, body)
-    return body
+    return write_companion_csv(src, dst, HEADER, companion_rows)
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("record", type=Path, help="the minted record CSV")
-    ap.add_argument("companion", type=Path, help="the -tc.csv to write")
-    args = ap.parse_args(argv)
-    with args.record.open() as fh:
-        rows = list(csv.DictReader(fh))
-    body = companion_rows(rows)
-    if not body:
-        # A header-only CSV must not be blessed with exit 0 (#510) nor
-        # land on disk (#536): refuse before the destination is opened,
-        # so a prior companion is never touched.
-        if not rows:
-            raise SystemExit(
-                f"tc companion: {args.record} carries no rows; "
-                f"{args.companion} is header-only")
-        raise SystemExit(
-            f"tc companion: {args.companion} is header-only: every "
-            f"(corner, vdd, temp) group missed the grid; keys the record "
-            f"carried: {key_summary(rows, ('corner_label', 'vdd_v', 'temp_c'))}")
-    _write_rows(args.companion, body)
-    print(f"tc companion: {args.companion}")
-    return 0
+    return run_companion_cli(
+        argv,
+        description=__doc__.splitlines()[0],
+        label="tc companion",
+        companion_kind="-tc.csv",
+        header=HEADER,
+        derive=companion_rows,
+        key_fields=("corner_label", "vdd_v", "temp_c"),
+        group_keys="(corner, vdd, temp)",
+    )
 
 
 if __name__ == "__main__":

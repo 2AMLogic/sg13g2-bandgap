@@ -8,8 +8,8 @@
   "top": "sg13cmos5l_bandgap_startup",
   "dbu_um": 0.001,
   "netlist_path": "sg13cmos5l-bandgap_startup.extracted.spice",
-  "netlist_sha256": "e75fc8c4c06a83f4aa1480828d84a746e4c71ff1e6910e50e4bd05abf17ffdb8",
-  "netlist_normalized_sha256": "174c16aa42681ceb9f54ff06bf30b06c04ab2a8422962f0e6cbfaeb3426eefcf",
+  "netlist_sha256": "6a36c736cfa58dd2a44881be23e1399cb7a0d9887f9c1871a099a954456e1725",
+  "netlist_normalized_sha256": "86c78e56a14545dcc10f86dc485b8a0c39dad304582f661b2628214c201cd7dd",
   "status": "extracted",
   "device_count": 3,
   "net_count": 6,
@@ -103,11 +103,11 @@
         "w": "vsubs"
       },
       "params": {
-        "r_ohm": 1999501.666667,
-        "l_um": 1411.3,
+        "r_ohm": 1994628.333333,
+        "l_um": 1407.86,
         "w_um": 1.0,
-        "area_um2": 1411.3,
-        "perimeter_um": 2824.6
+        "area_um2": 1407.86,
+        "perimeter_um": 2817.72
       },
       "instance_path": []
     }
@@ -248,7 +248,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -256,7 +256,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:38f98a4b307e5711cd29e01d8b934a8cec199b3a9ab477c0d80d34a5df76303c",
+      "content_hash": "sha256:67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
       "role": "layout"
     }
   },
@@ -271,13 +271,13 @@
   "timing": {
     "stages": {
       "read_layout": 0.0,
-      "device_extraction": 0.011,
+      "device_extraction": 0.01,
       "diagnostics": 0.0,
       "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.093,
-    "unattributed_seconds": 0.081
+    "total_seconds": 0.085,
+    "unattributed_seconds": 0.075
   }
 }

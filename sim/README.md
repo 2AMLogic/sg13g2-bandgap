@@ -38,9 +38,10 @@ That file carries **two distinct SG13CMOS5L pins; do not conflate them**
   matching `klayout-tools`' `scripts/fetch-ihp-sg13cmos5l.sh`
   (klayout-tools#2720, which re-pointed it from the now-archived standalone
   repo). Only the pin file/text was checked for consistency with that script;
-  the tarball was not downloaded or hashed here. **No record in this tree
-  was generated with this pin**, and its runtime compatibility is
-  **unverified**.
+  the tarball was not downloaded or hashed here. **No 45-point grid record
+  in this tree was generated with this pin** (one single-corner record was:
+  [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md),
+  issue #917), and its runtime compatibility is **unverified**.
 - **Historical pin** (what every existing `sim/sg13cmos5l-*/` record was
   actually generated against): the standalone `IHP-GmbH/ihp-sg13cmos5l`
   repository, branch `main`, commit
@@ -720,10 +721,11 @@ whichever of those trackers owns them.
   topology `closed-loop-vref-pvt` uses, but measuring total `vdd` current
   (`i(Vvdd)`, held and re-checked at both `t=2ms` and `t=3ms` to confirm it
   has genuinely stopped moving) instead of `vref`'s DC value. 45/45 PVT
-  points PASS; settled Iq ranges 19.98-42.37 µA, rising with temperature and
-  supply as expected for a `VBE`-referenced bias network — not a claim
-  against `spec/porting-plan.md` §6's still-unratified `Iq < 50 µA` draft
-  target (#125); see that experiment's README for the full disclaimer.
+  points PASS on the newest record; since #629 the run grades the ratified
+  `Iq < 50 µA` row itself, and that record (`20261127-000000-b092b294`)
+  ships the graded `iq_avg_a` signed, so the envelope's value, limit and
+  margin re-derive each other — see that experiment's README for the
+  measured band and the sign convention.
 - **[`startup-time-to-release/`](startup-time-to-release/README.md)** — a
   direct follow-up to `closed-loop-startup` (epic #4's T1 checklist item 5):
   PR #128's EE-key review found no committed testbench reports an explicit
@@ -968,6 +970,6 @@ package for `noble` (the same fetch-and-verify pattern already used for the
 its own `openvaf-r` invocations only. The pin (package URL, sha256,
 release codename) is embedded in `build-osdi.sh` itself, alongside the
 `openvaf-r` asset pins; `sim/tools/build-osdi.sh --print-pins` prints them
-as JSON. If `dpkg-deb` is not on `PATH`, `build-osdi.sh` falls back to
-printing the exact copy-pasteable manual workaround rather than failing
-silently.
+as JSON. If the extracted library is absent from the cache and `dpkg-deb`
+is missing from `PATH`, install the package that provides `dpkg-deb`
+(`dpkg` on Debian/Ubuntu), then rerun `sim/tools/build-osdi.sh`.

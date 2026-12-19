@@ -49,6 +49,9 @@ jobs:
       - name: Evidence directories follow README.md convention
         run: .github/scripts/check-repo-structure.sh
 
+      - name: Tracker suite rejects an unusable mock GitHub CLI
+        run: python3 .github/scripts/test_tracker_state_fixture.py
+
       - name: Evidence-format checker self-test
         # Runs first: a format checker that cannot fail is indistinguishable
         # from no checker at all, so prove it still rejects each defect class
@@ -79,17 +82,38 @@ jobs:
         # lvs_reference imports no klayout.
         run: python3 layout/test_lvs_reference.py
 
+      - name: PDK-convention serpentine self-test
+        # Issue #907: every folded poly resistor must draw so that the
+        # (w, l, b, ps) the IHP LVS runset reports reproduce the schematic's
+        # l under the PDK compact model. Checks the plan and geometry for
+        # R1/R2/RPU (both PDK variants) and the trim unit, with #173's
+        # corner-squares-in-the-legs fold as a known-bad control. Stdlib only
+        # -- serpentine imports no klayout.
+        run: python3 layout/test_serpentine.py
+
       - name: Loop-gain solve-quality gate self-test
         # Issue #297: the guard that stops numerically corrupted AC solves
         # (#289's 36.3 / 43.9 deg artifacts) from being recorded as evidence.
         # Replays committed responses read-only; temp dirs for anything else.
         run: python3 sim/loop-gain-phase-margin/tools/test_solve_quality.py
 
+      - name: klt-sim shell runner and submission identity self-test
+        run: python3 sim/harness/test_harness_runners.py
+
       - name: klt-sim harness transformer self-test
         # Issue #297: shard merge, batch-report deck fixup, PVT derived
         # columns + closed-loop verdict, and the evidence adapter's record
         # shaping -- the transforms whose output becomes append-only evidence.
         run: python3 sim/harness/test_harness_transformers.py
+
+      - name: TC companion self-test
+        # Issues #465 / #496 / #510: the box-method and endpoint-method TC
+        # companions (boxtc_companion.py, tc_companion.py) -- committed
+        # companions regenerate byte-for-byte, the formula's parts, the
+        # shared shell seam, and a non-zero exit when a derivation omits
+        # every group (checked through a real subprocess, #746). No
+        # simulation, no PDK.
+        run: python3 sim/harness/test_tc_companions.py
 
       - name: SG13CMOS5L klt-sim conversion self-test
         # Issue #337: corner mapping vs the legacy scripts, generated request
@@ -117,6 +141,38 @@ jobs:
       - name: closed-loop-psrr attribution probe-deck generator self-test
         # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
         run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
+
+      - name: Install pinned loom-daemon for the Guide suites
+        # Issue #797: the receipt suite's guard-hook assertions (Guide Steps 3
+        # and 5) call loom-daemon; without it 2 of 109 fail. Pinned release,
+        # sha256 checked, installed into the runner's temp dir only.
+        run: |
+          v=0.20.59
+          want=b4ce4f6d5f56f9bda7b8ec28cb80bd70f23be6f4171e67facf5f47c4dca038ff
+          mkdir -p "$RUNNER_TEMP/loom-bin"
+          curl -fsSL -o "$RUNNER_TEMP/loom-bin/loom-daemon" \
+            "https://github.com/2AMLogic/loom/releases/download/v$v/loom-daemon-x86_64-unknown-linux-gnu"
+          echo "$want  $RUNNER_TEMP/loom-bin/loom-daemon" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/loom-bin/loom-daemon"
+          "$RUNNER_TEMP/loom-bin/loom-daemon" --version
+          echo "$RUNNER_TEMP/loom-bin" >> "$GITHUB_PATH"
+
+      - name: Pinned Guide shell suites pass
+        # Issue #797: .loom/resync-ignore declares these suites must pass on
+        # every checkout; it is the single source of the list. An empty
+        # selection, a missing file or a nonzero exit fails the step.
+        run: |
+          mapfile -t suites < <(sed -n 's|^\(scripts/tests/test-guide-[A-Za-z0-9._-]*\.sh\)$|.loom/\1|p' .loom/resync-ignore)
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo "no active scripts/tests/test-guide-*.sh pins in .loom/resync-ignore" >&2
+            exit 1
+          fi
+          for s in "${suites[@]}"; do
+            echo "::group::$s"
+            [ -f "$s" ] || { echo "missing pinned suite $s" >&2; exit 1; }
+            bash "$s" || { echo "FAILED: $s" >&2; exit 1; }
+            echo "::endgroup::"
+          done
 
       - name: Self-test wiring guard self-test
         # Issue #444: hermetic temp-git-repo cases for the guard below.

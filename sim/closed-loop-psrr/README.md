@@ -324,6 +324,20 @@ and the verdict pass (`sim/harness/enrich_ac_report.py --kind psrr`) are
 alongside. On a dispatch host a multi-corner grid must go through `--batch`:
 `run_pvt_sweep.sh` (removed in #438) was deleted in #438 (recoverable from git history); there is no local grid runner.
 
+**Point definition and the as-built header (#896).** The live
+[as-built body](testbench/closed_loop_psrr.body.spice.tmpl) contains the DUT,
+`.options`, and save list. The [request](testbench/closed_loop_psrr.request.json.tmpl)
+contains the analysis and `.meas` definitions. See the schematic's
+[M2/M3 decomposition rationale](../../design/bandgap_core.sch#L153-L205),
+including the section that quantifies the electrical differences.
+
+The as-built body still cites the retired `tb_closed_loop_psrr.spice.tmpl`
+and `tb_closed_loop_vref.spice.tmpl`. Both templates are recoverable from git
+history. The attribution generator reads the as-built body for all 17 archived
+decks, including the `p12-w2` probe. The regression test compares the decks
+byte-for-byte, including comments, after normalizing the `wrdata` path.
+Issue #896 tracks the remaining as-built header update.
+
 Requires a committed `../closed-loop-startup/records/*.csv` to exist (see
 "DC bias: `.nodeset`" above) — already true in this repo; no separate
 `closed-loop-startup` run is required first.

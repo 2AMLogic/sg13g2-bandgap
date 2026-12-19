@@ -1,0 +1,109 @@
+# Work Log Archive — 2026-10
+
+Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
+
+### 2026-10-18
+
+- **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards
+- **Issue #360** (closed): Consolidate PEX klt-sim batch runners: zout-pex duplicates psrr-pex, three bypass pex_merge_call.sh
+- **PR #353**: feat(lvs): grade bandgap_top with the PDK LVS runset for T1 items 4 and 11
+- **Issue #352** (closed): layout: close T1 items 4 and 11 with a klayout-runset LVS report (PDK runset recognizes NPN13G2)
+
+### 2026-10-17
+
+- **PR #357**: refactor(ci): single-source path containment and sha256 pin check in _ci_common
+- **Issue #356** (closed): Consolidate duplicated sha256-pin validation in CI evidence checkers
+
+### 2026-10-16
+
+- **PR #350**: Bump Repo Skills 0.24.1 -> 0.24.3
+
+### 2026-10-15
+
+- **PR #347**: Bump Repo Skills 0.19.5 -> 0.24.1
+### 2026-10-13
+
+- **PR #346**: sim: convert the four SG13CMOS5L experiments to the klt sim harness (#337)
+- **Issue #337** (closed): sim: convert the four SG13CMOS5L experiments to the klt sim harness (Part of #322)
+- **PR #344**: ci: hoist duplicated checker scaffolding into _ci_common
+- **Issue #342** (closed): Simplify CI checkers: hoist duplicated manifest discovery, report printing and sha256: wrapper into _ci_common
+- **PR #343**: docs(sim): index five missing experiments, enforce index completeness
+- **Issue #341** (closed): docs: add the five unindexed sim/ experiments to sim/README.md and enforce index completeness
+- **PR #340**: sim: reject unresolved local include closures before minting snapshots
+- **Issue #333** (closed): sim: reject unresolved local include closures before minting snapshots
+- **PR #338**: sim: bind resumed batch reports to the exact submitted inputs
+- **Issue #332** (closed): sim: bind resumed batch reports to the exact submitted inputs
+- **PR #334**: sim: repair PEX batch callers missing the mandatory expected-grid arguments
+- **Issue #331** (closed): sim: repair PEX batch callers missing the mandatory expected-grid arguments
+
+### 2026-10-12
+
+- **PR #330**: sim: enforce append-only staged publication in the evidence adapter
+- **Issue #328** (closed): sim: enforce append-only staged publication in the evidence adapter
+- **PR #329**: sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **Issue #327** (closed): sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **PR #326**: ci: detect stale inputs behind the active T1 design-source audit
+- **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
+- **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
+- **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
+
+### 2026-10-09
+
+- **PR #316**: ci: detect dependency drift in the active characterization report (#315)
+- **Issue #315** (closed): ci: detect dependency drift in the active characterization summary
+- **PR #314**: design: opt-in netlist drift check (#312)
+- **Issue #312** (closed): design: add a netlist-vs-schematic drift check and fix the regen docs (trim missing, author paths embedded)
+- **PR #311**: sim: bind PEX simulation records to their consumed extraction hashes
+- **Issue #309** (closed): sim: bind PEX simulation records to their consumed extraction hashes
+
+### 2026-10-08
+
+- **PR #307**: measurements: October characterization report bound to T1 item 8 (#300)
+- **Issue #300** (closed): measurements: refresh the aggregated characterization report against the current spec and trim-bearing core, and wrap it for T1 item 8
+
+- **PR #306**: signoff: bind T1 items 1 and 10 to audited artifacts, bump klt pin to 3a75c3ae (#299)
+- **PR #305**: docs(readme): Trim-row disposition now tracked in #303
+- **PR #301**: ci: run solve-quality and harness-transformer self-tests in hygiene
+- **PR #296**: chore: pin tracker-state-comment helper as repo-owned (#295)
+- **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
+- **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
+- **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
+
+### 2026-10-04
+
+- **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)
+
+### 2026-10-03
+
+- **PR #288**: spec(0014): keep the 1-point 27 °C Trim row explicitly (no hot insertion, no CTAT knob)
+- **PR #290**: sim(loop-gain): trim-code axis of phase margin; 36.3 deg is a corrupted AC solve, accept and disclose (#271)
+- **PR #291**: sim(loop-gain): solve-quality gate and guarded 45-point record (#289)
+- **PR #292**: sim(tools): PEX netlist-body generator for bandgap_core (part of #278)
+- **Issue #289** (closed): loop-gain bench: a single AC sweep can return a numerically corrupted solve that PASSes (36.3 deg / 43.9 deg were artifacts); add a solve-quality guard
+- **Issue #285** (closed): Trim row: should the ratified 1-point 27 °C trim become 2-point (room+hot) with the CTAT knob? It is the only measured path to ±0.5%
+- **Issue #271** (closed): Trim ladder costs real loop phase margin at wcs/125C/2.97V (36.3 deg vs 88.5 deg pre-trim)
+
+### 2026-10-02
+
+- **PR #281**: docs(sim/harness): disclose the .meas 6-s.f. precision ceiling and accept it
+- **PR #283**: docs: attribute the ±0.5% trimmed budget to DR-0011 in boxtc-trim README
+- **PR #284**: sim(269): aids-free pre-trim box-TC A/B — the ladder, not the aids, drives the <20 ppm/°C stretch miss
+- **PR #286**: sim(267)+spec(0013): measure every candidate second-trim knob's column, and decline the knob under the ratified 1-point Trim row
+- **PR #287**: feat: run the klt sim probe on the batch fleet (--batch)
+- **Issue #282** (closed): sim/closed-loop-vref-boxtc-trim/README.md attributes the ±0.5% budget to DR-0010 in one line and DR-0011 in another
+- **Issue #280** (closed): sim/harness: the klt sim path records one fewer significant figure than run_pvt_sweep.sh, undisclosed
+- **Issue #277** (closed): Infra: the EDA batch fleet image carries no ihp-sg13g2 PDK (and no OSDI build step), so klt sim cannot run this repo's corner grids
+- **Issue #269** (closed): TC row: the trim-bearing, aids-free core reads 20.2-45.7 ppm/C box TC - target still met, <20 ppm/C stretch is not
+- **Issue #267** (closed): Second trim degree of freedom: the 1-point R1 trim converts offset into TC at a measured 0.058%/code, which is what sets the trimmed line
+
+### 2026-10-01
+
+- **PR #266**: feat: trim network for the core's R1/R2 divider (DR-0011 Trim row) + evidence
+- **PR #274**: test(sim): refresh 9 schematic-DUT experiments against the trim-bearing core
+- **PR #276**: layout: re-draw the summing resistor as #229's trim ladder, re-run DRC/LVS/PEX
+- **PR #279**: sim: settle the corner-grid harness (klt sim) and the D2 mask-option disposition (#275)
+- **Issue #275** (closed): Re-run the five PEX experiments against the trim-bearing extraction (#272's scope item 3/4) — needs a corner-grid harness this host may run
+- **Issue #272** (closed): Re-layout and re-extract the block against the trim-bearing core, then refresh the 5 PEX experiments
+- **Issue #264** (closed): Refresh sim/ evidence against the trim-bearing core netlist (post-#229)
+- **Issue #229** (closed): Design the trim network obligated by the re-cast Output-reference row (DR-0009: range >= +/-15%, <= 0.25%/step, 1-point @ 27C)
+

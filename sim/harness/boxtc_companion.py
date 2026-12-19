@@ -38,6 +38,12 @@ exact `(corner, vdd, temp)`) -- is a different derivation with a different
 column set, and lives in `tc_companion.py` beside this module (issue #496);
 it is not this derivation and does not belong here.
 
+What the two modules do share is the plumbing that is not a derivation: the
+grid constants, the LF-terminated CSV writer, and the two-path command line
+with its loud empty-derivation refusal. Those live here and `tc_companion.py`
+imports them (issue #807), so a change to the refusal contract is one edit
+rather than two in lockstep.
+
 Usage (the shell side is `pex_boxtc_companion` in
 sim/harness/pex_vref_runner.sh, which picks the newest minted record):
 
@@ -49,6 +55,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 #: The -40..125 degC grid both box-TC benches sweep, in degC. The committed
@@ -118,47 +125,96 @@ def key_summary(rows: list[dict], fields: tuple[str, ...]) -> str:
     return " ".join("/".join(key) for key in seen)
 
 
-def _write_rows(dst: Path, body: list[list]) -> None:
-    """Write the header and `body` rows to `dst`."""
+def write_rows(dst: Path, header: list[str], body: list[list]) -> None:
+    """Write `header` then `body` to `dst`, LF-terminated like the committed records."""
     with dst.open("w", newline="") as fh:
         w = csv.writer(fh, lineterminator="\n")
-        w.writerow(HEADER)
+        w.writerow(header)
         for row in body:
             w.writerow(row)
 
 
-def write_companion(src: Path, dst: Path) -> list[list]:
-    """Derive `dst` from the minted record `src`; returns the rows written."""
+def write_companion_csv(
+    src: Path, dst: Path, header: list[str],
+    derive: Callable[[list[dict]], list[list]],
+) -> list[list]:
+    """Read the record `src`, write `derive(rows)` under `header` to `dst`.
+
+    Returns the rows written.
+    """
     with src.open() as fh:
         rows = list(csv.DictReader(fh))
-    body = companion_rows(rows)
-    _write_rows(dst, body)
+    body = derive(rows)
+    write_rows(dst, header, body)
     return body
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def write_companion(src: Path, dst: Path) -> list[list]:
+    """Derive `dst` from the minted record `src`; returns the rows written."""
+    return write_companion_csv(src, dst, HEADER, companion_rows)
+
+
+def run_companion_cli(
+    argv: list[str] | None,
+    *,
+    description: str,
+    label: str,
+    companion_kind: str,
+    header: list[str],
+    derive: Callable[[list[dict]], list[list]],
+    key_fields: tuple[str, ...],
+    group_keys: str,
+) -> int:
+    """One companion's whole command line: `<record> <companion>`.
+
+    Both companions are run the same way and fail the same way, so the
+    plumbing is shared: `description` is the `--help` synopsis, `label`
+    prefixes every status line and refusal, `companion_kind` (e.g.
+    `-boxtc.csv`) is the destination's `--help` text, `header` and `derive`
+    are the method's own, and `key_fields` / `group_keys` are what the
+    empty-derivation refusal names: the record fields a group is keyed by
+    (`key_summary` over them) and how to call such a group in prose.
+
+    The return value is the contract, not a formality: the script hands it to
+    `sys.exit`, and an in-process call to `main()` never sees it (issue #746:
+    a `return 7` once passed every test).
+    """
+    ap = argparse.ArgumentParser(description=description)
     ap.add_argument("record", type=Path, help="the minted record CSV")
-    ap.add_argument("companion", type=Path, help="the -boxtc.csv to write")
+    ap.add_argument("companion", type=Path,
+                    help=f"the {companion_kind} to write")
     args = ap.parse_args(argv)
     with args.record.open() as fh:
         rows = list(csv.DictReader(fh))
-    body = companion_rows(rows)
+    body = derive(rows)
     if not body:
         # A header-only CSV must not be blessed with exit 0 (#510) nor
         # land on disk (#536): refuse before the destination is opened,
         # so a prior companion is never touched.
         if not rows:
             raise SystemExit(
-                f"boxtc companion: {args.record} carries no rows; "
+                f"{label}: {args.record} carries no rows; "
                 f"{args.companion} is header-only")
         raise SystemExit(
-            f"boxtc companion: {args.companion} is header-only: every "
-            f"(corner, vdd) group missed the grid; keys the record "
-            f"carried: {key_summary(rows, ('corner_label', 'vdd_v'))}")
-    _write_rows(args.companion, body)
-    print(f"boxtc companion: {args.companion}")
+            f"{label}: {args.companion} is header-only: every "
+            f"{group_keys} group missed the grid; keys the record "
+            f"carried: {key_summary(rows, key_fields)}")
+    write_rows(args.companion, header, body)
+    print(f"{label}: {args.companion}")
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_companion_cli(
+        argv,
+        description=__doc__.splitlines()[0],
+        label="boxtc companion",
+        companion_kind="-boxtc.csv",
+        header=HEADER,
+        derive=companion_rows,
+        key_fields=("corner_label", "vdd_v"),
+        group_keys="(corner, vdd)",
+    )
 
 
 if __name__ == "__main__":

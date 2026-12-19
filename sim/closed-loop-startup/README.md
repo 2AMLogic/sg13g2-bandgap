@@ -151,7 +151,8 @@ left 4 of 45 corners failing (`typ_27c_3.30v`, `wcs_27c_3.63v`,
 `sf_-40c_2.97v`, `fs_27c_2.97v`); strengthening to `rshunt=1e9` alone fixed
 those four but newly failed a fifth (`wcs_27c_3.30v`). The combination in
 `testbench/tb_closed_loop_startup.spice.tmpl`'s `.options` line
-(`rshunt=1e9 gmin=1e-9`) cleared all 45 corners. Both aids are many orders
+(`rshunt=1e9 gmin=1e-9`; that legacy template was removed in #896 and is
+recoverable from git history) cleared all 45 corners. Both aids are many orders
 of magnitude below any current this testbench measures (`rshunt=1e9` sinks
 ≤1 nA at 1 V; `gmin=1e-9` is the same class of aid ngspice's own dynamic
 gmin-stepping already applies internally, just present from the start) —

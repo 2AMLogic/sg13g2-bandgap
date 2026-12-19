@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "sha256": "8f676e959ea6786c442ed1258c02ce1737d12bb212cfef79bcca4bdf33119ee8",
+      "size": 2035,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.1.dev1532+g784f070e9948",
+        "loom.repo": "2AMLogic/sg13g2-bandgap",
+        "commit": "73c71972e374848fb89ebdc4f5580229b9e19a7e"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13g2-bandgap/8f/8f676e959ea6786c442ed1258c02ce1737d12bb212cfef79bcca4bdf33119ee8",
+      "name": "sim/sg13cmos5l-core-open-loop-bias/corners/20261210-015529-73c71972/typ_27c_3.30v.log"
+    },
+    {
+      "sha256": "2f3876727ef5d6eaa009688bba697660689b8b622d399df6113a3f801ef2f117",
+      "size": 5112,
+      "kind": "evidence",
+      "producer": {
+        "tool": "klt",
+        "version": "0.10.1.dev1532+g784f070e9948",
+        "loom.repo": "2AMLogic/sg13g2-bandgap",
+        "commit": "73c71972e374848fb89ebdc4f5580229b9e19a7e"
+      },
+      "uri": "artifact:evidence/2AMLogic__sg13g2-bandgap/2f/2f3876727ef5d6eaa009688bba697660689b8b622d399df6113a3f801ef2f117",
+      "name": "sim/sg13cmos5l-core-open-loop-bias/netlist-snapshots/20261210-015529-73c71972/typ_27c_3.30v.spice"
+    }
+  ]
+}

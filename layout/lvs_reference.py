@@ -46,6 +46,8 @@ from __future__ import annotations
 import os
 import re
 
+import serpentine
+
 REPO_ROOT = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 )
@@ -163,14 +165,26 @@ _RES_OHMS = {
 
 
 def _require_formula_preconditions(
-    model_lower: str, params: dict[str, str], line: str
+    model_lower: str, params: dict[str, str], line: str, allow_bends: bool = False
 ) -> None:
     """Require the straight, single resistor assumed by each symbol formula.
 
     Omitted parameters take the symbols' defaults. Numeric comparison also
-    accepts equivalent spellings such as ``m=1.0``.
+    accepts equivalent spellings such as ``m=1.0``. ``allow_bends`` lifts only
+    the ``b=0`` requirement (the caller then evaluates the formula at the
+    bend-aware effective length); ``m=1`` is always required.
     """
     for name, allowed in (("b", "0"), ("m", "1")):
+        if name == "b" and allow_bends:
+            got = params.get("b", allowed)
+            try:
+                float(got)
+            except ValueError:
+                raise ValueError(
+                    f"{model_lower} b={got} on line: {line} -- non-numeric "
+                    "b= value on a symbol-formula resistor call"
+                ) from None
+            continue
         got = params.get(name, allowed)
         try:
             mismatch = float(got) != float(allowed)
@@ -316,12 +330,29 @@ def _convert_device_line(line: str, pdk: str) -> str:
         c, b, e, s = nodes
         return f"{_element_name(instance, 'Q')} {c} {b} {e} {s} {model_lower}"
     elif model_lower in _RES_OHMS:
-        _require_formula_preconditions(model_lower, params, line)
+        # SG13CMOS5L's resistor cards are (l, b, ps) serpentines (#914): the
+        # formula is evaluated at the model-effective length
+        # ``serpentine.model_leff_um`` (the straight-resistor length these
+        # references always carried), and that length -- not the raw stripe
+        # ``l`` -- is what the emitted ``L=`` reports, so regenerated
+        # reference bytes keep their meaning. SG13G2 stays b=0 only.
+        _require_formula_preconditions(
+            model_lower, params, line, allow_bends=(pdk == "sg13cmos5l")
+        )
         w_um = float(params["w"].rstrip("uU"))
         l_um = float(params["l"].rstrip("uU"))
+        b = int(float(params.get("b", "0")))
+        if b > 0:
+            ps_um = float(params.get("ps", "0").rstrip("uU"))
+            # Cards carry the stripe to 1 nm; the references carry the
+            # model length to 0.1 um (the precision the circuit sizing is
+            # quoted at), so round there rather than leak sub-0.1 um noise.
+            l_um = round(serpentine.model_leff_um(w_um, l_um, b, ps_um), 1)
         r_ohm = _RES_OHMS[model_lower](w_um, l_um)
         r_fmt = ".1f" if pdk == "sg13cmos5l" else ".6f"
-        return _res_element_line(instance, nodes, model_lower, params, r_ohm, r_fmt)
+        return _res_element_line(
+            instance, nodes, model_lower, {**params, "l": f"{l_um:.10g}u"}, r_ohm, r_fmt
+        )
     else:
         raise ValueError(f"unrecognised device model {model!r} on line: {line}")
 
@@ -478,6 +509,32 @@ def _resolve_metal_option_subckt(
     return out
 
 
+def _apply_merge_aliases(device_lines: list[str], merge: _Merge, pdk: str) -> list[str]:
+    """The final pass :func:`convert_with_metal_options` and :func:`flatten`
+    share: resolve the completed net-merge aliases onto every device's nodes
+    and emit each card in the selected LVS dialect through
+    :func:`_convert_device_line`.
+
+    Call it only once the caller has collected *every* device line and strap
+    connection into ``merge``: a shorted class can reach out of the
+    metal-option subckt into its parent (``tn0`` is both the trim's ``in``
+    port and ``bandgap_core``'s own R1 end-B node), so aliasing any earlier
+    would leave a parent device on the stale net name.
+    """
+    aliases = merge.alias_map()
+    out: list[str] = []
+    for line in device_lines:
+        instance, nodes, model, params = _parse_device_line(line)
+        renamed = [aliases.get(n, n) for n in nodes]
+        param_str = " ".join(f"{k}={v}" for k, v in params.items())
+        out.append(
+            _convert_device_line(
+                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
+            )
+        )
+    return out
+
+
 def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list[str]:
     """:func:`convert`, extended to a netlist carrying metal-option subckts.
 
@@ -540,16 +597,7 @@ def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list
         else:
             device_lines.append(line)
 
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
@@ -694,20 +742,11 @@ def _internal_net_scopes(
             for node in d_nodes:
                 if node not in ports:
                     owners.setdefault(node, set()).add(instance)
-    scopes: dict[tuple[str, str], str] = {}
-    for instance, _call_nodes, subckt_name in calls:
-        child = subckts[subckt_name]
-        ports = set(child["ports"])
-        for device_line in child["lines"]:
-            if not device_line.startswith("X"):
-                continue
-            _d_instance, d_nodes, _d_model, _d_params = _parse_device_line(device_line)
-            for node in d_nodes:
-                if node not in ports and (instance, node) not in scopes:
-                    scopes[(instance, node)] = (
-                        node if len(owners[node]) <= 1 else f"{instance}.{node}"
-                    )
-    return scopes
+    return {
+        (instance, node): node if len(instances) <= 1 else f"{instance}.{node}"
+        for node, instances in owners.items()
+        for instance in instances
+    }
 
 
 def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
@@ -819,36 +858,19 @@ def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
     # convert_with_metal_options() does it last: a shorted class can reach
     # out of the metal-option subckt into its parent (`tn0` is both the
     # trim's `in` port and `bandgap_core`'s own R1 end-B node).
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
 
 
-def _write(reference_path: str, output_path: str, pdk: str = "sg13g2") -> None:
-    lines = convert(reference_path, pdk=pdk)
+def _write(output_path: str, lines: list[str]) -> None:
     with open(output_path, "w") as f:
         f.write("\n".join(lines) + "\n")
     print(f"wrote {output_path}")
 
 
-def _write_flattened(top_path: str, output_path: str, pdk: str = "sg13cmos5l") -> None:
-    lines = flatten(top_path, pdk=pdk)
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
-
-
-def _write_runset_flattened(top_path: str, output_path: str, ports: list[str]) -> None:
+def _flatten_runset(top_path: str, ports: list[str]) -> list[str]:
     """:func:`flatten` in the runset dialect, wrapped in a ``.subckt`` named
     for the top cell: the runset's ``align`` pairs the layout's top cell with
     a schematic *circuit* of the same name, which a bare device list lacks."""
@@ -856,101 +878,35 @@ def _write_runset_flattened(top_path: str, output_path: str, ports: list[str]) -
     body = flatten(top_path, pdk="sg13g2-runset")
     assert body[-1] == ".end"
     first_device = next(i for i, ln in enumerate(body) if not ln.startswith("*"))
-    lines = (
+    return (
         body[:first_device]
         + [f".subckt {top} {' '.join(ports)}"]
         + body[first_device:-1]
         + [".ends", ".end"]
     )
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
-
-
-def _write_with_metal_options(
-    reference_path: str, output_path: str, pdk: str = "sg13g2"
-) -> None:
-    lines = convert_with_metal_options(reference_path, pdk=pdk)
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
 
 
 if __name__ == "__main__":
-    # bandgap_core carries the metal-option trim ladder as of issue #229
-    # (XXTRIM -> .subckt bandgap_trim), so it needs the per-code resolution
-    # convert_with_metal_options() applies rather than convert()'s flat
-    # every-X-line-is-a-device grammar -- see issue #272.
-    _write_with_metal_options(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_core.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_core/bandgap_core.lvs_reference.spice"),
-    )
-    _write(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_startup.spice"),
-        os.path.join(
-            REPO_ROOT, "layout/bandgap_startup/bandgap_startup.lvs_reference.spice"
-        ),
-    )
-    # bandgap_amp (issue #169) -- a pure-CMOS netlist (no bipolar/resistor
-    # devices at all), so convert()'s existing _MOS_CLASS dispatch is
-    # already everything this file needs.
-    _write(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_amp.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_amp/bandgap_amp.lvs_reference.spice"),
-    )
-    # bandgap_top (issue #169) -- the SG13G2 hierarchical assembly netlist,
-    # whose own X-calls are subckt instantiations rather than devices (see
-    # flatten()'s own docstring), same shape as SG13CMOS5L's own
-    # bandgap_top.spice below -- just this PDK's device vocabulary
-    # (pdk="sg13g2", the default).
-    _write_flattened(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_top.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_top/bandgap_top.lvs_reference.spice"),
-        pdk="sg13g2",
-    )
-    # bandgap_top in the PDK LVS runset's own dialect (issue #352) -- the
-    # curated-deck reference above stays as is.
-    _write_runset_flattened(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_top.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_top/bandgap_top.lvs_reference.runset.spice"),
-        ports=["vdd", "vss", "vref"],
-    )
-    # SG13CMOS5L port (issue #66) -- same conversion, that PDK's own device
-    # vocabulary. Directory name mirrors sim/'s own `sg13cmos5l-<slug>`
-    # per-PDK prefix convention (see layout/README.md "SG13CMOS5L port").
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_core.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_core/sg13cmos5l-bandgap_core.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    # The other two CMOS5L leaf cells (issue #74).
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_startup.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_startup/sg13cmos5l-bandgap_startup.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_amp.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_amp/sg13cmos5l-bandgap_amp.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    # bandgap_top (issue #81) -- the hierarchical assembly netlist, whose own
-    # X-calls are subckt instantiations rather than devices (see flatten()'s
-    # own docstring for why convert() cannot express this file directly).
-    _write_flattened(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_top.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
+    # Only the SG13G2 core contains the metal-option trim ladder (#272).
+    for pdk, convert_core in (
+        ("sg13g2", convert_with_metal_options),
+        ("sg13cmos5l", convert),
+    ):
+        design_dir = os.path.join(REPO_ROOT, "design")
+        if pdk != "sg13g2":
+            design_dir = os.path.join(design_dir, pdk)
+        for cell, render in (
+            ("bandgap_core", convert_core),
+            ("bandgap_startup", convert),
+            ("bandgap_amp", convert),
+            ("bandgap_top", flatten),
+        ):
+            source = os.path.join(design_dir, "netlist", f"{cell}.spice")
+            name = cell if pdk == "sg13g2" else f"{pdk}-{cell}"
+            dest = os.path.join(REPO_ROOT, "layout", name, f"{name}.lvs_reference")
+            _write(f"{dest}.spice", render(source, pdk=pdk))
+            if pdk == "sg13g2" and cell == "bandgap_top":
+                _write(
+                    f"{dest}.runset.spice",
+                    _flatten_runset(source, ports=["vdd", "vss", "vref"]),
+                )

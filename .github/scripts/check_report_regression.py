@@ -47,10 +47,12 @@ A deliberate regression stays expressible through
 `layout/evidence-freshness-waivers.json`): an entry names the exact report,
 the exact new value of **every** regressed predicate, a tracking issue and a
 reason. It **self-expires**: on the next re-mint the named values no longer
-match, and on any PR where the report no longer regresses the entry is
-obsolete — either way the checker fails until the entry is deleted, so a
-waiver cannot outlive the regression it describes. Unused waivers (the report
-unchanged) fail as well.
+match, and on any PR that re-mints the report without the regression the entry
+is obsolete — either way the checker fails until the entry is deleted, so a
+waiver cannot outlive the regression it describes. A waiver whose report a
+diff does not touch is not consulted on that diff: it is a note, never a
+failure, so a waiver recorded against an upstream fix can stand across
+unrelated PRs until its report is next re-minted.
 
 Like the append-only check, the git plumbing itself (not a checkout, no
 merge base, diff failure) is a loud skip-note by default; CI passes
@@ -155,13 +157,20 @@ def report_unused_waivers(
     consulted: set[str],
     waiver_file: str,
 ) -> None:
-    """A waiver whose report this run never compared hides nothing — fail it."""
+    """A waiver whose report this run never compared is neither applied nor
+    expired — a note, never a failure (issue #911).
+
+    An unconsulted waiver waives nothing: the regression it names still fails
+    unwaived on the report's next change unless an entry names that report's
+    exact values. Failing here instead made a waiver recorded against an
+    upstream fix red on every diff that left its report alone.
+    """
     for rel, waiver in sorted(waivers.items()):
         if rel not in consulted:
-            report.fail(
-                f"{waiver_file} [{rel}]",
-                f"waiver matches no report this run compared against its merge base "
-                f"(tracked at {waiver['issue']}) — a waiver that guards nothing hides nothing",
+            report.note(
+                f"{waiver_file} [{rel}]: waiver matches no report this run compared "
+                f"against its merge base (tracked at {waiver['issue']}) — not consulted "
+                "on this diff; it is applied or expired the next time the report changes"
             )
 
 

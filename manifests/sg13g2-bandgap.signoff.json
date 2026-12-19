@@ -61,7 +61,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+        "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {
@@ -148,7 +148,7 @@
         "command": null,
         "kind": "drc",
         "check_status": "clean",
-        "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+        "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
         "input_verified": true,
         "exit_status": 0,
         "coverage": {
@@ -263,7 +263,7 @@
           "reason": "check_failed"
         },
         {
-          "citation": "sim/closed-loop-iq/records/20261122-181711-c5b84561-report.json",
+          "citation": "sim/closed-loop-iq/records/20261127-000000-b092b294-report.json",
           "rows": [
             "iq"
           ],
@@ -374,11 +374,11 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "measurements/2026-11-23-characterization-report/envelope.json",
+        "file": "measurements/2026-11-27-characterization-report/envelope.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:97b12171802d13f97f529647f42643ce28e332e635792a216660579b222352fe",
+        "content_hash": "sha256:671aca8d0adc3e95072a5e8d2a23c9cfe7d3a1e8b24d60437afb3c74d644afb9",
         "input_verified": true,
         "exit_status": 0
       }

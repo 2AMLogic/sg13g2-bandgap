@@ -109,15 +109,17 @@
       ]
     }
   ],
-  "mismatch_count": 8,
-  "error_count": 4,
+  "mismatch_count": 14,
+  "error_count": 10,
   "category_counts": {
     "device.bulk_reconciled": 2,
     "device.geometry_not_compared": 2,
+    "device.property": 6,
     "device.unmatched": 3,
     "topology": 1
   },
   "category_error_counts": {
+    "device.property": 6,
     "device.unmatched": 3,
     "topology": 1
   },
@@ -125,12 +127,12 @@
     "nets": {
       "layout": 261,
       "reference": 261,
-      "matched": 257
+      "matched": 252
     },
     "devices": {
       "layout": 275,
       "reference": 278,
-      "matched": 275
+      "matched": 272
     },
     "pins": {
       "layout": 261,
@@ -151,15 +153,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.13",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+    "layout_sha256": "8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
     "reference_sha256": "dfbd0d7f16235c380f81a24024edd05e63e50387028fef2cdd06de5cb5eb4854",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -167,7 +169,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+      "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -296,6 +298,132 @@
       "subcircuit": null
     },
     {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'r' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$137",
+        "reference": "X1_R2",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "r",
+        "layout": 10390.932203389832,
+        "reference": 10753.84347
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'l_um' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$137",
+        "reference": "X1_R2",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "l_um",
+        "layout": 79.9,
+        "reference": 82.7
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'r' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$138",
+        "reference": "X1_R1",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "r",
+        "layout": 4513.065802592224,
+        "reference": 4856.5353939999995
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'l_um' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$138",
+        "reference": "X1_R1",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "l_um",
+        "layout": 34.550000000000004,
+        "reference": 37.2
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'r' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$275",
+        "reference": "X3_RPU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "r",
+        "layout": 1994628.3333333335,
+        "reference": 1999501.666667
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'l_um' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$275",
+        "reference": "X3_RPU",
+        "class": "rhigh"
+      },
+      "property": {
+        "name": "l_um",
+        "layout": 1407.8600000000001,
+        "reference": 1411.3000000000002
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
       "category": "device.unmatched",
       "severity": "error",
       "description": "device has no counterpart on the other side",
@@ -376,28 +504,13 @@
       "pin": true
     },
     {
-      "layout": "DET",
-      "reference": "DET",
-      "pin": true
-    },
-    {
       "layout": "FB|OUT",
       "reference": "FB|OUT",
       "pin": true
     },
     {
-      "layout": "IN_P|SNS2",
-      "reference": "IN_P|SNS2",
-      "pin": true
-    },
-    {
       "layout": "PN",
       "reference": "PN",
-      "pin": true
-    },
-    {
-      "layout": "T001|T003|T007|T015|T031|T063|T127|TN0",
-      "reference": "T001|T003|T007|T015|T031|T063|T127|TN0",
       "pin": true
     },
     {
@@ -1638,16 +1751,6 @@
     {
       "layout": "TAIL",
       "reference": "TAIL",
-      "pin": true
-    },
-    {
-      "layout": "VDD",
-      "reference": "VDD",
-      "pin": true
-    },
-    {
-      "layout": "VREF",
-      "reference": "VREF",
       "pin": true
     }
   ]

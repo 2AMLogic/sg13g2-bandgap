@@ -23,6 +23,13 @@ sky130-comparator#332.
 
 ### What it checks
 
+- **Pinned Guide shell suites** (issue #797) — every active
+  `scripts/tests/test-guide-*.sh` path in `.loom/resync-ignore` (prefixed
+  `.loom/`) is run with bash after installing a sha256-verified, pinned
+  `loom-daemon` into the runner's temp dir (the receipt suite's guard-hook
+  assertions need it). The pin list is the single source: an empty selection,
+  a missing file or a nonzero exit fails the job. Expected-red upstream suites
+  are not run.
 - **`.github/scripts/check-decision-records.sh`** — every file in
   `spec/decision-records/*.md` (other than `TEMPLATE.md` itself) has the
   structure `TEMPLATE.md` requires: a `# NNNN: <title>` heading, the
@@ -50,6 +57,16 @@ sky130-comparator#332.
 - **`sim/tools/test_gen_pex_netlist_body.py`** — self-test of the PEX
   netlist-body generator (#278): the committed extractions generate a
   closed 255-unit ladder chain.
+- **`layout/test_serpentine.py`** — self-test of the PDK-convention
+  serpentine (#907): for every folded poly resistor (R1/R2/RPU in both PDK
+  variants, the trim unit) the `(w, l, b, ps)` the IHP LVS runset reports,
+  re-derived from the drawn boxes, reproduce the schematic's `l` under the
+  PDK compact model within grid rounding; the geometry is the PCell's own
+  construction on the #173 x-footprint, and #173's fold is a known-bad
+  control. Stdlib only; no klayout, PDK or klt.
+- **`layout/test_lvs_reference.py`** — self-test of the LVS reference
+  generator's resistor guard (#582) and internal-net scoping (#846).
+  Stdlib only; no klayout.
 - **`sim/loop-gain-phase-margin/tools/test_solve_quality.py`** — regression
   test of the loop-gain solve-quality gate (#289, wired in by #297). It
   replays committed corrupted and clean AC responses, read-only, through
@@ -64,6 +81,10 @@ sky130-comparator#332.
   legacy verdict formulas (failed/missing measurements, partial corner
   failure), and the runners' refusal to dispatch without the provisioning
   acknowledgement. No ngspice, PDK or network.
+- **`sim/harness/test_harness_runners.py`** exercises the shell runners
+  with fixture reports and a mock `klt`. It checks submission identity on
+  resume, batch-set dispatch, PEX shard merging, schematic DUT selection,
+  runner dependencies and AC startup seed selection.
 - **`sim/harness/test_harness_transformers.py`** — self-test of the
   `klt sim` harness transforms (#297) on tiny temp-dir fixtures (including the #309 extraction-source binding capture/drift/publish checks): shard
   order/relabelling and recomputed counts (`merge_batch_shards.py`),
@@ -71,6 +92,15 @@ sky130-comparator#332.
   derived columns and closed-loop verdict boundaries
   (`enrich_pvt_report.py`), and corner-id formatting, 6-s.f. CSV cells,
   include inlining and `${PDK_ROOT}` redaction (`klt_sim_evidence.py`).
+- **`sim/harness/test_tc_companions.py`** — self-test of the two
+  temperature-coefficient companions: `boxtc_companion.py` (box method, #465)
+  and `tc_companion.py` (endpoint method, #496). Each committed companion
+  regenerates byte-for-byte from its module, the parts of each formula a
+  correction would land on, the shared `pex_vref_runner.sh` seam (no bench
+  re-types the formula; the two derivations stay separate), and the CLI's
+  non-zero exit when a derivation omits every group (#510) — run as a real
+  subprocess because the exit status is the contract (#746). No ngspice, PDK
+  or network.
 - **`.github/scripts/check_evidence_formats.py`** — the evidence-format and
   freshness gate. Five things, all headless and PDK-free:
   1. **`sim/` record format** — every `sim/<slug>/records/<record-id>.md`
@@ -172,7 +202,9 @@ ngspice, no PDK), runnable locally the same way CI runs them:
 python3 .github/scripts/test_check_evidence_formats.py
 python3 sim/tools/test_gen_pex_netlist_body.py
 python3 sim/loop-gain-phase-margin/tools/test_solve_quality.py
+python3 sim/harness/test_harness_runners.py
 python3 sim/harness/test_harness_transformers.py
+python3 sim/harness/test_tc_companions.py
 python3 sim/harness/test_cmos5l_harness.py
 python3 .github/scripts/check_evidence_formats.py
 python3 .github/scripts/test_check_report_dependencies.py
@@ -283,34 +315,17 @@ Both sets are waived by name until fresh records land.
 
 ## `sticky-blocked.yml`
 
-A **label-maintenance** workflow, not a validation one — the only workflow here
-that mutates anything on the forge.
+This workflow runs `./.loom/scripts/sticky-blocked.sh verify --repair` on
+manual dispatch and on pushes to `main` that change the registry
+(`.loom/sticky-blocked.json`), the repair script, or the workflow itself.
+The registry covers closed tracker #4, which must retain `loom:curated` and
+`loom:blocked`. A removed label can stay missing until the next qualifying
+push or dispatch.
 
-Runs `./.loom/scripts/sticky-blocked.sh verify --repair` every 10 minutes (plus
-on `workflow_dispatch`, and on pushes to `main` that touch the registry, the
-script, or the workflow itself). It re-applies `loom:blocked` to the issues
-listed in `.loom/sticky-blocked.json` — today only **#4**, which an operator
-ruled must carry that label permanently — whenever the generic Loom unblock
-probe has stripped it.
-
-- **Why it needs to be scheduled**: the label is not lost at settle time. It is
-  lost 9–15 minutes later, when the probe's periodic scan of *every*
-  `loom:blocked` issue in the repo runs
-  `gh issue edit N --remove-label loom:blocked --add-label loom:issue` — and the
-  `--add-label` half is a no-op on #4, which already carries `loom:issue`. That
-  scan fires regardless of whether anyone is working #4, so nothing tied to "a
-  pass on #4" can bound the drift window. Full evidence:
-  [`docs/tracker-4-settle-protocol.md`](../../docs/tracker-4-settle-protocol.md).
-- **Permissions**: `contents: read` + `issues: write` — the one scope
-  `gh issue edit --add-label` needs. It is the only workflow in this repo with
-  any write scope.
-- **Blast radius**: purely additive and registry-scoped. A tick that finds no
-  drift performs no mutation at all; a tick that finds drift issues exactly one
-  `gh issue edit --add-label` naming only the missing labels. It never removes a
-  label, and never touches an issue absent from the registry.
-- **Tests**: the wiring (cron cadence, `issues: write`, `GH_TOKEN`, the
-  `verify --repair` invocation) is asserted by
-  `.loom/scripts/tests/test-sticky-blocked.sh`.
-
-Note that GitHub runs `schedule:` workflows only from the default branch, and
-disables them in repositories after 60 days of inactivity.
+The job uses `contents: read` for checkout and `issues: write` to restore only
+missing labels. To check the workflow locally, run
+`bash .loom/scripts/tests/test-sticky-blocked.sh`. To run the repair in
+Actions, use `gh workflow run sticky-blocked.yml --ref main` and check the
+repair step in the run log. See the
+[tracker #4 settle protocol](../../docs/tracker-4-settle-protocol.md) for the
+commands and historical label events.

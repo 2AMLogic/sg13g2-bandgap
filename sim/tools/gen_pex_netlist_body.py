@@ -380,15 +380,13 @@ def generate(
     is_top = cell == "top"
     ammeters = dict(ammeters or {})
     groups = _tap_groups(pex_text, TOP_LABEL_ALIASES if is_top else None)
-    design = _design(design_text)
-    flat_devices: list[str] = []
-    flat_bipolars: list[str] = []
     if is_top:
-        flat_devices, flat_bipolars = _flatten_top(design_text)
-    lines: list[str] = []
+        flat_devices, bipolars = _flatten_top(design_text)
+    else:
+        design = _design(design_text)
+        bipolars = design["bipolars"]
     devices = _device_cards(pex_text)
 
-    ladder_unit_geom = None
     ladder_cards: list[list[str]] = []
     other_res: list[list[str]] = []
     mos_cards: list[list[str]] = []
@@ -459,7 +457,6 @@ def generate(
     # gate is what separates them; D/S-order agnostic, so the extractor's
     # occasional drain/source reversal (symmetric under PSP103 for
     # AS=AD/PS=PD, true of every device here) cannot mis-key a match.
-    design_mos_lines = flat_devices if is_top else None
     if is_top:
         mos_inventory: dict[tuple, list[str]] = {}
         res_inventory: dict[tuple[str, str, str], list[str]] = {}
@@ -481,7 +478,6 @@ def generate(
                 res_inventory.setdefault(
                     (tok[4].lower(), p["w"], p["l"]), []
                 ).append(name)
-        pool_top = {k: list(v) for k, v in mos_inventory.items()}
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
@@ -492,14 +488,14 @@ def generate(
                 if _split_hub(_apply_aliases(t.lower(), groups))[0] not in ("vdd", "vss")
             )
             key = (gate, nonrail, MODEL[card[5].lower()], p["w"])
-            if not pool_top.get(key):
+            if not mos_inventory.get(key):
                 raise GenerationError(
                     f"no schematic XM matches gate {gate} rails {sorted(nonrail)} "
                     f"{card[5].lower()} w={p['w']} ({card[0]})"
                 )
-            name = pool_top[key].pop(0)
+            name = mos_inventory[key].pop(0)
             emit_mos(name, nd, ng, ns, nb, MODEL[card[5].lower()], p)
-            if is_top and name == "XMKFB" and "XMKFB" not in ammeters:
+            if name == "XMKFB" and "XMKFB" not in ammeters:
                 # Drain split: move XMKFB's drain onto the ammeter probe node
                 # and bridge back to its extracted hub leg with Vmkfb (sign
                 # convention: + on the fb/net side, so positive i(Vmkfb) is
@@ -511,43 +507,38 @@ def generate(
                 toks[1] = "i_mkfb_probe"
                 out_cards[-1] = " ".join(toks)
                 out_cards.append(f"Vmkfb {drain_hub} i_mkfb_probe dc 0")
-        leftover = [n for names in pool_top.values() for n in names]
-        if leftover:
-            raise GenerationError(f"schematic XM cards never matched an extracted device: {leftover}")
     else:
-        pool = {k: list(v) for k, v in design["mos"].items()}
+        mos_inventory = design["mos"]
+        res_inventory = {("rppd", *key): names for key, names in design["res"].items()}
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
             leg = _split_hub(ns)[0]
             key = (leg, p["w"])
-            if not pool.get(key):
+            if not mos_inventory.get(key):
                 raise GenerationError(f"no schematic XM matches leg {leg} w={p['w']} ({card[0]})")
-            name = pool[key].pop(0)
+            name = mos_inventory[key].pop(0)
             emit_mos(name, nd, ng, ns, nb, MODEL[card[5].lower()], p)
-        leftover = [n for names in pool.values() for n in names]
-        if leftover:
-            raise GenerationError(f"schematic XM cards never matched an extracted device: {leftover}")
+    leftover = [n for names in mos_inventory.values() for n in names]
+    if leftover:
+        raise GenerationError(
+            f"schematic XM cards never matched an extracted device: {leftover}"
+        )
 
     # Standalone resistors, named from the design by (model, w, l).
-    rpool = (
-        {k: list(v) for k, v in res_inventory.items()}
-        if is_top
-        else {( "rppd", *k): list(v) for k, v in design["res"].items()}
-    )
     for card in other_res:
         p = _params(card[4:])
         key = (card[4].lower(), p["w"], p["l"])
-        if not rpool.get(key):
+        if not res_inventory.get(key):
             raise GenerationError(
                 f"no schematic XR matches {card[4].lower()} w={p['w']} l={p['l']}"
             )
-        name = rpool[key].pop(0)
+        name = res_inventory[key].pop(0)
         out_cards.append(
             f"{name} {node(card[1])} {node(card[2])} {node(card[3])} {card[4].lower()} "
             f"w={p['w']} l={p['l']} m=1 b=0"
         )
-    rleft = [n for names in rpool.values() for n in names]
+    rleft = [n for names in res_inventory.values() for n in names]
     if rleft:
         raise GenerationError(f"schematic XR cards never matched an extracted device: {rleft}")
 
@@ -571,53 +562,46 @@ def generate(
         wire_out.append(text)
 
     # Devices not in the extraction: bipolars from the schematic.
-    out_cards.extend(flat_bipolars if is_top else design["bipolars"])
+    out_cards.extend(bipolars)
 
+    cell_name = f"bandgap_{cell}"
+    source = source or f"layout/{cell_name}/{cell_name}.pex.spice"
+    provenance = f"* from {source} and design/netlist/{cell_name}.spice"
+    counts = f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone"
+    ladder_summary = f"{LADDER_UNITS} ladder units (XRU<n>), 3 spliced bipolars"
     if is_top:
         merged_note = "* Merged nets renamed: " + ", ".join(
             f"{g} -> {a}" for g, a in sorted(groups.items()) if len(g) > 20 or g in TOP_LABEL_ALIASES
         )
-        lines += [
-            f"* PEX netlist body for bandgap_top -- GENERATED by sim/tools/gen_pex_netlist_body.py --cell top",
-            f"* from {source or 'layout/bandgap_top/bandgap_top.pex.spice'} and"
-            " design/netlist/bandgap_top.spice (three subckts, flattened). Do not edit; regenerate.",
-            f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone resistors, {LADDER_UNITS}"
-            " ladder units (XRU<n>), 3 spliced bipolars, 1 Vmkfb drain split;",
-            f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
-            merged_note,
-            f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
-            "* between two merged taps the two adjacent units are geometrically identical and",
-            "* their XRU<n> names are a deterministic permutation, electrically exact and",
-            "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
-            "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
-            "",
-            "* Devices",
-            *out_cards,
-            "",
-            "* Wire parasitics",
-            *wire_out,
+        lines = [
+            "* PEX netlist body for bandgap_top -- GENERATED by sim/tools/gen_pex_netlist_body.py --cell top",
+            f"{provenance} (three subckts, flattened). Do not edit; regenerate.",
+            f"{counts} resistors, {ladder_summary}, 1 Vmkfb drain split;",
         ]
     else:
-        lines += [
+        merged_note = "* Merged tap net renamed: " + ", ".join(
+            f"{g} -> {a}" for g, a in sorted(groups.items())
+        )
+        lines = [
             "* PEX netlist body for bandgap_core -- GENERATED by sim/tools/gen_pex_netlist_body.py",
-            f"* from {source or 'layout/bandgap_core/bandgap_core.pex.spice'} and"
-            " design/netlist/bandgap_core.spice. Do not edit; regenerate.",
-            f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone rppd, {LADDER_UNITS} ladder"
-            " units (XRU<n>), 3 spliced bipolars;",
-            f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
-            "* Merged tap net renamed: " + ", ".join(f"{g} -> {a}" for g, a in sorted(groups.items())),
-            f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
-            "* between two merged taps the two adjacent units are geometrically identical and",
-            "* their XRU<n> names are a deterministic permutation, electrically exact and",
-            "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
-            "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
-            "",
-            "* Devices",
-            *out_cards,
-            "",
-            "* Wire parasitics",
-            *wire_out,
+            f"{provenance}. Do not edit; regenerate.",
+            f"{counts} rppd, {ladder_summary};",
         ]
+    lines += [
+        f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
+        merged_note,
+        f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
+        "* between two merged taps the two adjacent units are geometrically identical and",
+        "* their XRU<n> names are a deterministic permutation, electrically exact and",
+        "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
+        "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
+        "",
+        "* Devices",
+        *out_cards,
+        "",
+        "* Wire parasitics",
+        *wire_out,
+    ]
     return "\n".join(lines) + "\n"
 
 

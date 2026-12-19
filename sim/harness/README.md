@@ -470,8 +470,8 @@ PDK name, batch PDK root).
 host at submission. It cannot attest to unrecorded remote changes: the runner
 image, a klt build with an unchanged version string, or the PDK files behind
 `/opt/pdk`. Only what the caller declares is covered; to invalidate across such
-a change, use a new work dir. Tests (`test_harness_transformers.py`,
-`ResumeIdentityTests`) use a mock `klt` and run no simulator.
+a change, use a new work dir. `ResumeIdentityTests` exercises this boundary
+with a mock `klt` in [`test_harness_runners.py`](test_harness_runners.py).
 
 ## The `--sanity` anchor gate, once (issue #458)
 
@@ -532,20 +532,31 @@ python3 sim/harness/boxtc_companion.py <records/id.csv> <records/id-boxtc.csv>
 ```
 
 `pex_vref_runner.sh`'s `pex_boxtc_companion` picks the newest minted record
-(skipping the companions an earlier run derived from it) and invokes the
-module; each bench's `pex_record_companion` hook is a one-line delegation to
-it. **The hook itself stays per-experiment**, because the three hooks'
-input filters differ on purpose. The endpoint-method benches delegate the
-same way to their own module: [`tc_companion.py`](tc_companion.py) behind
-`pex_vref_runner.sh`'s `pex_endpoint_tc_companion` (issue #496). The two
+and invokes the module; each bench's `pex_record_companion` hook is a
+one-line delegation to it. **The hook itself stays per-experiment**: it is
+the per-bench seam that names the method, box or endpoint. The record pick
+is not the hooks' own, though: both companion helpers take it from
+`klt_sim_preamble.sh`'s `klt_sim_newest_record_csv`, the same lookup the
+seeded benches' startup record comes through (`klt_sim_newest_seed_csv`).
+It is newest by *filename*, never by mtime -- a fresh checkout stamps every
+record at once, and the retired `ls -t | head -1` broke that tie on the
+*oldest* record, whose companion then minted over the newest one's (issue
+#836) -- and it skips every companion kind (`-boxtc.csv`, `-tc.csv`,
+`-vs-schematic*`), so neither helper keeps a private input filter. The
+endpoint-method benches delegate the same way to their own module:
+[`tc_companion.py`](tc_companion.py) behind `pex_vref_runner.sh`'s
+`pex_endpoint_tc_companion` (issue #496). The two
 *methods* remain distinct derivations -- box = worst-case spread, endpoint
 = two-point slope -- each with its own module, helper and companion file;
-only the duplicated bodies were collapsed. One third copy of the box
-derivation is known and stays: `closed-loop-vref-boxtc-trim` carries its
-own awk body in its `run_pvt_sweep.sh` (that bench does not source
-`pex_vref_runner.sh`, so the seam cannot reach it); `BoxTcSeamTests`
-cross-checks its span, PASS filter and rounding against the module
-instead.
+only the duplicated bodies were collapsed. Since #807 the two modules also
+share what is not a derivation -- the grid constants, the CSV writer and the
+loud two-path command line -- through `boxtc_companion.py`, which
+`tc_companion.py` imports, so only the formulas and headers stay per-method.
+One third copy of the box derivation is known and stays:
+`closed-loop-vref-boxtc-trim` carries its own awk body in its
+`run_pvt_sweep.sh` (that bench does not source `pex_vref_runner.sh`, so the
+seam cannot reach it); `TcCompanionSeamTests` cross-checks its span, PASS
+filter and rounding against the module instead.
 
 It was previously implemented twice -- byte-identical 40-line
 `python3 - <<'PY'` heredocs, one per bench, the second pasted in *after* the
@@ -559,11 +570,11 @@ third decimal place, and the two benches are compared against each other
 left the other bench reporting the old derivation. **No value, span, filter
 or rounding was touched** by the consolidation: both committed companions
 regenerate byte-identically from the module, which is the acceptance test and
-is kept as a golden test. Tests: `BoxTcGoldenTests`, `BoxTcFormulaTests` and
-`BoxTcSeamTests` in
-[`test_harness_transformers.py`](test_harness_transformers.py), the last of
-which also asserts that neither bench re-implements the formula and that the
-two TC companions stay separate derivations.
+is kept as a golden test. Tests: `TcCompanionGoldenTests`, `BoxTcFormulaTests`
+and `TcCompanionSeamTests` in [`test_tc_companions.py`](test_tc_companions.py)
+(`python3 sim/harness/test_tc_companions.py`), the last of which also asserts
+that neither bench re-implements the formula and that the two TC companions
+stay separate derivations.
 
 ## The endpoint-method TC companion, once (issue #496)
 
@@ -585,9 +596,10 @@ python3 sim/harness/tc_companion.py <records/id.csv> <records/id-tc.csv>
 ```
 
 `pex_vref_runner.sh`'s `pex_endpoint_tc_companion` picks the newest minted
-record (skipping the companions an earlier run derived from it) and invokes
-the module; each bench's `pex_record_companion` hook is a one-line delegation
-to it. The companion is informal evidence on purpose -- no `status` column,
+record through the same shared filename-ordered lookup as the box helper
+above (`klt_sim_newest_record_csv`, issue #836) and invokes the module; each
+bench's `pex_record_companion` hook is a one-line delegation to it. The
+companion is informal evidence on purpose -- no `status` column,
 no `.md` sibling, not the ratified TC row the box method carries -- so
 nothing validates it in CI, which is why the golden test is load-bearing.
 
@@ -603,11 +615,11 @@ only `tc` -- so the module keys rows by the record's
 `(corner_label, vdd_v, temp_c)` strings and passes every value but `tc`
 through unchanged. **No committed evidence changed**: all six companions
 regenerate byte-identically from the module, which is the acceptance test and
-is kept as a golden test. Tests: `EndpointTcGoldenTests`,
-`EndpointTcFormulaTests` and `EndpointTcSeamTests` in
-[`test_harness_transformers.py`](test_harness_transformers.py), the last of
-which also asserts that both endpoint benches delegate and that the two TC
-companions stay separate derivations.
+is kept as a golden test. Tests: `TcCompanionGoldenTests`,
+`EndpointTcFormulaTests` and `TcCompanionSeamTests` in
+[`test_tc_companions.py`](test_tc_companions.py), the last of which also
+asserts that both endpoint benches delegate and that the two TC companions
+stay separate derivations.
 
 ## SG13CMOS5L experiments on the harness (issue #337, Part of #322)
 
@@ -643,9 +655,11 @@ was factored out of `enrich` (behaviour unchanged, tested).
 The corner mapping is **derived for CMOS5L** (pnpMPA from `cornerPNP.lib`'s
 `typ/bcs/wcs`; MOS/resistor from the symlinked SG13G2 files), not borrowed
 from SG13G2's HBT table -- see any of the four experiment READMEs for the
-table. Status: converted and fixture-tested only; **no grid, sanity corner
-or batch job has been run**, and `--batch` refuses until a CMOS5L-provisioned
-runner image exists (`sim/pdk-sg13cmos5l.json`
+table. Status: converted and fixture-tested only; **no grid or batch job has
+been run** (one sanity corner has, for `sg13cmos5l-core-open-loop-bias`:
+issue #917 re-stamped its anchors on the installed target pin, and that
+experiment's README says why), and `--batch` refuses until a
+CMOS5L-provisioned runner image exists (`sim/pdk-sg13cmos5l.json`
 `deferred_requirements.provisioning`). Tests:
 `python3 sim/harness/test_cmos5l_harness.py`.
 

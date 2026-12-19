@@ -16,6 +16,12 @@ Outcome: a resistor-ratio-only retune (`R1`: 694.5um -> 511um, `R2`
 unchanged) closes the gap. No second-order curvature-correction circuitry
 was needed. See "Side effects" below for what this retune trades away.
 
+> **History note (#896):** the `tb_closed_loop_vref.spice.tmpl` this report
+> cites as a file on disk (`sim/closed-loop-vref-pvt/testbench/`) was removed
+> in #896; recoverable from git history. That bench's point definition is now
+> `closed_loop_vref_pvt.body.spice.tmpl` + `closed_loop_vref_pvt.request.json.tmpl`
+> in the same directory.
+
 ## 1. Per-corner gap: drafted row vs. committed evidence (baseline, before this fix)
 
 From `sim/closed-loop-vref-pvt/records/20260826-103022-014570b-tc.csv`

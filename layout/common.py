@@ -30,11 +30,10 @@ from __future__ import annotations
 import klayout.db as kdb
 from _klayout_builder_base import (  # noqa: F401
     BuilderBase,
-    fold_plan,
-    poly_res_core_geometry,
     route_h,
     route_v,
 )
+from serpentine import fold_plan, poly_res_core_geometry
 
 # --------------------------------------------------------------------------- #
 # SG13G2 GDS layer numbers, read from
@@ -624,11 +623,12 @@ RES_CONT_MARGIN_UM = 0.1
 #: clears it by 0.22 um, and still leaves 0.3 um of clearance once a
 #: terminal head's `RES_GATPOLY_Y_MARGIN_UM` overhang eats into the gap next
 #: to its neighbouring leg. This is a *floor*, not the drawn value:
-#: :func:`~_klayout_builder_base.fold_plan` may return a gap up to
+#: :func:`~layout.serpentine.fold_plan` may return a gap up to
 #: ``legs * GRID_NM`` nanometres larger -- it searches only multiples of the
-#: 5 nm manufacturing grid, so every leg pitch lands on-grid -- which is how
-#: it keeps the folded conductor's total length exactly equal to the
-#: schematic's own `l` (see its docstring).
+#: 5 nm manufacturing grid, so every leg pitch lands on-grid (issue #573) --
+#: keeping the x-footprint (pitch, width, both terminals' x) exactly where
+#: the #173 fold drew it, while the stripe length is sized to the PDK's
+#: serpentine model (issue #907; see :mod:`layout.serpentine`).
 RES_FOLD_GAP_UM = 0.4
 
 
@@ -661,31 +661,39 @@ def draw_poly_res(
     derived here -- a resistor's fold count is a floorplan decision, not a
     property of the device.
 
-    **The fold conserves length exactly, so it conserves resistance.**
-    :func:`~_klayout_builder_base.fold_plan` derives the leg height and the
-    inter-leg gap in whole nanometres such that ``legs*h + (legs-1)*gap`` is
-    ``l_um`` exactly -- see its docstring for the derivation and for why the
-    gap it returns can exceed ``RES_FOLD_GAP_UM`` by up to ``legs * GRID_NM``
-    nanometres while staying on the 5 nm manufacturing grid. This
-    is a nominal-value-preserving transform, not a re-sizing: what folding
-    *does* change is the device's parasitics (a compact block couples
+    **The fold is the PDK's own serpentine convention (issue #907).** The
+    stripes are sized so that the parameters the IHP LVS runset measures off
+    the drawn body -- ``w``, ``l``, ``b``, ``ps`` -- reproduce the schematic's
+    straight-bar ``l`` under the PDK compact model, ``leff = (b+1)*l +
+    (2/kappa*w + ps)*b``: :mod:`layout.serpentine` holds the convention, the
+    arithmetic and the measurements behind both. #173's first fold conserved
+    ``area / w`` instead, drawing full-height legs that already contained the
+    corner squares, and the runset-plus-model path valued every bend twice:
+    +5.0 % / +12.7 % / +2.4 % in ``leff`` for R1 / R2 / RPU on the sibling
+    port (``sg13cmos5l-bandgap`` #286), and with R1/R2 the ``dVbe`` gain
+    ratio, a post-layout ``vref`` -2.66 % and TC 34 -> 124 ppm/degC there.
+    The x-footprint is unchanged from #173's fold -- the gap keeps the
+    issue #573 grid-constrained rule, so pitch, width and both terminals' x
+    are exactly where they were -- and only the stripes' y-geometry moved.
+    This is a nominal-value-preserving transform, not a re-sizing: what
+    folding *does* change is the device's parasitics (a compact block couples
     differently than a 1.4 mm bar) and its matching behaviour (a folded
     block sees a far smaller across-die gradient than a bar 1.4 mm long, so
-    ``R1``/``R2`` matching improves rather than degrades). It also leaves the
-    drawn *area* and *perimeter* of the marked core unchanged from the
-    straight bar (``area == l_um * w_um`` either way -- ``fold_plan``), so
-    the substrate-coupling parasitic the PEX flow extracts from this device
-    is not systematically shifted by the fold either.
+    ``R1``/``R2`` matching improves rather than degrades).
 
-    **Geometry.** ``legs`` vertical bars, leg ``i`` spanning
+    **Geometry.** ``legs`` vertical stripes, stripe ``i`` spanning
     ``x in [x0 + i*pitch, x0 + i*pitch + w_um]`` and
-    ``y in [y0, y0 + leg_len]``, joined by ``w_um``-thick links that
-    alternate top (even ``i``) and bottom (odd ``i``). ``(x0, y0)`` is
-    therefore the **lower-left corner of the marked core**, not a bar
-    centreline as in the pre-fold signature. The two free ends are leg 0's
-    bottom and, for an even ``legs``, leg ``legs-1``'s bottom (so both
-    terminals sit on the same row, the way the straight bar's two ends
-    sat on the same row) -- or, for an odd ``legs``, leg ``legs-1``'s top.
+    ``y in [y0, y0 + leg_len]``, all over the same span, joined by
+    ``w_um``-thick links that alternate beyond the top end (even ``i``) and
+    beyond the bottom end (odd ``i``), each spanning ``[x_i, x_{i+1} +
+    w_um]`` -- ``rppd_code.py``'s own "res bend". ``(x0, y0)`` is therefore
+    the **lower-left corner of the stripes' own span**, not a bar
+    centreline as in the pre-fold signature. The two free ends are stripe
+    0's bottom and, for an even ``legs``, stripe ``legs-1``'s bottom (so
+    both terminals sit on the same row, the way the straight bar's two ends
+    sat on the same row) -- or, for an odd ``legs``, stripe ``legs-1``'s
+    top. The bottom links reach ``w_um`` below ``y0``, beside the
+    bottom-row heads -- 0.3 um clear of each head's GatPoly overhang.
 
     **rppd/rhigh recognition (issue #20, preserved through the fold).** The
     marked "core" -- the serpentine itself -- is drawn on ``GatPoly`` (the
@@ -782,11 +790,14 @@ def draw_poly_res(
     end_a_pad = _terminal(0, at_top=False, net=end_a_net)
     end_b_pad = _terminal(legs - 1, at_top=(legs % 2 == 1), net=end_b_net)
 
+    # Above everything the device draws at its top: the top-row head for an
+    # odd leg count (a straight bar's included), the last top link otherwise.
+    label_y = max(y_top + (RES_HEAD_UM if legs % 2 == 1 else 0.0), geom["y_ext_top"]) + 0.5
     b.label(
         L_TEXT,
         f"{name}({flavor} w={w_um}u l={l_um}u x{legs})",
         x0 + plan["width_um"] / 2,
-        y_top + RES_HEAD_UM + 0.5 if legs % 2 == 1 else y_top + 0.5,
+        label_y,
     )
     bbox = geom["bbox"](end_a_pad, end_b_pad)
     return {

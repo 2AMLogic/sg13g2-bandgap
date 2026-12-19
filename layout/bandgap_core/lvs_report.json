@@ -83,28 +83,32 @@
       ]
     }
   ],
-  "mismatch_count": 7,
-  "error_count": 4,
+  "mismatch_count": 15,
+  "error_count": 12,
   "category_counts": {
     "device.bulk_reconciled": 1,
     "device.geometry_not_compared": 1,
-    "device.unmatched": 3,
+    "device.property": 2,
+    "device.unmatched": 5,
+    "net.unmatched": 4,
     "topology": 2
   },
   "category_error_counts": {
-    "device.unmatched": 3,
+    "device.property": 2,
+    "device.unmatched": 5,
+    "net.unmatched": 4,
     "topology": 1
   },
   "counts": {
     "nets": {
       "layout": 257,
       "reference": 257,
-      "matched": 253
+      "matched": 249
     },
     "devices": {
       "layout": 263,
       "reference": 266,
-      "matched": 263
+      "matched": 261
     },
     "pins": {
       "layout": 257,
@@ -125,15 +129,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.13",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "50b8b8a32d88aae09fc1d213ee4d1754f0e9a844f26bf5116e62d38078e814d4",
+    "layout_sha256": "1de8281e180692926ccfd947bd3803fcd6f06ef23bcb1de1f76f782a06089877",
     "reference_sha256": "aec4dec12635fcb8a9ae7af32ef0853e5a6d02c6444176084de63a24ba97bc39",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -141,7 +145,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:50b8b8a32d88aae09fc1d213ee4d1754f0e9a844f26bf5116e62d38078e814d4",
+      "content_hash": "sha256:1de8281e180692926ccfd947bd3803fcd6f06ef23bcb1de1f76f782a06089877",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -209,6 +213,65 @@
       "subcircuit": null
     },
     {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'r' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$127",
+        "reference": "1",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "r",
+        "layout": 4513.065802592224,
+        "reference": 4856.5353939999995
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.property",
+      "severity": "error",
+      "description": "matched device parameter 'l_um' differs",
+      "side": "both",
+      "net": null,
+      "device": {
+        "layout": "\\$127",
+        "reference": "1",
+        "class": "rppd"
+      },
+      "property": {
+        "name": "l_um",
+        "layout": 34.550000000000004,
+        "reference": 37.2
+      },
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$126",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
       "category": "device.unmatched",
       "severity": "error",
       "description": "device has no counterpart on the other side",
@@ -218,6 +281,23 @@
         "layout": null,
         "reference": "1",
         "class": "NPN13G2"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "2",
+        "class": "RPPD"
       },
       "property": null,
       "details": null,
@@ -253,6 +333,70 @@
         "reference": "3",
         "class": "NPN13G2"
       },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "layout net has no reference counterpart",
+      "side": "layout",
+      "net": {
+        "layout": "CB2",
+        "reference": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "layout net has no reference counterpart",
+      "side": "layout",
+      "net": {
+        "layout": "VSS",
+        "reference": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net has no layout counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "CB2"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net has no layout counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "VSS"
+      },
+      "device": null,
       "property": null,
       "details": null,
       "circuit": null,
@@ -298,16 +442,6 @@
     {
       "layout": "FB",
       "reference": "FB",
-      "pin": true
-    },
-    {
-      "layout": "SNS2",
-      "reference": "SNS2",
-      "pin": true
-    },
-    {
-      "layout": "T001|T003|T007|T015|T031|T063|T127|TN0",
-      "reference": "T001|T003|T007|T015|T031|T063|T127|TN0",
       "pin": true
     },
     {
@@ -1548,16 +1682,6 @@
     {
       "layout": "VDD",
       "reference": "VDD",
-      "pin": true
-    },
-    {
-      "layout": "VREF",
-      "reference": "VREF",
-      "pin": true
-    },
-    {
-      "layout": "vsubs",
-      "reference": "vsubs",
       "pin": true
     }
   ]

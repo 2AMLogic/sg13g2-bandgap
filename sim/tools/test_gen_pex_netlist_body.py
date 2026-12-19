@@ -3,10 +3,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_pex_netlist_body as g  # noqa: E402
@@ -26,6 +28,12 @@ class GeneratorTests(unittest.TestCase):
 
     def test_committed_extraction_generates_a_valid_chain(self) -> None:
         self.assertEqual(g.verify(self.body), [])
+
+    def test_core_body_is_byte_stable(self) -> None:
+        self.assertEqual(
+            hashlib.sha256(self.body.encode()).hexdigest(),
+            "5a1e26e6865cdd1603afd014fbf98c914d3300cd9821232dfebbdebe71b051d9",
+        )
 
     def test_device_inventory(self) -> None:
         self.assertEqual(len(self.cards("XRU")), 255)
@@ -146,12 +154,15 @@ class TopGeneratorTests(unittest.TestCase):
         m = re.search(r"(\d+) unreferenced hub legs dropped", self.body)
         self.assertEqual(kept + int(m.group(1)), src)
 
-    def test_core_cell_is_unchanged_by_the_top_extension(self) -> None:
-        # The core cell's generate() must keep its committed shape: same
-        # call, same output, so the landed #292 behaviour is byte-stable.
-        core = g.DEFAULT_PEX.read_text()
-        core_design = g.DEFAULT_DESIGN.read_text()
-        self.assertEqual(g.verify(g.generate(core, core_design)), [])
+    def test_top_body_is_byte_stable_without_core_parse(self) -> None:
+        with patch.object(
+            g, "_design", side_effect=AssertionError("unexpected core parse")
+        ):
+            body = g.generate(self.pex, self.design, cell="top")
+        self.assertEqual(
+            hashlib.sha256(body.encode()).hexdigest(),
+            "aa7c72f3e2bf35a85a0034efe92c266af0d59819dc4e21c902784463100332ec",
+        )
 
 
 if __name__ == "__main__":

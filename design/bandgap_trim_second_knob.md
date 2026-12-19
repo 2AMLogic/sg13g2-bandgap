@@ -197,8 +197,12 @@ at the die's *slope*, which §4 shows requires the second temperature as well.
 
 ## 4. What each strategy would deliver
 
-Reproduce with `sim/tools/project_trim_strategies.py` (reads the three
-committed records named above). **These are projections, not measurements**:
+Reproduce with `python3 sim/tools/project_trim_strategies.py` from a checkout of
+the design-note revision
+[`b4d29c89`](https://github.com/2AMLogic/sg13g2-bandgap/tree/b4d29c89afa6714ae6603561d3474f34ba663bce)
+(reads the three committed records named above; the script selects the newest
+record of each experiment by default, #853, so on a later checkout the table
+comes from later draws instead). **These are projections, not measurements**:
 each knob's measured column is superposed onto every committed MC die's own
 three-temperature state. The three assumptions that makes — linearity
 extrapolated ~7× beyond the measured ±20 mV, die-independence of the

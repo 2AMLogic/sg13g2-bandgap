@@ -370,7 +370,7 @@ class ReportRegression(unittest.TestCase):
         self.assertEqual(r.returncode, 1, output(r))
         self.assertIn("waiver is obsolete", output(r))
 
-    def test_unused_waiver_fails(self):
+    def test_unused_waiver_is_a_note(self):
         def mutate(root):
             write(root, "README.md", "unrelated\n")
             write(root, WAIVERS, {"waivers": [{
@@ -378,8 +378,31 @@ class ReportRegression(unittest.TestCase):
                 "issue": "#600", "reason": "x",
             }]})
         r = run_case(mutate)
-        self.assertEqual(r.returncode, 1, output(r))
-        self.assertIn("matches no report this run compared", output(r))
+        self.assertEqual(r.returncode, 0, output(r))
+        text = output(r)
+        self.assertIn(
+            f"{WAIVERS} [{LVS}]: waiver matches no report this run compared", text)
+        self.assertIn("(tracked at #600) — not consulted on this diff", text)
+        self.assertIn(
+            "it is applied or expired the next time the report changes", text)
+        self.assertEqual(text.count("matches no report this run compared"), 1)
+        self.assertNotIn("problem(s):", text)
+
+    def test_standing_waiver_beside_an_unrelated_report_change(self):
+        def mutate(root):
+            doc = drc_doc()
+            doc["provenance"] = {"klt_version": "0.30.13"}  # re-mint, same counts
+            write(root, DRC, doc)
+            write(root, WAIVERS, {"waivers": [{
+                "report": LVS, "expected": {"lvs.error_count": 1022},
+                "issue": "#600", "reason": "x",
+            }]})
+        r = run_case(mutate)
+        self.assertEqual(r.returncode, 0, output(r))
+        text = output(r)
+        self.assertIn(f"{DRC}: no regression against", text)
+        self.assertIn("matches no report this run compared", text)
+        self.assertIn("OK: 1 report revision(s) compared", text)
 
     def test_waiver_missing_issue_is_schema_error(self):
         def mutate(root):

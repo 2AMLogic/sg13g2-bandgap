@@ -8,6 +8,8 @@ nothing is simulated. Following the sim/lib/ precedent for shared tooling
 alongside the per-directory append-only evidence convention.
 """
 import csv
+import json
+import math
 import statistics as st
 from pathlib import Path
 
@@ -75,6 +77,22 @@ def psrr_sch(rec):
         f"{w['corner_label']}/{w['temp_c']}C/{w['vdd_v']}V")
 
 
+def psrr_sch_all(rec):
+    """PSRR@DC over every row, including corners that fail the limit.
+
+    A corner that fails the limit still has a measured PSRR, so unlike
+    psrr_sch this does not filter on status; it prints the worst corner
+    without its value.
+    """
+    psrr = rows(rec + ".csv")
+    worst = min(psrr, key=lambda row: float(row["psrr_dc_db"]))
+    db = [float(row["psrr_dc_db"]) for row in psrr]
+    say("PSRR@DC sch trim-bearing",
+        f"{min(db):.3f}..{max(db):.3f} dB; >60 dB: {sum(x > 60 for x in db)}/{len(db)}; "
+        f">70 dB: {sum(x > 70 for x in db)}/{len(db)}; worst at "
+        f"{worst['corner_label']}/{worst['temp_c']}C/{worst['vdd_v']}V")
+
+
 def supply_grid(recs):
     sup = set()
     for rec in recs:
@@ -92,6 +110,75 @@ def iq(rec):
         f"{sum(c<50 for c in q)}/{len(q)}; <20 uA: {sum(c<20 for c in q)}/{len(q)}; worst "
         f"{w['corner_label']}/{w['temp_c']}C/{w['vdd_v']}V; margin to 50 uA {100*(1-max(q)/50):.1f}%; "
         f"max settle delta {max(f(x,'iq_settle_delta_a') for x in ok):.2g} A")
+
+
+#: The ratified Iq row's bound, as the closed-loop-iq request carries it on
+#: the signed average (Iq < 50 uA, spec/decision-records/0007).
+IQ_LIMITS_MIN = -5e-05
+
+
+def iq_signed_grade(rec):
+    """Re-derive the Iq row's grade from a record's committed `klt sim` envelope.
+
+    At every corner the graded average `iq_avg_a` keeps ngspice's sign
+    (negative while the supply delivers current), `iq_2ms_a` and `iq_3ms_a`
+    are magnitudes, and `value - limits.min` reproduces the stored margin,
+    whose sign agrees with the recorded grade. The rollup must carry the
+    ratified lower limit, reproduce the signed value and derived margin at
+    a smallest-margin corner, and pass exactly when every corner passes.
+    Raises ValueError naming the corners whose grade does not re-derive, so
+    an envelope whose average was rewritten to a magnitude (the shape before
+    #648) cannot be quoted as passing.
+    """
+    report = json.loads((SIM / (rec + "-report.json")).read_text(encoding="utf-8"))
+    rollup = next(m for m in report["measurements"] if m.get("spec_row") == "iq")
+    limits_min = rollup["limits"]["min"]
+    if limits_min != IQ_LIMITS_MIN:
+        raise ValueError(f"limits.min {limits_min:.6g}, not -5e-05")
+    problems = []
+    grades = {}
+    for corner in report["corners"]:
+        cid = corner["corner_id"]
+        got = {m["name"]: m for m in corner["measurements"]}
+        avg = got["iq_avg_a"]
+        value, status, margin = avg["value"], avg["status"], avg["margin"]
+        if not value < 0:
+            problems.append(f"{cid}: iq_avg_a {value:.6g} is not negative")
+        for name in ("iq_2ms_a", "iq_3ms_a"):
+            if not got[name]["value"] >= 0:
+                problems.append(f"{cid}: {name} {got[name]['value']:.6g} is not a magnitude")
+        derived = value - limits_min
+        if (derived >= 0) != (margin >= 0) or not math.isclose(derived, margin, rel_tol=1e-9, abs_tol=1e-18):
+            problems.append(f"{cid}: margin {margin:.6g} differs from avg - limits.min {derived:.6g}")
+        expected_status = "pass" if derived >= 0 else "fail"
+        if status != expected_status:
+            problems.append(f"{cid}: derived margin {derived:.6g} but status {status}")
+        grades[cid] = (value, derived)
+    smallest = min(margin for _, margin in grades.values())
+    grid_status = "pass" if smallest >= 0 else "fail"
+    if rollup["status"] != grid_status:
+        problems.append(f"rollup status {rollup['status']}, expected {grid_status}")
+    worst = rollup["worst_case"]
+    binding = worst["corner_id"]
+    if binding not in grades:
+        problems.append(f"rollup worst case names unknown corner {binding}")
+    else:
+        binding_value, binding_margin = grades[binding]
+        if binding_margin != smallest:
+            problems.append(f"rollup worst case names {binding}, whose margin "
+                            f"{binding_margin:.6g} is not the smallest {smallest:.6g}")
+        if worst["value"] != binding_value:
+            problems.append(f"rollup worst_case.value {worst['value']} differs from "
+                            f"{binding} avg {binding_value:.6g}")
+        if not math.isclose(worst["margin"], binding_margin, rel_tol=1e-9):
+            problems.append(f"rollup worst_case.margin {worst['margin']} differs from "
+                            f"{binding} derived margin {binding_margin:.6g}")
+    if problems:
+        raise ValueError("Iq grade does not re-derive: " + "; ".join(problems[:5]))
+    say("Iq signed grade",
+        f"{len(grades)}/{len(grades)} corners re-derived (avg < 0, samples >= 0, margin = avg - limits.min); "
+        f"limits.min {limits_min:.6g} A; binding {binding}: avg {binding_value:.6g} A, "
+        f"margin {binding_margin:.6g} A, {grid_status}; rollup names a smallest-margin corner")
 
 
 def startup(rec, ttr_rec, trip_pex_rec):
@@ -234,3 +321,44 @@ def loop_gain(rec):
     pm = [f(x, "phase_margin_deg") for x in r if x["phase_margin_deg"] not in ("", "NA", "nan")]
     if pm:
         say("loop-gain phase margin", f"{len(pm)} rows with a crossover; min {min(pm):.1f} deg")
+
+
+def yield_report(rel):
+    """One line per measurement of a committed `klt sim` yield-report JSON."""
+    for measurement in json.loads((SIM / rel).read_text())["measurements"]:
+        gate = measurement["sigma_target"]
+        counts = measurement["converged_n"]
+        say(f"item-6 {measurement['name']}",
+            f"{counts['n_converged']}/{counts['n_requested']} converged; "
+            f"95% lower bound {gate['lower_bound']:.4f}; target {gate['k']:g} met={gate['met']}")
+
+
+def draws_parity(draws_rec, baseline_rec):
+    """Compare a draws CSV against the first draws of an earlier run, then check negctrl.
+
+    Joins by point and draw index so CSV row order has no bearing on the comparison.
+    """
+    draws = rows(draws_rec + ".csv")
+    old_draws = rows(baseline_rec + ".csv")
+    by_key = {(row["point"], row["draw_index"]): row for row in draws}
+    pairs = [(row, by_key[row["point"], row["draw_index"]]) for row in old_draws]
+    say("first 300 draws per point",
+        f"{sum(a['status'] == b['status'] for a, b in pairs)}/{len(pairs)} matching statuses; "
+        f"{sum(a['vref_v'] == b['vref_v'] for a, b in pairs)}/{len(pairs)} identical Vref strings")
+    control = [row["vref_v"] for row in draws if row["point"] == "negctrl" and row["status"] == "PASS"]
+    say("deterministic control", f"{len(control)} converged; distinct Vref (V) {sorted(set(control))}")
+
+
+def spec_envelopes(reports):
+    """One line per spec row: the spec-bound corner envelope of a record's report JSON.
+
+    `reports` maps a spec_row name to the record path whose `-report.json` carries it.
+    """
+    for row_name, record in reports.items():
+        report = json.loads((SIM / (record + "-report.json")).read_text())
+        measurement = next(m for m in report["measurements"] if m.get("spec_row") == row_name)
+        worst_case = measurement["worst_case"]
+        say(f"item-5 envelope {row_name}",
+            f"{measurement['status']}; limits {measurement['limits']}; worst {worst_case['value']:.6g} "
+            f"at {worst_case['corner_id']} (margin {worst_case['margin']:.6g}); "
+            f"corners {report['passed']}/{report['corner_count']} pass")

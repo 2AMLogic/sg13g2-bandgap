@@ -110,16 +110,20 @@
       ]
     }
   ],
-  "mismatch_count": 17,
-  "error_count": 15,
+  "mismatch_count": 16,
+  "error_count": 14,
   "category_counts": {
     "device.geometry_not_compared": 2,
-    "device.unmatched": 6,
-    "topology": 9
+    "device.unmatched": 9,
+    "net.merged": 2,
+    "net.split": 2,
+    "topology": 1
   },
   "category_error_counts": {
-    "device.unmatched": 6,
-    "topology": 9
+    "device.unmatched": 9,
+    "net.merged": 2,
+    "net.split": 2,
+    "topology": 1
   },
   "counts": {
     "nets": {
@@ -147,15 +151,15 @@
   ],
   "environment": {
     "engine": "klayout",
-    "engine_version": "0.30.13",
+    "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "d9d21e72274c5f4a7851b072445bcc761e8eaf0ce890355719937cc24b433d24",
+    "layout_sha256": "5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
     "reference_sha256": "14fdb4b4c8aefbc782d50123094eaaeec40214ab92fc1afec2445f2c811319ca",
     "extracted_netlist": null
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13cmos5l",
@@ -163,7 +167,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:d9d21e72274c5f4a7851b072445bcc761e8eaf0ce890355719937cc24b433d24",
+      "content_hash": "sha256:5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
       "role": "layout"
     },
     "klayout_version_mismatch": true
@@ -233,6 +237,57 @@
       "category": "device.unmatched",
       "severity": "error",
       "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$15",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$16",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$17",
+        "reference": null,
+        "class": "rhigh"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
       "side": "reference",
       "net": null,
       "device": {
@@ -287,26 +342,9 @@
       "side": "reference",
       "net": null,
       "device": {
-        "layout": "\\$15",
-        "reference": "X1_R2",
-        "class": "rppd"
-      },
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.unmatched",
-      "severity": "error",
-      "description": "device has no counterpart on the other side",
-      "side": "reference",
-      "net": null,
-      "device": {
-        "layout": "\\$16",
+        "layout": null,
         "reference": "X1_R1",
-        "class": "rppd"
+        "class": "RPPD"
       },
       "property": null,
       "details": null,
@@ -321,9 +359,26 @@
       "side": "reference",
       "net": null,
       "device": {
-        "layout": "\\$17",
+        "layout": null,
+        "reference": "X1_R2",
+        "class": "RPPD"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
         "reference": "X3_RPU",
-        "class": "rhigh"
+        "class": "RHIGH"
       },
       "property": null,
       "details": null,
@@ -332,28 +387,12 @@
       "subcircuit": null
     },
     {
-      "category": "topology",
+      "category": "net.merged",
       "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
+      "description": "multiple reference nets were collapsed into one layout net",
+      "side": "reference",
       "net": {
-        "layout": "det",
-        "reference": "DET"
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "topology",
-      "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
-      "net": {
-        "layout": "e2",
+        "layout": null,
         "reference": "E2"
       },
       "device": null,
@@ -364,12 +403,12 @@
       "subcircuit": null
     },
     {
-      "category": "topology",
+      "category": "net.merged",
       "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
+      "description": "multiple reference nets were collapsed into one layout net",
+      "side": "reference",
       "net": {
-        "layout": "e3",
+        "layout": null,
         "reference": "E3"
       },
       "device": null,
@@ -380,13 +419,13 @@
       "subcircuit": null
     },
     {
-      "category": "topology",
+      "category": "net.split",
       "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
+      "description": "a reference net's role is divided across multiple layout nets",
+      "side": "layout",
       "net": {
-        "layout": "in_n|sns1",
-        "reference": "IN_N|SNS1"
+        "layout": "e2",
+        "reference": null
       },
       "device": null,
       "property": null,
@@ -396,61 +435,13 @@
       "subcircuit": null
     },
     {
-      "category": "topology",
+      "category": "net.split",
       "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
+      "description": "a reference net's role is divided across multiple layout nets",
+      "side": "layout",
       "net": {
-        "layout": "in_p|sns2",
-        "reference": "IN_P|SNS2"
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "topology",
-      "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
-      "net": {
-        "layout": "vdd",
-        "reference": "VDD"
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "topology",
-      "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
-      "net": {
-        "layout": "vref",
-        "reference": "VREF"
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "topology",
-      "severity": "error",
-      "description": "nets were paired despite a name/identity conflict",
-      "side": "both",
-      "net": {
-        "layout": "vss",
-        "reference": "VSS"
+        "layout": "e3",
+        "reference": null
       },
       "device": null,
       "property": null,

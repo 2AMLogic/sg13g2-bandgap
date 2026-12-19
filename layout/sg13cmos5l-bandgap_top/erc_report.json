@@ -4,7 +4,7 @@
     "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds",
     "scope": "repo"
   },
-  "spec": "erc-supply-spec.json",
+  "spec": "layout/sg13cmos5l-bandgap_top/erc-supply-spec.json",
   "pdk": null,
   "findings_only": false,
   "gate_role": "GatPoly",
@@ -47,9 +47,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 215.115,
-          "cumulative_area_um2": 215.115,
-          "antenna_ratio": 10.75575,
+          "step_area_um2": 209.515,
+          "cumulative_area_um2": 209.515,
+          "antenna_ratio": 10.47575,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -58,8 +58,8 @@
         {
           "layer": "Metal1",
           "step_area_um2": 366.8758,
-          "cumulative_area_um2": 581.9908,
-          "antenna_ratio": 29.09954,
+          "cumulative_area_um2": 576.3908,
+          "antenna_ratio": 28.81954,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -75,9 +75,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 1440.987,
-          "cumulative_area_um2": 1440.987,
-          "antenna_ratio": 1440.987,
+          "step_area_um2": 1437.547,
+          "cumulative_area_um2": 1437.547,
+          "antenna_ratio": 1437.547,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -86,8 +86,8 @@
         {
           "layer": "Metal1",
           "step_area_um2": 104.9812,
-          "cumulative_area_um2": 1545.9682,
-          "antenna_ratio": 1545.9682,
+          "cumulative_area_um2": 1542.5282,
+          "antenna_ratio": 1542.5282,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -493,11 +493,11 @@
   "ties_disclosure": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:d9d21e72274c5f4a7851b072445bcc761e8eaf0ce890355719937cc24b433d24",
+      "content_hash": "sha256:5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
       "role": "layout"
     },
     "spec": {

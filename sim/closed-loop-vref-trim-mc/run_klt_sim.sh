@@ -33,63 +33,38 @@
 # refused or failed submit is reported and stops the run: there is NO local
 # fallback. Re-run with the same KLT_SIM_WORK to resume (klt --resume skips units
 # whose result tree already verifies).
+#
+# The prepare / submit / record steps are sim/harness/mc_runner.sh's, shared
+# with closed-loop-vref-mc (issue #816); this script keeps its own
+# configuration, sanity gate, two-stage orchestration and assemble call.
 set -euo pipefail
 
-# shellcheck disable=SC2034  # EXP/STEM are read by pex_runner.sh
+# shellcheck disable=SC2034  # EXP is read by pex_runner.sh
 EXP="closed-loop-vref-trim-mc"
+# shellcheck disable=SC2034  # STEM is read by mc_runner.sh (mc_record)
 STEM="trim_mc"
 source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_runner.sh"
 
-TM_PY="${HARNESS_DIR}/trim_mc_klt.py"
 TEMPLATE="${EXP_DIR}/testbench/tb_closed_loop_vref_trim_mc.spice.tmpl"
-N="${KLT_SIM_N:-300}"
 SEED="${KLT_SIM_SEED:-20260930}"
 BATCH_OSDI_ROOT="${KLT_SIM_BATCH_OSDI_ROOT:-/opt/pdk}"
+# shellcheck disable=SC2034  # BATCH_OSDI_DIR is read by mc_runner.sh (mc_prepare)
 BATCH_OSDI_DIR="${BATCH_OSDI_ROOT}/${PDK}/libs.tech/ngspice/osdi"
-CAPACITY_WAIT_S="${KLT_SIM_CAPACITY_WAIT_S:-1800}"
-SEED_CSV="$(ls -1 "${SIM_DIR}/closed-loop-startup/records/"*.csv | sort | tail -1)"
+# Selects SEED_CSV (and TM_PY, N, CAPACITY_WAIT_S, SUBMIT_KLT, MSENSE_W): DUT_SHA follows.
+# shellcheck source=mc_runner.sh
+source "${HARNESS_DIR}/mc_runner.sh"
 ANCHOR_CSV="${EXP_DIR}/records/20260930-232155-affdefe-draws.csv"   # the committed #229 record
 ANCHOR_SEED=20260930
-
-# XMSENSE's width from the live startup netlist, cached in the work dir so
-# --record re-reads the value the --batch run dispatched with.
-klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
-
-dut_git_sha() { git -C "${REPO_ROOT}" log -1 --format=%h -- "$1" 2>/dev/null || echo unknown; }
 DUT_SHA="core=$(dut_git_sha design/netlist/bandgap_core.spice) trim=$(dut_git_sha design/netlist/bandgap_trim.spice) amp=$(dut_git_sha design/netlist/bandgap_amp.spice) startup=$(dut_git_sha design/netlist/bandgap_startup.spice) seeds=${SEED_CSV##*/}@$(dut_git_sha "${SEED_CSV#"${REPO_ROOT}/"}")"
-SUBMIT_KLT="${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}"
-
-# tm_prepare STAGE [extra trim_mc_klt.py prepare args...]
-tm_prepare() {
-  local stage="$1"; shift
-  python3 "${TM_PY}" prepare --stage "${stage}" --work "${WORK}" --template "${TEMPLATE}" \
-    --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" --dut-sha "${DUT_SHA}" --pdk "${PDK}" \
-    --local-pdk-root "${PDK_ROOT}" --local-osdi-dir "${OSDI_DIR}" \
-    --batch-pdk-root "${BATCH_PDK_ROOT}" --batch-osdi-dir "${BATCH_OSDI_DIR}" \
-    --provision "${BATCH_PROVISION_SCRIPT}" --capacity-wait-s "${CAPACITY_WAIT_S}" \
-    --seed "${SEED}" --n "${N}" "$@"
-}
 
 tm_sanity() {
   local backend="${KLT_SIM_SANITY_BACKEND:-local}"
   rm -rf "${WORK}/artifacts-sanity"
-  tm_prepare sanity --sanity-backend "${backend}" --seed "${ANCHOR_SEED}"
+  mc_prepare "${TM_PY}" --stage sanity --sanity-backend "${backend}" --seed "${ANCHOR_SEED}"
   ( cd "${WORK}" && "${SUBMIT_KLT}" sim request-sanity.json --backend "${backend}" \
       --format json -o artifacts-sanity > report-sanity.json ) || true
   python3 "${TM_PY}" check-sanity --artifacts "${WORK}/artifacts-sanity" \
     --anchor-csv "${ANCHOR_CSV}" --seed "${ANCHOR_SEED}"
-}
-
-# tm_stage STAGE: submit every request-STAGE-*.json as one fleet set.
-tm_stage() {
-  local stage="$1" rc=0
-  echo "run_klt_sim.sh: ${stage} stage -- $(ls "${WORK}"/request-"${stage}"-*.json | wc -l) requests on the fleet"
-  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set request-"${stage}"-*.json --max-in-flight 4 \
-      --resume --format json -o "artifacts-${stage}" > "report-${stage}.json" \
-      2> >(tee -a klt-stderr.log >&2) ) || rc=$?
-  # Unit-level failures (timeouts, engine errors) are verify-FAIL rows; a request the
-  # fleet refused or never ran is a submit failure: report it, never run it locally.
-  python3 "${TM_PY}" check-batch-set "${WORK}/report-${stage}.json" "${rc}"
 }
 
 tm_batch() {
@@ -97,11 +72,11 @@ tm_batch() {
   echo "run_klt_sim.sh: sanity gate before dispatch"
   tm_sanity
 
-  tm_prepare fit
-  tm_stage fit
+  mc_prepare "${TM_PY}" --stage fit
+  mc_submit_stage fit
   python3 "${TM_PY}" codes --work "${WORK}" --artifacts "${WORK}/artifacts-fit" --n "${N}"
-  tm_prepare verify --codes "${WORK}/codes.json"
-  tm_stage verify
+  mc_prepare "${TM_PY}" --stage verify --codes "${WORK}/codes.json"
+  mc_submit_stage verify
 
   python3 "${TM_PY}" assemble --work "${WORK}" --artifacts "${WORK}/artifacts-verify" \
     --fit-artifacts "${WORK}/artifacts-fit" --template "${TEMPLATE}" --seed-csv "${SEED_CSV}" \
@@ -113,23 +88,8 @@ tm_batch() {
   echo "                 mint evidence with: KLT_SIM_WORK=${WORK} KLT_SIM_N=${N} run_klt_sim.sh --record"
 }
 
-tm_record() {
-  local rid
-  rid="$(date -u +%Y%m%d-%H%M%S)-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
-  python3 "${TM_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --n "${N}" -o "${WORK}/record-spec.json"
-  # The adapter exits 1 when a point is graded FAIL (the 3-sigma claim gate fails at the
-  # mismatch points, as in the committed #229 record): the record is still minted.
-  ( cd "${WORK}" && python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
-      --report "${WORK}/report-assembled.json" \
-      --spec "${WORK}/record-spec.json" \
-      --experiment "${EXP_DIR}" --record-id "${rid}" ) || [[ -f "${EXP_DIR}/records/${rid}.md" ]]
-  cp "${WORK}/draws.csv" "${EXP_DIR}/records/${rid}-draws.csv"
-  echo "run_klt_sim.sh: per-draw data -> records/${rid}-draws.csv"
-}
-
 case "${MODE}" in
 --sanity) tm_sanity ;;
 --batch) tm_batch ;;
---record) tm_record ;;
+--record) mc_record "${TM_PY}" ;;
 esac

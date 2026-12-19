@@ -6,11 +6,11 @@
     },
     {
       "path": "../bandgap_core/bandgap_core.gds",
-      "sha256": "50b8b8a32d88aae09fc1d213ee4d1754f0e9a844f26bf5116e62d38078e814d4"
+      "sha256": "1de8281e180692926ccfd947bd3803fcd6f06ef23bcb1de1f76f782a06089877"
     },
     {
       "path": "../bandgap_startup/bandgap_startup.gds",
-      "sha256": "97e4ee515400f620ba420c20b470ab2d53b450fa5f155a026ed65fef76619bd7"
+      "sha256": "82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757"
     }
   ],
   "schema_version": 1

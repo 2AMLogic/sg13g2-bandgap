@@ -5,9 +5,12 @@
 #
 # Runs ONE corner (typ / 27 C / 3.30 V) of sim/core-open-loop-bias's own
 # committed claim through `klt sim` instead of through that experiment's
-# `run_pvt_sweep.sh` shell loop, then runs `sim/harness/klt_sim_evidence.py`
-# over the resulting report into a scratch directory. Nothing it writes is
-# committed: this is the standing proof that the harness works, not evidence.
+# `run_pvt_sweep.sh` shell loop, then runs the evidence step
+# (`evidence_step.py`, driving `sim/harness/klt_sim_evidence.py`) over the
+# resulting report, into a scratch repository under the probe's work directory
+# and through a probe-local store. Nothing it writes is committed or sent to
+# the fleet artifact store: this is the standing proof that the harness works,
+# not evidence (issue #728).
 #
 # WHY A SINGLE CORNER, AND WHY LOCAL BY DEFAULT. The dispatch hosts this
 # repo's agents run on forbid hand-looping `ngspice -b` over a corner grid
@@ -62,10 +65,12 @@
 #   4. `klt sim` reproduces sim/core-open-loop-bias's committed
 #      typ/27C/3.30V point to within ANCHOR_TOL_V -- i.e. the harness change
 #      moves no number.
-#   5. klt_sim_evidence.py emits a record/CSV/log/snapshot quadruple that
-#      .github/scripts/check_evidence_formats.py's own record checks accept,
-#      and whose snapshot inlines the DUT's devices (the D2 rule needs them
-#      present, not behind an `.include`).
+#   5. klt_sim_evidence.py emits a manifest-backed record -- a record and CSV
+#      whose manifest names the point's log and netlist snapshot -- that
+#      .github/scripts/check_evidence_formats.py's own record checks accept
+#      unmodified, and the stored snapshot the manifest names inlines the
+#      DUT's devices (the D2 rule needs them present, not behind an
+#      `.include`).
 set -euo pipefail
 
 BATCH_MODE=0
@@ -178,14 +183,11 @@ else
   # just proved against pvt_preflight.sh.
   python3 - "${WORK}/request.json" "${WORK}/body.spice" "${BATCH_PDK_ROOT}" \
     "${BATCH_PROVISION_SCRIPT}" "${HARNESS_DIR}" <<'PY'
-import importlib.util, json, os, pathlib, sys
+import json, os, pathlib, sys
 
 request_path, body_path, pdk_root, provision_script, harness_dir = sys.argv[1:6]
-spec = importlib.util.spec_from_file_location(
-    "klt_corner_bundle", pathlib.Path(harness_dir) / "klt_corner_bundle.py"
-)
-bundle = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(bundle)
+sys.path.insert(0, harness_dir)
+import klt_corner_bundle as bundle  # noqa: E402
 hbt, mos, res = bundle.CORNER_SECTIONS["typ"]
 pdk = os.environ.get("PDK", "ihp-sg13g2")
 models_dir = f"{pdk_root}/{pdk}/libs.tech/ngspice/models"
@@ -238,29 +240,16 @@ for key in ("job_id", "ami_id", "instance_type", "state", "exit_code"):
 PY
 fi
 
-python3 - "${WORK}/report.json" "${ANCHOR_VREF_V}" "${ANCHOR_TOL_V}" \
-           "${ANCHOR_R1_OHM}" "${ANCHOR_TOL_OHM}" "${BATCH_MODE}" <<'PY'
+python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report.json" \
+  --anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" \
+  --anchor "r1_ohm=${ANCHOR_R1_OHM}:${ANCHOR_TOL_OHM}" \
+  --hint "off the committed anchor -- the harness is moving a number it must not move"
+
+python3 - "${WORK}/report.json" "${BATCH_MODE}" <<'PY'
 import json, pathlib, sys
 report = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-anchor_v, tol_v, anchor_r, tol_r = (float(a) for a in sys.argv[2:6])
-batch_mode = sys.argv[6] == "1"
-if report["status"] != "pass":
-    raise SystemExit(f"run_probe.sh: klt sim graded the run {report['status']!r}")
-(corner,) = report["corners"]
-got = {m["name"]: m.get("value") for m in corner["measurements"]}
-for name, anchor, tol in (("vref_v", anchor_v, tol_v), ("r1_ohm", anchor_r, tol_r)):
-    value = got.get(name)
-    if value is None:
-        raise SystemExit(f"run_probe.sh: measurement {name} did not come back")
-    delta = abs(value - anchor)
-    verdict = "ok" if delta <= tol else "FAIL"
-    print(f"  {name:9s} = {value!r} (anchor {anchor}, delta {delta:.3g}) {verdict}")
-    if delta > tol:
-        raise SystemExit(
-            f"run_probe.sh: {name} is {delta:.3g} off the committed anchor -- the "
-            "harness is moving a number it must not move"
-        )
-log = pathlib.Path(corner["artifacts"]["log"]).read_text(encoding="utf-8")
+batch_mode = sys.argv[2] == "1"
+log = pathlib.Path(report["corners"][0]["artifacts"]["log"]).read_text(encoding="utf-8")
 if "osdi" not in log.lower() and "Unable to find definition of model" in log:
     raise SystemExit("run_probe.sh: OSDI preload from the included .control block did not take")
 print("  OSDI preload via an included .control block: ok")
@@ -270,8 +259,8 @@ else:
     print("  nested corner-bundle .lib resolution: ok")
 PY
 
-# --- 5. the evidence adapter, into a scratch experiment tree -----------------
-SCRATCH_EXP="${WORK}/scratch-experiment"
+# --- 5. the evidence adapter, into a scratch repository tree -----------------
+SCRATCH_EXP="${WORK}/scratch-repo/sim/scratch-experiment"
 mkdir -p "${SCRATCH_EXP}/testbench"
 cp "${SCRIPT_DIR}/core_open_loop_bias.body.spice" "${SCRATCH_EXP}/testbench/"
 cp "${SCRIPT_DIR}/request.json.tmpl" "${SCRATCH_EXP}/testbench/"
@@ -283,28 +272,29 @@ if [[ "${BATCH_MODE}" -eq 1 ]]; then
   # pulled deck's `.include` of the staged netlist names the INSTANCE's job
   # directory, which does not exist here -- repoint it at the local batch
   # body (whose own relative includes resolve beside it in this work dir, and
-  # which is byte-for-byte the body that was staged). The spec also learns
-  # the image's PDK root, so the snapshot's `${PDK_ROOT}`-relative rewrite
-  # targets the paths the deck actually carries.
+  # which is byte-for-byte the body that was staged) through the grid
+  # helper's shared rewrite, so both spellings the runner writes resolve.
+  # The spec also learns the image's PDK root, so the snapshot's
+  # `${PDK_ROOT}`-relative rewrite targets the paths the deck actually carries.
   python3 - "${WORK}/report.json" "${WORK}/body.spice" "${WORK}/record-spec.json" \
-    "${WORK}/request.json" "${BATCH_PDK_ROOT}" <<'PY'
-import json, pathlib, re, sys
-report_path, body_path, spec_path, request_path, pdk_root = sys.argv[1:6]
+    "${WORK}/request.json" "${BATCH_PDK_ROOT}" "${HARNESS_DIR}" <<'PY'
+import json, pathlib, sys
+report_path, body_path, spec_path, request_path, pdk_root, harness_dir = sys.argv[1:7]
+sys.path.insert(0, harness_dir)
+import fixup_batch_report as fbr  # noqa: E402
+
 report = json.loads(pathlib.Path(report_path).read_text(encoding="utf-8"))
 label = (json.loads(pathlib.Path(request_path).read_text(encoding="utf-8"))
          ["corners"]["process"][0])
-include_re = re.compile(r"^(\s*\.include\s+)(\S+)(.*)$", re.IGNORECASE)
 for corner in report.get("corners", []):
     deck = (corner.get("artifacts") or {}).get("deck")
     if not deck or not pathlib.Path(deck).is_file():
         continue
-    lines = []
-    for line in pathlib.Path(deck).read_text(encoding="utf-8").splitlines():
-        match = include_re.match(line)
-        if match and pathlib.PurePath(match.group(2)).name == "netlist.cir":
-            line = match.group(1) + body_path + match.group(3)
-        lines.append(line)
-    pathlib.Path(deck).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    deck_path = pathlib.Path(deck)
+    deck_path.write_text(
+        fbr.repoint_staged_include(deck_path.read_text(encoding="utf-8"), body_path),
+        encoding="utf-8",
+    )
 spec = json.loads(pathlib.Path(spec_path).read_text(encoding="utf-8"))
 spec["pdk_root"] = pdk_root
 # The batch corner label is the HBT section name (the process axis carries
@@ -317,52 +307,11 @@ pathlib.Path(spec_path).write_text(json.dumps(spec, indent=2) + "\n", encoding="
 PY
 fi
 
-python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
+python3 "${SCRIPT_DIR}/evidence_step.py" \
   --report "${WORK}/report.json" \
   --spec "${WORK}/record-spec.json" \
   --experiment "${SCRATCH_EXP}" \
+  --checkout "${REPO_ROOT}" \
   --record-id "20260101-000000-0000000"
-
-python3 - "${SCRATCH_EXP}" "${REPO_ROOT}" <<'PY'
-import pathlib, sys
-exp = pathlib.Path(sys.argv[1])
-rid = "20260101-000000-0000000"
-sys.path.insert(0, str(pathlib.Path(sys.argv[2]) / ".github" / "scripts"))
-from _ci_common import Report  # noqa: E402
-import importlib.util  # noqa: E402
-
-spec = importlib.util.spec_from_file_location(
-    "cef", pathlib.Path(sys.argv[2]) / ".github" / "scripts" / "check_evidence_formats.py"
-)
-cef = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cef)
-
-report = Report()
-cef.check_record(exp / "records" / f"{rid}.md", exp, report)
-if report.problems:
-    for problem in report.problems:
-        print("  record-format FAIL:", problem)
-    raise SystemExit("run_probe.sh: the adapter's record does not satisfy check_record()")
-print("  check_record() on the adapter's output: ok")
-
-snapshot = (exp / "netlist-snapshots" / rid).glob("*.spice")
-snapshot = next(iter(sorted(snapshot)))
-devices = cef.spice_instances(snapshot.read_text(encoding="utf-8"))
-dut = cef.spice_instances(
-    (pathlib.Path(sys.argv[2]) / "design" / "netlist" / "bandgap_core.spice").read_text(
-        encoding="utf-8"
-    )
-)
-absent = [name for name in dut if name not in devices]
-print(f"  snapshot inlines {len(devices)} instances; {len(absent)} of the DUT's are absent")
-if absent:
-    raise SystemExit(
-        "run_probe.sh: the snapshot does not inline the DUT's own devices, so the D2 "
-        f"freshness rule cannot see them (first missing: {absent[:5]})"
-    )
-if "${PDK_ROOT}" not in snapshot.read_text(encoding="utf-8"):
-    raise SystemExit("run_probe.sh: snapshot carries no ${PDK_ROOT}-relative model-library card")
-print("  snapshot is self-contained and host-path-free: ok")
-PY
 
 echo "run_probe.sh: PASS (work dir kept at ${WORK})"

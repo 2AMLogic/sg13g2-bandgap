@@ -18,12 +18,16 @@ vref_mc_klt and trim_coverage_klt, whose lookups are one idiom: an exact
 pre-formatted (the MC harnesses' `VDD` string constant; trim_coverage_klt's
 f"{vdd:.2f}" at its call site). gen_pex_batch_requests deliberately keeps its
 own `seed_row` variant: it bakes the 125 C row with a 27 C fallback -- see its
-recorded fs/125 singular-matrix rationale.
+recorded fs/125 singular-matrix rationale. cmos5l_klt, gen_pex_batch_requests
+and trim_coverage_klt use `fill_deck` for both body and request templates.
+pex_runner.sh uses it for local sanity requests. These request renderers check
+for unresolved placeholders again after applying their request overrides.
 """
 from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
@@ -31,11 +35,15 @@ SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
 
 
 def load_seeds(seed_csv: str) -> dict:
-    seeds: dict = {}
     with open(seed_csv, newline="") as fh:
-        for row in csv.DictReader(fh):
-            if row["status"] == "PASS":
-                seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
+        return parse_seeds(fh)
+
+
+def parse_seeds(lines: Iterable[str]) -> dict:
+    seeds: dict = {}
+    for row in csv.DictReader(lines):
+        if row["status"] == "PASS":
+            seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
     return seeds
 
 

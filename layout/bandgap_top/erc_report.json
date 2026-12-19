@@ -209,9 +209,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 1413.598,
-          "cumulative_area_um2": 1413.598,
-          "antenna_ratio": 1413.598,
+          "step_area_um2": 1410.158,
+          "cumulative_area_um2": 1410.158,
+          "antenna_ratio": 1410.158,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -220,8 +220,8 @@
         {
           "layer": "Metal1",
           "step_area_um2": 176.2705,
-          "cumulative_area_um2": 1589.8685,
-          "antenna_ratio": 1589.8685,
+          "cumulative_area_um2": 1586.4285,
+          "antenna_ratio": 1586.4285,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -230,8 +230,8 @@
         {
           "layer": "Metal2",
           "step_area_um2": 43.689,
-          "cumulative_area_um2": 1633.5575,
-          "antenna_ratio": 1633.5575,
+          "cumulative_area_um2": 1630.1175,
+          "antenna_ratio": 1630.1175,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -247,9 +247,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 187.598,
-          "cumulative_area_um2": 187.598,
-          "antenna_ratio": 9.3799,
+          "step_area_um2": 181.998,
+          "cumulative_area_um2": 181.998,
+          "antenna_ratio": 9.0999,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -258,8 +258,8 @@
         {
           "layer": "Metal1",
           "step_area_um2": 43.197,
-          "cumulative_area_um2": 230.795,
-          "antenna_ratio": 11.53975,
+          "cumulative_area_um2": 225.195,
+          "antenna_ratio": 11.25975,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -268,8 +268,8 @@
         {
           "layer": "Metal2",
           "step_area_um2": 61.149375,
-          "cumulative_area_um2": 291.944375,
-          "antenna_ratio": 14.597219,
+          "cumulative_area_um2": 286.344375,
+          "antenna_ratio": 14.317219,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -443,11 +443,11 @@
   "ties_disclosure": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
     "input": {
-      "content_hash": "sha256:1c289ecfa0fea1fcc67e6b1ee0ef837f61493708c4e8763ae59da35dbc779665",
+      "content_hash": "sha256:8b1f1aad4698648e0a52b28d28e2b986e4df69b6f9d1a424bb9286e6d3d3bea4",
       "role": "layout"
     },
     "spec": {

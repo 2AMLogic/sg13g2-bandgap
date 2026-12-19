@@ -34,9 +34,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from enrich_pvt_report import closed_loop_verdict_failures  # noqa: E402
 from seed_deck import SEED_FIELDS, fill_deck, seed_row  # noqa: E402
-from trim_mc_klt import (BAD_LOG, Results, build_report,  # noqa: E402
-                         fill_record_spec, make_ctx, op_value,
-                         request_for, sections_for)
+from trim_mc_klt import (BAD_LOG, Results, add_assemble_args,  # noqa: E402
+                         add_prepare_args, add_required_args, add_spec_subparser,
+                         build_report, fill_record_spec, make_ctx, op_value,
+                         request_for, sections_for, write_requests)
 
 POINTS = ("nominal", "negctrl", "bcs_n40", "bcs_125", "wcs_n40", "wcs_125")
 CORNER_OF = {"nominal": "typ", "negctrl": "typ", "bcs_n40": "bcs", "bcs_125": "bcs",
@@ -50,7 +51,6 @@ MODE_OF = {p: ("negctrl" if p == "negctrl" else "mismatch") for p in POINTS}
 # module's own CORNER_OF/MODE_OF, which is a different, 6-point set.
 VDD = "3.30"
 UNIT_TIMEOUT_S = 300
-DRAWS_PER_REQUEST = 100
 
 DRAWS_HEADER = ("point,mismatch_mode,draw_index,seed,corner_label,hbt_section,mos_section,"
                 "res_section,temp_c,vdd_v,msense_w,status,fb_v,sns1_v,sns2_v,det_v,i_mkfb_a,"
@@ -93,9 +93,9 @@ def render_deck(template: str, ctx: dict, point: str, draw: int) -> str:
 def prepare(a: argparse.Namespace) -> None:
     work = Path(a.work)
     template = Path(a.template).read_text()
-    (work / "decks").mkdir(parents=True, exist_ok=True)
     if a.probe:
         # Seed-parity probe (AC1): the first --probe draws of the nominal point, on one request.
+        (work / "decks").mkdir(parents=True, exist_ok=True)
         ctx = make_ctx(a, local=a.probe_backend == "local")
         entries = []
         for d in range(a.probe):
@@ -107,23 +107,11 @@ def prepare(a: argparse.Namespace) -> None:
                        indent=2) + "\n")
         return
     ctx = make_ctx(a, local=False)
-    manifest = []
-    for point in POINTS:
-        for chunk in range(0, a.n, a.draws_per_request):
-            stem = f"request-mc-{point}-{chunk // a.draws_per_request:02d}"
-            entries, ids = [], []
-            for d in range(chunk, min(chunk + a.draws_per_request, a.n)):
-                uid = unit_id(point, d)
-                rel = f"decks/{uid}.spice"
-                (work / rel).write_text(render_deck(template, ctx, point, d))
-                entries.append({"id": uid, "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
-                ids.append(uid)
-            (work / f"{stem}.json").write_text(
-                json.dumps(request_for(entries, a, None, timeout_s=UNIT_TIMEOUT_S),
-                           indent=2) + "\n")
-            manifest.append({"request": f"{stem}.json", "stem": stem, "point": point, "ids": ids})
-    (work / "manifest-mc.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"prepared {a.n * len(POINTS)} decks in {len(manifest)} requests")
+    units = ({"point": point, "draw": d, "id": unit_id(point, d),
+              "text": render_deck(template, ctx, point, d)}
+             for point in POINTS for d in range(a.n))
+    # sort_groups=False: the manifest keeps THIS module's POINTS order (nominal first).
+    write_requests(work, "mc", units, a, timeout_s=UNIT_TIMEOUT_S, sort_groups=False)
 
 
 def parse_draw(res: Results, point: str, draw: int) -> dict:
@@ -261,44 +249,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def common(p, *names):
-        for n in names:
-            p.add_argument(f"--{n}", required=True)
-
     p = sub.add_parser("prepare")
-    common(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk", "local-pdk-root",
-           "local-osdi-dir")
-    p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--n", type=int, default=300)
+    add_prepare_args(p, prepare)
     p.add_argument("--probe", type=int, default=0)
     p.add_argument("--probe-backend", choices=("local", "batch"), default="batch")
-    p.add_argument("--batch-pdk-root", default="/opt/pdk")
-    p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.add_argument("--provision")
-    p.add_argument("--draws-per-request", type=int, default=DRAWS_PER_REQUEST)
-    p.add_argument("--capacity-wait-s", type=float, default=1800)
-    p.set_defaults(fn=prepare)
 
     p = sub.add_parser("assemble")
-    common(p, "work", "artifacts", "template", "seed-csv", "msense-w", "dut-sha", "pdk",
-           "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
-    p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--n", type=int, default=300)
-    p.add_argument("--klt-version", default=None)
-    p.add_argument("--job-log")
-    p.add_argument("--batch-pdk-root", default="/opt/pdk")
-    p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.set_defaults(fn=assemble)
+    add_assemble_args(p, assemble)
 
-    p = sub.add_parser("spec")
-    p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--n", type=int, required=True)
-    p.add_argument("-o", "--output", required=True)
-    p.set_defaults(fn=spec)
+    add_spec_subparser(sub, spec)
 
     p = sub.add_parser("check-probe")
-    common(p, "artifacts", "anchor-csv")
+    add_required_args(p, "artifacts", "anchor-csv")
     p.add_argument("--probe", type=int, default=3)
     p.set_defaults(fn=check_probe)
 

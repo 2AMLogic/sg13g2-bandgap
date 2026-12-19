@@ -215,9 +215,10 @@ VIA_CAP = VIA / 2 + VIA_ENCLOSE
 # `draw_poly_res`), which is what lets `_riser`/`_tie_and_riser` keep landing
 # on both pads from the same Metal2 row.
 #
-# Folding conserves the drawn conductor length exactly (see
-# `_klayout_builder_base.fold_plan`), so neither resistor's nominal value
-# moves: `klt extract` reports R1/R2 at the same ohms before and after.
+# The fold is the PDK's own serpentine convention, sized so the parameters
+# the IHP LVS runset reports reproduce each resistor's schematic `l` under
+# the compact model (`layout/serpentine.py`, issue #907); the x-footprint is
+# #173's, so neither resistor's terminals move.
 # `R1` is now the trim network's fixed base only (l=37.2u, issue #229), so
 # its own fold count drops from 14 to 5. **Odd on purpose**: an odd leg
 # count brings end B out on the block's *top* row (see `draw_poly_res`),
@@ -226,7 +227,7 @@ VIA_CAP = VIA / 2 + VIA_ENCLOSE
 # sharing a pad row -- the exact collision an even count (both pads on the
 # bottom row, one net's jog passing straight over the other's via) would
 # force. sqrt(37.2/2.4) = 3.9, so 5 is also the nearest odd count to the
-# square-block optimum (11.6 x 7.12 um, aspect 1.63).
+# square-block optimum (11.6 x 7.39 um, aspect 1.57).
 R1_LEGS = 5
 R2_LEGS = 6
 
@@ -298,7 +299,7 @@ TRIM_STRAP_NODES = ((0, 1), (1, 3), (3, 7), (7, 15), (15, 31), (31, 63), (63, 12
 #: budget, and `klt extract --parasitics` measures what it actually is.
 TRIM_STRAP_W = 1.0
 
-#: `tn0`'s own Metal1 crossing band -- 3.4 um above R1's end-B pad row and
+#: `tn0`'s own Metal1 crossing band -- 7.1 um above R1's end-B pad row and
 #: 4.25 um below the ladder's first row-9 pad, i.e. the middle of the only
 #: band in the cell with nothing drawn on Metal1 between R1 and the ladder.
 TRIM_TN0_Y = 45.0
@@ -350,7 +351,7 @@ def build() -> Builder:
     q2 = draw_npn13g2(b, "Q2", 8, (x2a + x2b) / 2, hbt_y, collector_net="cb2", base_net="cb2", emitter_net="vss")
     # R2 folded into R2_LEGS legs (issue #173) and placed directly above its
     # own branch (x0=42, i.e. spanning the M2A/M2B pair below it) instead of
-    # starting at x=0 the way an 82.7um bar had to. 14.0 x 13.45 um.
+    # starting at x=0 the way an 82.7um bar had to. 14.0 x 13.65 um.
     r2 = draw_poly_res(
         b, "R2", "rppd", 2.0, 82.7, 42.0, res_y,
         end_a_net="sns2", end_b_net="cb2", legs=R2_LEGS,
@@ -373,7 +374,7 @@ def build() -> Builder:
     # R1 folded into R1_LEGS legs (issue #173), resized to l=37.2u by issue
     # #272 to match design/bandgap_core.sch's own #229 split: this is now
     # only the summing resistor's *fixed base* (vref -> tn0), with the
-    # 255-unit trim ladder below continuing tn0 -> cb3. 11.6 x 7.12 um,
+    # 255-unit trim ladder below continuing tn0 -> cb3. 11.6 x 7.39 um,
     # still placed directly above its own M3A-M3C branch on the same row as
     # R2 (pre-#229 this was a 33.3 x 36.1 um block that alone set the
     # cell's 137.5 um width).
@@ -684,7 +685,7 @@ def _route(
     _riser(b, vref_drain, r1["end_a_pad"], jog_y=_pad_row(r1["end_a_pad"]))
 
     # -- tn0 (issue #272): R1.end_b -> the trim ladder's node-0 pad. R1's
-    # odd leg count puts end B on its block's *top* row (y=41.37), clear of
+    # odd leg count puts end B on its block's *top* row (y=37.64), clear of
     # the vref jog that occupies its bottom row (y=33.75) -- so this net
     # leaves upward on Metal1, crosses the empty band above the resistor
     # row to the channel just left of the ladder, and only then drops to

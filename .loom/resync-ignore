@@ -6,3 +6,89 @@
 # Pinned rather than upstreamed. scripts/lib/forge-helpers.sh stays managed.
 scripts/tracker-state-comment.sh
 scripts/tests/test-tracker-state-comment.sh
+
+# Repo-owned (#738): tests the repair triggers and sticky labels for tracker #4.
+scripts/tests/test-sticky-blocked.sh
+
+# #754 (closed 2026-11-27): these six Guide surfaces carry this repo's
+# WORK_PLAN receipt backport (250d1413, 80bbfbb6, 6cc8be40, f25a4968,
+# 76e7e260), so a resync must leave them alone.
+#
+# Retirement condition, re-verified 2026-11-28:
+#   MET on the tested worker only, the daemon half: the loom-daemon 0.20.37
+#     checked by the Builder ships the verbs upstream's Guide calls since
+#     2AMLogic/loom#15222 (merged 2026-11-24): `guide work-plan-receipt
+#     {record,reset,read}` and `guide work-plan-splice`. Treat the daemon
+#     prerequisite as unmet until verified per host.
+#   NOT MET, the Guide half: upstream's Guide fails the pinned receipt suite.
+#     Run in a scratch tree against 2AMLogic/loom f0c91dfac (v0.20.50),
+#     test-guide-work-plan-receipt.sh exits 1 and the attention-fold suite
+#     passes. Upstream still lacks:
+#       * ssh:// origin resolution and the render-failed /
+#         debounce-check-failed guards that keep the last good plan when a
+#         listing or the debounce history lookup fails (80bbfbb6);
+#       * same-tick A -> B -> A restoration (f25a4968, 76e7e260). Two cases:
+#         when the render returns from B to the committed A, restore A's exact
+#         bytes and stamp and record `receipt=current` with A's hash (not
+#         `written`); when the still-pending B write is retried, preserve
+#         `receipt=written`. The pinned suite asserts both (lines 461 and
+#         657-659);
+#       * the Step 5 `check-written` gate against a splice whose receipt
+#         never persisted (6cc8be40). Upstream Step 5 also calls
+#         read_work_plan_receipt_field, defined only in its Step 3 block, so
+#         a fresh Step 5 shell stops with "command not found" after
+#         committing and pushing.
+#     Upstream's receipt suite ends at Test 7 and it ships no
+#     scripts/guide-work-plan.sh.
+#   Known drift while pinned: upstream's parse_dependencies() reads the park
+#     record through `loom-daemon park-record parse` (#13895) and masks
+#     `Part of [Epic] #N` parent references (#14732/#14750, the rule
+#     champion-common.md's extract_blocker_refs applies); the installed copy
+#     has neither.
+#   Known drift while pinned, 2026-12-07 (#905): upstream v0.20.108 retired
+#     the Terminal Probe Protocol (2AMLogic/loom#16670), so the resync in #904
+#     removes the installed probe-protocol.md, but these three Guide surfaces
+#     are pinned and kept their pointer to it: check-links exit 6 with three
+#     dangling links at #904's head 1c111c14. The `Terminal Probe Protocol`
+#     TOC line and section were deleted by hand to match upstream's guide.md,
+#     which carries no probe text, and the pin holds that edit as it holds the
+#     receipt backport.
+#   Expected red while pinned: a resync refreshes the unpinned upstream
+#     suites under scripts/tests/ but not the guide.md and SKILL.md they
+#     read, so any such suite asserting internals newer than the pinned
+#     surfaces is red until the seven pins retire. No resync here causes it or
+#     clears it, and no workflow in this repo runs these suites, so this note
+#     is the only record. Measured on origin/main c9dca3d0 (2026-11-30): 17
+#     suites, given here as examples rather than a list to keep current:
+#       * test-guide-docs-pinned-paths.sh, which ends at `FATAL: could not
+#         extract docs_pinned_paths() from guide.md`;
+#       * the nine suites sourcing lib/guide-plan-helpers.awk (missing
+#         work-plan helper), test-guide-work-plan-stamp.sh,
+#         test-guide-post-stage-hook.sh, test-guide-work-log-debounce.sh,
+#         test-guide-work-log-provenance.sh and
+#         test-guide-pool-pressure-defer.sh;
+#       * test-docs-only-fast-path.sh and test-dependency-parse.sh (the
+#         parent mask above).
+#     A suite red because it reads a defaults/ source-repo path fails for a
+#     separate reason; do not file it under this one. Only the three pinned
+#     suites, scripts/tests/test-guide-work-plan-receipt.sh,
+#     scripts/tests/test-guide-operator-attention-fold.sh and
+#     scripts/tests/test-guide-work-plan-verify-body.sh, must pass on every
+#     checkout and resync: a red one is a real regression.
+# Retire these pins and the helper only once (1) the daemon and Guide include
+# rjwalters/loom#15222, with `loom-daemon guide --help` listing the commands
+# above verified on every worker that runs this repository's Guide, and
+# (2) a resync target's own Guide passes the pinned receipt suite in full,
+# Test 8 included. Check in a scratch tree first: once unpinned, the same
+# resync replaces the suite.
+roles/guide.md
+commands/loom/guide.md
+agents-skills/loom-guide/SKILL.md
+scripts/guide-work-plan.sh
+scripts/tests/test-guide-work-plan-receipt.sh
+scripts/tests/test-guide-operator-attention-fold.sh
+
+# #792: regression suite for the Guide docs-PR body receipt gate
+# (guide-work-plan.sh verify-body). Repo-owned beside the pinned helper;
+# retire when upstream ships verify-body and an equivalent suite.
+scripts/tests/test-guide-work-plan-verify-body.sh

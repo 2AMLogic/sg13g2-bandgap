@@ -12,6 +12,6 @@
 M$1 det sns1 vss vsubs nfet L=0.5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
 * device instance $2 r0 *1 84,0 nfet
 M$2 fb det vss vsubs nfet L=0.5U W=2U AS=0.8P AD=0.8P PS=4.8U PD=4.8U
-* device instance $3 r0 *1 24.37,29.79 rhigh
-X$3 vdd det vsubs rhigh r=1999501.66667 L=1411.3U W=1U
+* device instance $3 r0 *1 24.37,28.767 rhigh
+X$3 vdd det vsubs rhigh r=1994628.33333 L=1407.86U W=1U
 .ENDS sg13cmos5l_bandgap_startup
