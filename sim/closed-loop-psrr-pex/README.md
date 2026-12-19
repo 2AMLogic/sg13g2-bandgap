@@ -89,7 +89,9 @@ assumed to reproduce. (It does not: see "What the layout changes" below.)
 ## Composition: two existing testbenches, three deltas
 
 The testbench template is deliberately the *device/parasitic half* of
-`sim/closed-loop-vref-pvt-pex/testbench/tb_closed_loop_vref_pex.spice.tmpl`
+the legacy closed-loop Vref PEX template in `sim/closed-loop-vref-pvt-pex/`
+(removed in #727; recoverable from git history; its body is now generated
+by `sim/tools/gen_pex_netlist_body.py`)
 (same extraction, same instance names, same wire-parasitic block, copied
 verbatim) driven by the *measurement half* of the legacy
 `sim/closed-loop-psrr/testbench/tb_closed_loop_psrr.spice.tmpl` (removed in
@@ -189,9 +191,9 @@ What changed about how this experiment's evidence is minted:
   netlists on every run (hub tags read off each device card, the merged
   tap net renamed to `tn0`, the 255 ladder units under their `XRU<n>`
   names for D2, the three subckts are flattened and the merged label nets renamed as in the vref bench). The hand-transcribed
-  `testbench/*.spice.tmpl` files remain for history; the bench body
-  (`testbench/*.body.spice.tmpl`) now carries only fixtures and includes
-  the generated DUT.
+  `testbench/*.spice.tmpl` files were removed in #727 and remain in git
+  history only; the bench body (`testbench/*.body.spice.tmpl`) now carries
+  only fixtures and includes the generated DUT.
 - **The grid runs as per-process x supply `klt sim --backend batch` requests**
   (one fleet job each), merged deterministically
   (`sim/harness/merge_batch_shards.py`) before the adapter mints one
@@ -227,12 +229,12 @@ klt extract --deck sg13g2 --parasitics bandgap_top.gds \
   -o bandgap_top.pex.spice --format json > pex_extract_report.json
 ```
 
-If it changes, regenerate this template's device cards and wire-parasitics
-block from the new file the same way
-[`sim/closed-loop-vref-pvt-pex/README.md`](../closed-loop-vref-pvt-pex/README.md)
-documents (`sim/tools/dump_pex_wire_parasitics.py`, then the
-`FB|OUT`/`IN_N|SNS1`/`IN_P|SNS2` → `fb`/`sns1`/`sns2` rename) — both templates
-carry the same device/parasitic block on purpose.
+If it changes, no template edit is needed: the runner regenerates the DUT
+body from the refreshed extraction on every run, with
+`python3 sim/tools/gen_pex_netlist_body.py --cell top -o pex_body.inc`
+(see `pex_ac_main` in `sim/harness/pex_ac_runner.sh`). The earlier
+hand-splice procedure belonged to the retired hand-transcribed template and
+no longer applies.
 
 Then:
 
