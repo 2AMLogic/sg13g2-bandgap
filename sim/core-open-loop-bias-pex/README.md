@@ -202,9 +202,9 @@ scope was exhausted — so neither is the live cause any more.
   `parasitics` block, and `metals_without_coefficient`/
   `overlap_pairs_without_coefficient` are both now empty — the deck's own
   zero-RC warning is gone, and no *other* metal level newly reports zero
-  RC. Every `R`/`C` card the re-extraction wrote is spliced into
-  `testbench/tb_core_open_loop_bias_pex.spice.tmpl` (removed in #727;
-  recoverable from git history) verbatim, wired through
+  RC. Every `R`/`C` card the re-extraction wrote was spliced into
+  the legacy hand-transcribed core open-loop bias PEX template (removed in
+  #727; recoverable from git history) verbatim, wired through
   the same per-terminal hub node names (`vdd__t0`/`__t1`/`__t2`,
   `sns1__t0`/`sns2__t0`/`vref__t0`, `cb2__par`/`cb3__par`/`vss__par`) the
   extraction itself uses — this is genuinely simulated, not just committed
@@ -363,7 +363,7 @@ stale install will silently reproduce the old zero-RC behavior with
 `status: "extracted"` and no error. A fresh extraction no longer has to be
 hand-reconciled with the testbench: the hand-spliced `R`/`C` block that
 step used to update was the "Wire parasitics" block of the legacy
-hand-transcribed `testbench/tb_core_open_loop_bias_pex.spice.tmpl` (removed
+hand-transcribed core open-loop bias PEX template (removed
 in #727; recoverable from git history), while the live body's `R`/`C` cards
 are regenerated from the committed extraction on every run by
 `sim/tools/gen_pex_netlist_body.py`, so a fresh `bandgap_core.pex.spice`
