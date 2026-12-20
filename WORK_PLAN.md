@@ -8,7 +8,7 @@ _Generated: 2026-12-20T01:13:31Z (snapshot; compare against live labels)_
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held: loom:blocked)*
+_None._
 
 ## Very Important
 
@@ -55,7 +55,7 @@ _None._
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held: loom:blocked)*
+- **#933**: ci: retry the pinned loom-daemon download in the hygiene job
 
 ## Proposed
 
