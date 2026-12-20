@@ -13,6 +13,15 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-20
+
+- **Issue #653** (closed): Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
+
+### 2026-12-19
+
+- **PR #935**: chore(sim): remove five retired hand-transcribed PEX templates
+- **Issue #727** (closed): Remove the five retired hand-transcribed legacy PEX templates (1,427 LOC)
+
 ### 2026-12-16
 
 - **PR #930**: Bump Repo Skills 0.27.3 -> 0.29.20
