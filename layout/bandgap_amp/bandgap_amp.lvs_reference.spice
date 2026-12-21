@@ -10,8 +10,8 @@ MP1 d1 in_p tail vdd pfet L=1U W=20U
 MP2 d2 in_n tail vdd pfet L=1U W=20U
 MP3 pn pn vdd vdd pfet L=1U W=10U
 MP4 out pn vdd vdd pfet L=1U W=10U
-MN1 d1 d1 vss vss nfet L=1U W=10U
-MN2 d2 d2 vss vss nfet L=1U W=10U
-MN3 out d1 vss vss nfet L=1U W=10U
-MN4 pn d2 vss vss nfet L=1U W=10U
+MN1 d1 d1 vss vss nfet L=4U W=40U
+MN2 d2 d2 vss vss nfet L=4U W=40U
+MN3 out d1 vss vss nfet L=4U W=40U
+MN4 pn d2 vss vss nfet L=4U W=40U
 .end

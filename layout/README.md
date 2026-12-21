@@ -2010,21 +2010,25 @@ same time and was, and is, correct.)
 One-to-one with `design/netlist/bandgap_amp.spice` (schematic from #58): a
 9-device, pure-CMOS 2-stage OTA -- `MTAIL`/`MP3`/`MP4` `sg13_hv_pmos`
 `w=10u l=1u`, `MP1`/`MP2` `sg13_hv_pmos` `w=20u l=1u`, `MN1`-`MN4`
-`sg13_hv_nmos` `w=10u l=1u`. No bipolar or resistor devices at all -- unlike
+`sg13_hv_nmos` `w=40u l=4u` (issue #303's mirror resize, re-laid out by
+#436; was `w=10u l=1u`). No bipolar or resistor devices at all -- unlike
 `bandgap_core`/`bandgap_startup`, this cell needed no new drawing
 primitives, only `layout/common.py`'s existing `draw_hv_mos` plus its
 `route_h`/`route_v`/`via1_tap`/`draw_gate_tab` routing helpers. Issue #184
 added one small, additive capability to `draw_hv_mos` itself (an
 "external-body" tap mode -- see its own docstring) plus a new `vdd`
 tap-ring route in this cell's own `generate.py`; no other drawing function
-changed. Top cell `bandgap_amp`, bbox `(-10.8, -1.59)`-`(205.1, 32.613)`
+changed. Top cell `bandgap_amp`, bbox `(-20.8, -3.09)`-`(220.1, 32.613)`
 µm, 168 polygons across 13 layer/datatype combinations.
 
 **Floorplan**: PMOS row (`y=30`) left to right MP1/MP2/MTAIL/MP3/MP4 --
 ordered so the `vdd`-carrying source pads (MTAIL/MP3/MP4) and the
 `tail`-carrying source pads (MP1/MP2) each form one contiguous group,
 routable as a single Metal1 bar with no vias. NMOS row (`y=0`): MN1 under
-MP1 (`d1`), MN2 under MP2 (`d2`), MN3 under MP4 (`out`), MN4 further right.
+MP1 (`d1`), MN2 shifted right of MP2's `d2` column so the 40 µm-wide legs
+clear each other (its source pad still catches the `d2` trunk; centres at
+`x = 0, 42, 140, 200` -- see `generate.py`'s `MN*_X`), MN3 under MP4 (`out`),
+MN4 further right.
 `vdd`/`tail`/`vss` are each a single Metal1 bar across their own contiguous
 pad group; `d1`/`d2`/`out` are straight Metal1 trunks between the two rows;
 `MN3.gate`/`MN4.gate`/`MTAIL.gate`/the `pn` net's metal leg each cross to
@@ -2104,9 +2108,10 @@ files, route only the inter-cell connections" pattern
 SG13CMOS5L variant (issue #81). No leaf cell's own committed GDS is
 modified; `bandgap_top/generate.py` only reads them (`klayout.db.Layout.read`)
 and adds new top-level geometry. Top cell `bandgap_top`, bbox
-`(-18.5, -1.59)`-`(256.94, 125.0)` µm (275.44 × 126.59) -- issue #272 set
+`(-20.8, -3.09)`-`(256.94, 125.145)` µm (277.74 × 128.24) -- issue #272 set
 the 252.972 right edge and issue #573's grid-constrained RPU fold carried
-it to 256.94 -- across the same layer/datatype combinations the leaf cells
+it to 256.94, and #436's resized amp NMOS row carries the left/bottom edges
+to the leaf's own -- across the same layer/datatype combinations the leaf cells
 use (no new layers).
 
 **Issue #272 re-assembled it**, with one constant changed: `STARTUP_DX`,
@@ -2157,7 +2162,7 @@ but that tab was added directly in `bandgap_amp/generate.py` itself (a new
 cell with no prior committed geometry to disturb).
 
 **Floorplan (issue #177): two rows around a shared routing channel.**
-`bandgap_amp` (215.9 × 33.8 µm) is row A at the origin; `bandgap_core`
+`bandgap_amp` (240.9 × 35.7 µm) is row A at the origin; `bandgap_core`
 (142.9 × 73.7) and `bandgap_startup` (50.1 × 50.5) sit side by side in row B
 at `dy = 53`, 17.4 µm apart; the five Metal1 buses live in the empty channel
 at `y = 34…46` between them. Row A rises into the channel, row B drops into

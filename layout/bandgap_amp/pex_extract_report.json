@@ -8,8 +8,8 @@
   "top": "bandgap_amp",
   "dbu_um": 0.001,
   "netlist_path": "bandgap_amp.pex.spice",
-  "netlist_sha256": "18684e833f80ccaea665cdfc7da943d77d01e0f10a9f1bb6be2923bf753813fb",
-  "netlist_normalized_sha256": "726546748517afc486eeeb4e78e44edd7becb491c0ab8fe24bb88b4f4a176116",
+  "netlist_sha256": "463873aec11d2b06fce3fda6441c1ff5564f4c59fbd1f0db25e8aada931b1816",
+  "netlist_normalized_sha256": "7051754412ba1d1cfe8397e7a73dbfa884b266c4623024984396f5343e9232c3",
   "status": "extracted",
   "device_count": 9,
   "net_count": 9,
@@ -54,12 +54,12 @@
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": []
     },
@@ -73,12 +73,12 @@
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": []
     },
@@ -92,12 +92,12 @@
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": []
     },
@@ -111,12 +111,12 @@
         "b": "VSS"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": []
     },
@@ -226,7 +226,7 @@
       "label_positions_um": [
         {
           "text": "D1",
-          "x_um": -5.6,
+          "x_um": -20.6,
           "y_um": 0.0
         },
         {
@@ -237,7 +237,7 @@
         {
           "text": "D1",
           "x_um": 0.0,
-          "y_um": 0.75
+          "y_um": 2.25
         },
         {
           "text": "D1",
@@ -246,7 +246,7 @@
         },
         {
           "text": "D1",
-          "x_um": 134.4,
+          "x_um": 119.4,
           "y_um": 0.0
         },
         {
@@ -265,18 +265,8 @@
       "label_positions_um": [
         {
           "text": "D2",
-          "x_um": 34.4,
+          "x_um": 21.4,
           "y_um": 0.0
-        },
-        {
-          "text": "D2",
-          "x_um": 40.0,
-          "y_um": 0.0
-        },
-        {
-          "text": "D2",
-          "x_um": 40.0,
-          "y_um": 0.75
         },
         {
           "text": "D2",
@@ -285,7 +275,17 @@
         },
         {
           "text": "D2",
-          "x_um": 194.4,
+          "x_um": 42.0,
+          "y_um": 0.0
+        },
+        {
+          "text": "D2",
+          "x_um": 42.0,
+          "y_um": 2.25
+        },
+        {
+          "text": "D2",
+          "x_um": 179.4,
           "y_um": 0.0
         },
         {
@@ -353,7 +353,7 @@
         {
           "text": "OUT",
           "x_um": 140.0,
-          "y_um": 0.75
+          "y_um": 2.25
         },
         {
           "text": "OUT",
@@ -392,7 +392,7 @@
         {
           "text": "PN",
           "x_um": 200.0,
-          "y_um": 0.75
+          "y_um": 2.25
         }
       ]
     },
@@ -479,42 +479,42 @@
         {
           "text": "VSS",
           "x_um": 0.0,
-          "y_um": -1.32
+          "y_um": -2.82
         },
         {
           "text": "VSS",
           "x_um": 0.0,
-          "y_um": -0.75
+          "y_um": -2.25
         },
         {
           "text": "VSS",
-          "x_um": 40.0,
-          "y_um": -1.32
+          "x_um": 42.0,
+          "y_um": -2.82
         },
         {
           "text": "VSS",
-          "x_um": 40.0,
-          "y_um": -0.75
-        },
-        {
-          "text": "VSS",
-          "x_um": 140.0,
-          "y_um": -1.32
+          "x_um": 42.0,
+          "y_um": -2.25
         },
         {
           "text": "VSS",
           "x_um": 140.0,
-          "y_um": -0.75
+          "y_um": -2.82
+        },
+        {
+          "text": "VSS",
+          "x_um": 140.0,
+          "y_um": -2.25
         },
         {
           "text": "VSS",
           "x_um": 200.0,
-          "y_um": -1.32
+          "y_um": -2.82
         },
         {
           "text": "VSS",
           "x_um": 200.0,
-          "y_um": -0.75
+          "y_um": -2.25
         }
       ]
     }
@@ -544,7 +544,7 @@
   "pdk": null,
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -552,7 +552,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:219aa2a589fb85fb8f828f4656320cef48d42ef66f5f78d0773240861d364b10",
+      "content_hash": "sha256:bcb4e7e3d5094b435c8c658fe4dd757be9427431c0532217c8917905dc80d3ea",
       "role": "layout"
     }
   },
@@ -561,26 +561,26 @@
     "c_count": 9,
     "cc_count": 4,
     "l_count": 0,
-    "total_resistance_ohm": 342.8853,
-    "total_capacitance_ff": 104.804212,
+    "total_resistance_ohm": 354.1374,
+    "total_capacitance_ff": 121.71048,
     "total_coupling_capacitance_ff": 0.069718,
     "total_inductance_nh": 0.0,
     "nets": [
       {
         "net": "D1",
         "net_id": 2,
-        "resistance_ohm": 46.1481,
-        "capacitance_ff": 16.672186,
+        "resistance_ohm": 38.2202,
+        "capacitance_ff": 21.143287,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 11.0039,
-            "capacitance_ff": 6.041489
+            "resistance_ohm": 6.8475,
+            "capacitance_ff": 11.651975
           },
           {
             "layer": "metal1",
-            "resistance_ohm": 35.1442,
-            "capacitance_ff": 10.630697
+            "resistance_ohm": 31.3728,
+            "capacitance_ff": 9.491312
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -590,28 +590,28 @@
         "rc_model": "lumped",
         "terminals": [
           {
-            "device": "$3",
-            "terminal": "G",
+            "device": "$1",
+            "terminal": "D",
             "leg_net": "D1__t0",
-            "resistance_ohm": 22.2365
+            "resistance_ohm": 6.2622
           },
           {
             "device": "$1",
-            "terminal": "D",
+            "terminal": "G",
             "leg_net": "D1__t1",
-            "resistance_ohm": 7.5612
+            "resistance_ohm": 6.2622
           },
           {
             "device": "$5",
             "terminal": "S",
             "leg_net": "D1__t2",
-            "resistance_ohm": 8.7893
+            "resistance_ohm": 7.2793
           },
           {
-            "device": "$1",
+            "device": "$3",
             "terminal": "G",
             "leg_net": "D1__t3",
-            "resistance_ohm": 7.5612
+            "resistance_ohm": 18.4164
           }
         ],
         "segments": [],
@@ -663,8 +663,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 16.672186,
-            "computed_ff": 16.672186,
+            "declared_ff": 21.143287,
+            "computed_ff": 21.143287,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -677,18 +677,18 @@
       {
         "net": "D2",
         "net_id": 3,
-        "resistance_ohm": 52.1823,
-        "capacitance_ff": 18.487849,
+        "resistance_ohm": 44.2545,
+        "capacitance_ff": 22.95895,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 11.0039,
-            "capacitance_ff": 6.034136
+            "resistance_ohm": 6.8475,
+            "capacitance_ff": 11.644622
           },
           {
             "layer": "metal1",
-            "resistance_ohm": 41.1784,
-            "capacitance_ff": 12.453713
+            "resistance_ohm": 37.407,
+            "capacitance_ff": 11.314328
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -701,25 +701,25 @@
             "device": "$6",
             "terminal": "S",
             "leg_net": "D2__t0",
-            "resistance_ohm": 9.6753
-          },
-          {
-            "device": "$2",
-            "terminal": "D",
-            "leg_net": "D2__t1",
-            "resistance_ohm": 8.5797
+            "resistance_ohm": 8.4328
           },
           {
             "device": "$4",
             "terminal": "G",
-            "leg_net": "D2__t2",
-            "resistance_ohm": 25.3476
+            "leg_net": "D2__t1",
+            "resistance_ohm": 21.4997
           },
           {
             "device": "$2",
             "terminal": "G",
+            "leg_net": "D2__t2",
+            "resistance_ohm": 7.161
+          },
+          {
+            "device": "$2",
+            "terminal": "D",
             "leg_net": "D2__t3",
-            "resistance_ohm": 8.5797
+            "resistance_ohm": 7.161
           }
         ],
         "segments": [],
@@ -782,8 +782,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 18.487849,
-            "computed_ff": 18.487849,
+            "declared_ff": 22.95895,
+            "computed_ff": 22.95895,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -942,13 +942,13 @@
       {
         "net": "OUT",
         "net_id": 4,
-        "resistance_ohm": 28.6836,
-        "capacitance_ff": 10.179414,
+        "resistance_ohm": 37.3117,
+        "capacitance_ff": 12.771903,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 10.6364,
-            "capacitance_ff": 4.710111
+            "resistance_ohm": 19.2646,
+            "capacitance_ff": 7.3026
           },
           {
             "layer": "metal1",
@@ -963,22 +963,22 @@
         "rc_model": "lumped",
         "terminals": [
           {
-            "device": "$7",
-            "terminal": "G",
-            "leg_net": "OUT__t0",
-            "resistance_ohm": 12.8723
-          },
-          {
             "device": "$9",
             "terminal": "S",
+            "leg_net": "OUT__t0",
+            "resistance_ohm": 9.0809
+          },
+          {
+            "device": "$7",
+            "terminal": "G",
             "leg_net": "OUT__t1",
-            "resistance_ohm": 6.981
+            "resistance_ohm": 16.7443
           },
           {
             "device": "$3",
             "terminal": "D",
             "leg_net": "OUT__t2",
-            "resistance_ohm": 8.8303
+            "resistance_ohm": 11.4865
           }
         ],
         "segments": [],
@@ -1041,8 +1041,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 10.179414,
-            "computed_ff": 10.179414,
+            "declared_ff": 12.771903,
+            "computed_ff": 12.771903,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -1055,18 +1055,18 @@
       {
         "net": "PN",
         "net_id": 5,
-        "resistance_ohm": 34.1772,
-        "capacitance_ff": 11.332738,
+        "resistance_ohm": 43.2287,
+        "capacitance_ff": 13.961557,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 4.2531,
-            "capacitance_ff": 2.286343
+            "resistance_ohm": 13.6817,
+            "capacitance_ff": 5.029101
           },
           {
             "layer": "metal1",
-            "resistance_ohm": 29.9241,
-            "capacitance_ff": 9.046395
+            "resistance_ohm": 29.547,
+            "capacitance_ff": 8.932456
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -1076,28 +1076,28 @@
         "rc_model": "lumped",
         "terminals": [
           {
-            "device": "$8",
-            "terminal": "S",
-            "leg_net": "PN__t0",
-            "resistance_ohm": 7.921
-          },
-          {
             "device": "$9",
             "terminal": "G",
-            "leg_net": "PN__t1",
-            "resistance_ohm": 1.9211
+            "leg_net": "PN__t0",
+            "resistance_ohm": 2.4299
           },
           {
             "device": "$8",
             "terminal": "G",
+            "leg_net": "PN__t1",
+            "resistance_ohm": 10.0188
+          },
+          {
+            "device": "$8",
+            "terminal": "S",
             "leg_net": "PN__t2",
-            "resistance_ohm": 7.921
+            "resistance_ohm": 10.0188
           },
           {
             "device": "$4",
             "terminal": "D",
             "leg_net": "PN__t3",
-            "resistance_ohm": 16.4141
+            "resistance_ohm": 20.7612
           }
         ],
         "segments": [],
@@ -1149,8 +1149,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 11.332738,
-            "computed_ff": 11.332738,
+            "declared_ff": 13.961557,
+            "computed_ff": 13.961557,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -1397,13 +1397,13 @@
       {
         "net": "VSS",
         "net_id": 10,
-        "resistance_ohm": 67.2433,
-        "capacitance_ff": 19.481382,
+        "resistance_ohm": 76.6715,
+        "capacitance_ff": 22.22414,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 67.2433,
-            "capacitance_ff": 19.481382
+            "resistance_ohm": 76.6715,
+            "capacitance_ff": 22.22414
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -1416,49 +1416,49 @@
             "device": "$1",
             "terminal": "S",
             "leg_net": "VSS__t0",
-            "resistance_ohm": 10.6469
+            "resistance_ohm": 12.2855
           },
           {
             "device": "$4",
             "terminal": "S",
             "leg_net": "VSS__t1",
-            "resistance_ohm": 11.7676
+            "resistance_ohm": 13.4432
           },
           {
             "device": "$3",
             "terminal": "S",
             "leg_net": "VSS__t2",
-            "resistance_ohm": 5.0432
+            "resistance_ohm": 5.7246
           },
           {
             "device": "$2",
             "terminal": "S",
             "leg_net": "VSS__t3",
-            "resistance_ohm": 6.164
+            "resistance_ohm": 6.8824
           },
           {
             "device": "$1",
             "terminal": "B",
             "leg_net": "VSS__t4",
-            "resistance_ohm": 10.6469
+            "resistance_ohm": 12.2855
           },
           {
             "device": "$2",
             "terminal": "B",
             "leg_net": "VSS__t5",
-            "resistance_ohm": 6.164
+            "resistance_ohm": 6.8824
           },
           {
             "device": "$3",
             "terminal": "B",
             "leg_net": "VSS__t6",
-            "resistance_ohm": 5.0432
+            "resistance_ohm": 5.7246
           },
           {
             "device": "$4",
             "terminal": "B",
             "leg_net": "VSS__t7",
-            "resistance_ohm": 11.7676
+            "resistance_ohm": 13.4432
           }
         ],
         "segments": [],
@@ -1498,8 +1498,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 19.481382,
-            "computed_ff": 19.481382,
+            "declared_ff": 22.22414,
+            "computed_ff": 22.22414,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -1564,21 +1564,21 @@
     "extract__capacitor__count": 9,
     "extract__coupling__capacitor__count": 4,
     "extract__inductor__count": 0,
-    "extract__resistance__ohm": 342.8853,
-    "extract__capacitance__ff": 104.804212,
+    "extract__resistance__ohm": 354.1374,
+    "extract__capacitance__ff": 121.71048,
     "extract__coupling__capacitance__ff": 0.069718,
     "extract__inductance__nh": 0.0
   },
   "timing": {
     "stages": {
       "read_layout": 0.0,
-      "device_extraction": 0.01,
+      "device_extraction": 0.007,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.096,
-    "unattributed_seconds": 0.084
+    "total_seconds": 0.071,
+    "unattributed_seconds": 0.063
   }
 }
