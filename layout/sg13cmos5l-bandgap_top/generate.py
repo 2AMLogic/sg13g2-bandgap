@@ -171,6 +171,23 @@ single-terminal net; the ``vdd``/``vss`` ports likewise no longer extend
 their own buses leftward to ``x=-40``/``-45`` but are labelled on a real,
 physically-connected point of the bus they already have.
 
+Port names, on two layers (issue #937)
+--------------------------------------
+
+The three external ports are named by :meth:`Builder.port_label`, which
+writes the same text at the same point on ``Metal1.pin`` (8, 2) -- where
+every other net name in this layout sits, the layer ``klt``'s curated
+``sg13cmos5l`` deck reads -- and on ``Metal1.text`` (8, 25), the layer the
+PDK's own KLayout LVS runset reads (``metal1_text = labels(8, 25)`` in
+``ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/rule_decks/
+layers_definitions.lvs``) and the one its strict-port compare needs a top
+cell's ports on. Named on 8/2 alone the runset extracts this top with zero
+pins and fails an otherwise-correct compare with ``port.name_mismatch`` on
+every port (klayout-tools#9438). No geometry moves: the 8/25 entries are
+three texts on ``Metal1`` the assembly already draws, and
+:func:`_assert_top_ports` fails the generator unless that is exactly what
+the top cell carries.
+
 Verified, not just laid out (see ``layout/README.md`` "Cell:
 ``sg13cmos5l-bandgap_top``" for the full account): ``klt extract``'s own
 net list confirms each of the six shared nets above merges into exactly
@@ -194,6 +211,8 @@ from _klayout_builder_base import (  # noqa: E402
 from common_sg13cmos5l import (  # noqa: E402
     L_GATPOLY,
     L_METAL1,
+    L_METAL1_PIN,
+    L_METAL1_TEXT,
     Builder,
     poly_tab,
     route_h,
@@ -459,10 +478,14 @@ def _route_bus_net(
     y_bus: float,
     risers: list[tuple[float, float, tuple[float, float] | None]],
     port_x: float | None = None,
-) -> None:
+) -> tuple[float, float] | None:
     """Draw one net's Metal1 bus plus every one of its risers' landing
     columns, and (if ``port_x`` is given) label it there -- bandgap_top's own
-    external port for this net.
+    external port for this net, named on both net-name layers the layout is
+    read through (``Metal1.pin`` 8/2 for the curated deck, ``Metal1.text``
+    8/25 for the PDK's own LVS runset; :meth:`Builder.port_label`). Returns
+    the point the port was named at, for :func:`_assert_top_ports`, or
+    ``None`` for an internal net.
 
     ``port_x`` still widens the bus if it falls outside every riser's own
     column, but since issue #177 both callers that pass one pass a column the
@@ -478,8 +501,11 @@ def _route_bus_net(
     route_h(b, L_METAL1, y_bus, x_lo, x_hi, width=BUS_HEIGHT)
     for x, y_near, bridge in risers:
         _riser(b, x, y_near, y_bus, bridge=bridge)
-    if port_x is not None:
-        b.net_label(net, port_x + 0.25, y_bus)
+    if port_x is None:
+        return None
+    point = (port_x + 0.25, y_bus)
+    b.port_label(net, *point)
+    return point
 
 
 def _row_b_drop(b: Builder, x: float, y_pad_edge: float) -> float:
@@ -498,7 +524,9 @@ def _row_b_drop(b: Builder, x: float, y_pad_edge: float) -> float:
     return y_drop
 
 
-def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vdd(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vdd``: core, amp, startup, and bandgap_top's own external port.
 
     ``core`` (row A) rises out of its own top-edge vdd pad; ``amp`` and
@@ -537,7 +565,7 @@ def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_startup, startup_pad[0], x_startup, width=TRUNK_W)
 
     columns += [("vdd", x_core), ("vdd", x_amp), ("vdd", x_startup)]
-    _route_bus_net(
+    ports["vdd"] = _route_bus_net(
         b,
         "vdd",
         Y_BUS_VDD,
@@ -546,7 +574,9 @@ def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
     )
 
 
-def _route_vss(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vss(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vss``: core, amp, startup, and bandgap_top's own external port.
 
     ``core``'s own vss pad (Q3's collector ring) sits at that cell's own
@@ -572,7 +602,7 @@ def _route_vss(b: Builder, columns: list[tuple[str, float]]) -> None:
     y_startup = _row_b_drop(b, x_startup, startup_pad[1])
 
     columns += [("vss", x_core), ("vss", x_amp), ("vss", x_startup)]
-    _route_bus_net(
+    ports["vss"] = _route_bus_net(
         b,
         "vss",
         Y_BUS_VSS,
@@ -685,7 +715,9 @@ def _route_sns2(b: Builder, columns: list[tuple[str, float]]) -> None:
     )
 
 
-def _route_vref(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vref(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vref``: core only, brought out to bandgap_top's own external port.
 
     ``core``'s own vref pad faces right (local y=40), so the leg runs out
@@ -707,21 +739,72 @@ def _route_vref(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_pad, core_pad[2], x_drop, width=TRUNK_W)
     columns.append(("vref", x_drop))
     _riser(b, x_drop, y_pad, Y_PORT_VREF)
-    b.net_label("vref", x_drop, Y_PORT_VREF)
+    point = (x_drop, Y_PORT_VREF)
+    b.port_label("vref", *point)
+    ports["vref"] = point
+
+
+def _assert_top_ports(b: Builder, ports: dict[str, tuple[float, float]]) -> None:
+    """Fail the generator unless the top cell's own texts on ``Metal1.text``
+    (8, 25) are exactly the three external ports -- the same strings, at the
+    same database-unit points, as the top cell's own ``Metal1.pin`` (8, 2)
+    texts, and each on a ``Metal1.drawing`` shape of the flattened assembly
+    (issue #937).
+
+    The machine-checked half of this module's "Port names, on two layers"
+    section: :meth:`Builder.port_label` writes both layers at one point by
+    construction, but nothing else stops a later caller from naming an
+    internal net on 8/25 too -- which the PDK runset would read as a fourth
+    top-level port and its strict-port compare would then fail against
+    ``.subckt bandgap_top vdd vss vref`` -- or from moving a port text off
+    the metal that carries its net. ``ports`` is what :func:`_route` placed:
+    ``{net: (x, y)}`` in microns."""
+    top = b.cell
+    want = sorted((net, b._u(x), b._u(y)) for net, (x, y) in ports.items())
+    idx_pin, idx_text, idx_metal1 = (
+        b.layout.layer(*pair) for pair in (L_METAL1_PIN, L_METAL1_TEXT, L_METAL1)
+    )
+
+    def texts(idx: int) -> list[tuple[str, int, int]]:
+        return sorted((s.text.string, s.text.x, s.text.y) for s in top.shapes(idx).each())
+
+    on_text = texts(idx_text)
+    if on_text != want:
+        raise AssertionError(
+            f"top-cell Metal1.text (8, 25) texts {on_text} are not exactly the "
+            f"external ports {want} -- the PDK LVS runset reads this layer as the "
+            "top cell's ports (see _assert_top_ports)"
+        )
+    on_pin = texts(idx_pin)
+    if on_pin != want:
+        raise AssertionError(
+            f"top-cell Metal1.pin (8, 2) texts {on_pin} do not mirror the "
+            f"Metal1.text (8, 25) ports {want} (see _assert_top_ports)"
+        )
+    metal1 = kdb.Region(top.begin_shapes_rec(idx_metal1))
+    off_metal = kdb.Texts(top.begin_shapes_rec(idx_text)).not_interacting(metal1)
+    if off_metal.count():
+        raise AssertionError(
+            f"{off_metal.count()} top-cell Metal1.text (8, 25) port text(s) sit on "
+            "no Metal1.drawing shape, so they name no net (see _assert_top_ports)"
+        )
 
 
 def _route(b: Builder) -> None:
     """Wire every schematic net, then check the one part of the two-row
     routing invariant that is not structural -- see this module's docstring
-    ("The routing invariant, re-derived") and :func:`_assert_column_pitch`."""
+    ("The routing invariant, re-derived") and :func:`_assert_column_pitch`
+    -- and that the top cell's 8/25 texts are exactly its three ports."""
     columns: list[tuple[str, float]] = []
-    _route_vdd(b, columns)
-    _route_vss(b, columns)
+    ports: dict[str, tuple[float, float]] = {}
+    _route_vdd(b, columns, ports)
+    _route_vss(b, columns, ports)
     _route_fb(b, columns)
     _route_sns1(b, columns)
     _route_sns2(b, columns)
-    _route_vref(b, columns)
+    _route_vref(b, columns, ports)
     _assert_column_pitch(columns, MIN_COLUMN_PITCH_UM, "GatPoly")
+    _assert_top_ports(b, ports)
 
 
 if __name__ == "__main__":
