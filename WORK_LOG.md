@@ -15,6 +15,8 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-22
 
+- **PR #953**: fix: drop hard-coded point and job counts from PEX dispatch messages
+- **Issue #951** (closed): Simplify PEX dispatch messages by dropping hard-coded point and job counts
 - **PR #950**: fix: render PEX local sanity bodies through the shared deck renderer
 - **PR #949**: chore(loom): resync installed Loom to v0.20.165
 - **PR #943**: chore(loom): resync installed Loom to v0.20.164
