@@ -526,6 +526,16 @@ def supply_vid(vdd: str) -> str:
     return f"{float(vdd):.2f}".replace(".", "p")
 
 
+def display_names(vdds) -> list[str]:
+    """What a PEX --batch calls each request in its messages, in dispatch
+    order: the manifest row's process, plus its physical supply for a
+    per-supply request (VDDS set) -- and no description of the request's
+    size, which is the request's to state (#951)."""
+    if vdds is None:
+        return list(LABELS)
+    return [f"{label}/{float(vdd)}V" for label in LABELS for vdd in vdds]
+
+
 class PexMergeCallTests(TempDirCase):
     def template(self, exp: str) -> Path:
         return SIM_DIR / exp / "testbench" / f"{PEX_RUNNERS[exp]}.request.json.tmpl"
@@ -858,11 +868,13 @@ class PexShardNamingTests(TempDirCase):
                      "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
 
-    def bench(self, vdds=None, in_flight: int | None = None) -> Path:
+    def bench(self, vdds=None, in_flight: int | None = None, *,
+              templates: tuple[Path, Path] | None = None) -> Path:
         """A PEX runner carrying only the driver's own config -- VDDS as
         spelled (None: the supply swept natively), the concurrent-set opt-in
         -- over templates for that layout, with the two fleet-content stages
-        recorded instead of run."""
+        recorded instead of run. TEMPLATES (request, body) stands a committed
+        experiment's own pair in for the synthetic one."""
         corners = {"process": list(LABELS), "temperature_c": [-40, 27, 125]}
         body = "* bench body\n.include @@PEX_BODY@@\n"
         if vdds is None:
@@ -870,8 +882,11 @@ class PexShardNamingTests(TempDirCase):
             body += "Vdd vdd 0 3.30\n"
         else:
             body += "Vdd vdd 0 @@VDD@@\n"
-        self.write("bench/testbench/bench.request.json.tmpl", json.dumps(
-            {"netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"}, "corners": corners}))
+        request = json.dumps(
+            {"netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"}, "corners": corners})
+        if templates is not None:
+            request, body = (path.read_text() for path in templates)
+        self.write("bench/testbench/bench.request.json.tmpl", request)
         self.write("bench/testbench/bench.body.spice.tmpl", body)
         lines = ["#!/usr/bin/env bash", "set -euo pipefail",
                  "enable -n mapfile 2>/dev/null || :", "EXP=bench", "STEM=bench"]
@@ -1031,6 +1046,86 @@ class PexShardNamingTests(TempDirCase):
             with self.subTest(dispatch=name):
                 work = self.batch(self.bench(None, in_flight), name, klt)
                 self.assert_filed_under(work, None, "3.3")
+
+    def test_messages_name_each_request_by_process_and_physical_supply(self) -> None:
+        # Issue #951: the sequential path appended its own description of the
+        # request ("(3 points, one fleet job)") to the name, which no request
+        # is bound to match. Both dispatch modes say the manifest row's
+        # process, plus its physical supply for a per-supply request, and
+        # nothing else: when dispatching, when a resume skips the shard, and
+        # when a submission goes wrong.
+        for layout, vdds in (("native", None), ("supply", ("2.97",))):
+            names = display_names(vdds)
+            for mode, in_flight, klt in (("seq", None, MOCK_KLT), ("set", 2, MOCK_KLT_SET)):
+                with self.subTest(layout=layout, dispatch=mode):
+                    runner = self.bench(vdds, in_flight=in_flight)
+                    run, work = self.run_batch(runner, f"{mode}-{layout}", klt)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    out = run.stdout.splitlines()
+                    if in_flight is None:
+                        self.assertEqual(
+                            [ln for ln in out if ln.startswith("run_klt_sim.sh: dispatching")],
+                            [f"run_klt_sim.sh: dispatching {name}" for name in names])
+                    else:
+                        self.assertEqual([ln for ln in out if ln.startswith("  - ")],
+                                         [f"  - {name}" for name in names])
+                    resumed, _ = self.run_batch(runner, f"{mode}-{layout}-resume", klt, work=work)
+                    self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+                    self.assertEqual(
+                        [ln for ln in resumed.stdout.splitlines() if ln.endswith(", skipping")],
+                        [f"run_klt_sim.sh: {name} already complete (identity verified), skipping"
+                         for name in names])
+            # A sequential submission that exits non-zero after writing its
+            # report, and a set member that wrote none.
+            with self.subTest(layout=layout, error="graded non-pass"):
+                run, _ = self.run_batch(self.bench(vdds), f"nonpass-{layout}", MOCK_KLT + "exit 1\n")
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertEqual(
+                    [ln for ln in run.stdout.splitlines() if "graded non-pass" in ln],
+                    [f"run_klt_sim.sh: {name} graded non-pass -- recorded, continuing"
+                     for name in names])
+            with self.subTest(layout=layout, error="no member report"):
+                stem = "request-wcs" if vdds is None else f"request-wcs-{supply_vid(vdds[0])}"
+                run, _ = self.run_batch(self.bench(vdds, in_flight=2), f"skipped-{layout}",
+                                        MOCK_KLT_SET, extra_env={"MOCK_SKIP": stem})
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(
+                    [ln.split(": the set returned no report")[0]
+                     for ln in run.stderr.splitlines() if "the set returned no report" in ln],
+                    [f"run_klt_sim.sh: {names[LABELS.index('wcs')]}"])
+
+    def test_boxtc_grid_is_named_without_a_fixed_count(self) -> None:
+        # Issue #951 reproduction: the committed box-TC request -- eight
+        # temperatures, `remote.hosts: 2` -- over the Vref body it shares and
+        # the supplies its runner declares. The sequential log said "typ/2.97V
+        # (3 points, one fleet job)" for a request of eight points in two
+        # fleet jobs; it names the request and leaves the size to the request.
+        exp = SIM_DIR / "closed-loop-vref-pvt-pex-boxtc"
+        declared = re.search(r"^VDDS=\((.+)\)$", (exp / "run_klt_sim.sh").read_text(), re.M)
+        self.assertIsNotNone(declared)
+        vdds = tuple(declared.group(1).split())
+        runner = self.bench(vdds, templates=(
+            exp / "testbench" / "closed_loop_vref_pvt_pex_boxtc.request.json.tmpl",
+            SIM_DIR / "closed-loop-vref-pvt-pex" / "testbench"
+            / "closed_loop_vref_pvt_pex.body.spice.tmpl",
+        ))
+        run, work = self.run_batch(runner, "boxtc")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        announced = [ln for ln in run.stdout.splitlines()
+                     if ln.startswith("run_klt_sim.sh: dispatching")]
+        self.assertEqual(announced[0], "run_klt_sim.sh: dispatching typ/2.97V")
+        self.assertEqual(announced,
+                         [f"run_klt_sim.sh: dispatching {name}" for name in display_names(vdds)])
+        # The grid the log no longer describes is unchanged: 15 requests of
+        # eight temperatures, each split across two hosts -- 120 points.
+        requests = [json.loads(p.read_text()) for p in sorted(work.glob("request-*.json"))]
+        self.assertEqual(len(requests), 15)
+        self.assertEqual({r["remote"]["hosts"] for r in requests}, {2})
+        self.assertEqual({len(r["corners"]["temperature_c"]) for r in requests}, {8})
+        self.assertEqual(
+            sum(len(r["corners"]["process"]) * len(r["corners"]["temperature_c"])
+                for r in requests),
+            120)
 
     def test_reused_work_dir_ignores_stale_shard_files(self) -> None:
         # Re-running with a different supply grid in a reused work dir leaves
