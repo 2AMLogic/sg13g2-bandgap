@@ -13,6 +13,12 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #940**: docs: refresh the roadmap to 2026-12-21
+- **PR #939**: fix(layout): name CMOS5L top ports on Metal1.text for the PDK runset
+- **Issue #937** (closed): SG13CMOS5L bandgap_top: name the top ports on Metal1.text (8/25) beside Metal1.pin (8/2) so the PDK LVS runset's strict-port compare can match
+
 ### 2026-12-20
 
 - **Issue #653** (closed): Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
