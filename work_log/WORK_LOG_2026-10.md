@@ -2,6 +2,16 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-21
+
+- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
+- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
+- **PR #375**: docs: condense resolved-blocker history in layout/README.md
+- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
+- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
+- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
+- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
+
 ### 2026-10-18
 
 - **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards

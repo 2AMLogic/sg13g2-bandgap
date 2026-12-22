@@ -13,6 +13,12 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-21
+
+- **PR #940**: docs: refresh the roadmap to 2026-12-21
+- **PR #939**: fix(layout): name CMOS5L top ports on Metal1.text for the PDK runset
+- **Issue #937** (closed): SG13CMOS5L bandgap_top: name the top ports on Metal1.text (8/25) beside Metal1.pin (8/2) so the PDK LVS runset's strict-port compare can match
+
 ### 2026-12-20
 
 - **Issue #653** (closed): Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
@@ -561,14 +567,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **PR #391**: fix(sim): make PEX klt-sim record step work cold; add partial item-9 audit log
 - **Issue #310** (closed): signoff: execute the deferred cold-start testbench audit for T1 item 9
 - **PR #382**: feat(sim): store new klt-sim evidence in the artifact store, commit manifests
-
-### 2026-10-21
-
-- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
-- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
-- **PR #375**: docs: condense resolved-blocker history in layout/README.md
-- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
-- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
-- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
-- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
 
