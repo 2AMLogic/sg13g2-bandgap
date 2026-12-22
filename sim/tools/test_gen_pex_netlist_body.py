@@ -161,8 +161,51 @@ class TopGeneratorTests(unittest.TestCase):
             body = g.generate(self.pex, self.design, cell="top")
         self.assertEqual(
             hashlib.sha256(body.encode()).hexdigest(),
-            "aa7c72f3e2bf35a85a0034efe92c266af0d59819dc4e21c902784463100332ec",
+            "db5de4910d9efe3370a25f611ec71a91b2a50a22ef20b7410a4c5c37b1e21e19",
         )
+
+    def test_mirror_is_resized_in_the_extraction(self) -> None:
+        # M$1-M$4 are XMN1-XMN4 at issue #303's w=40u l=4u, read off the cards.
+        for n, m in enumerate(("M$1", "M$2", "M$3", "M$4"), start=1):
+            card = next(c for c in self.pex.splitlines() if c.startswith(m + " "))
+            self.assertIn("nfet L=4U W=40U", card)
+            self.assertEqual(self.cards(f"XMN{n}")[0].split()[-8:], [
+                "w=40u", "l=4u", "ng=1", "m=1", "as=16p", "ad=16p", "ps=80.8u", "pd=80.8u",
+            ])
+
+    def test_folded_resistors_carry_the_schematic_l(self) -> None:
+        # The pinned deck has no bend model (klayout-tools#9428): R1/R2/RPU
+        # extract at 34.55U/79.9U/1407.86U. Each is matched by (model, W,
+        # terminal nets) and emitted at the schematic's l, and the header
+        # records both lengths.
+        for name, model, l, extracted in (
+            ("XR1", "rppd", "37.2u", "34.55u"),
+            ("XR2", "rppd", "82.7u", "79.9u"),
+            ("XRPU", "rhigh", "1411.3u", "1407.86u"),
+        ):
+            with self.subTest(name):
+                card = self.cards(name)[0].split()
+                self.assertEqual(card[4], model)
+                self.assertIn(f"l={l}", card)
+                self.assertNotIn(f"l={extracted}", card)
+                self.assertIn(f"{name} l={l} (extracted L={extracted})", self.body)
+
+    def test_resistor_length_beyond_the_bend_allowance_is_an_error(self) -> None:
+        # R2's card at -27 % and +21 % of the schematic's 82.7u: both outside
+        # the 10 % allowance, so a real length disagreement still fails.
+        r2 = "rppd r=10390.9322034 L=79.9U W=2U"
+        self.assertEqual(self.pex.count(r2), 1)
+        for bad in ("L=60U", "L=100U"):
+            with self.subTest(bad), self.assertRaisesRegex(g.GenerationError, "bend allowance"):
+                g.generate(self.pex.replace(r2, f"rppd r=10390.9322034 {bad} W=2U"), self.design, cell="top")
+
+    def test_resistor_is_matched_by_terminal_nets(self) -> None:
+        # R2's card on a net no schematic XR joins to finds no match: the
+        # terminal nets, not (W, L), are the key.
+        r2 = "X$137 IN_P|SNS2__t3 CB2__t0"
+        self.assertEqual(self.pex.count(r2), 1)
+        with self.assertRaisesRegex(g.GenerationError, "no schematic XR matches rppd w=2u on"):
+            g.generate(self.pex.replace(r2, "X$137 DET__t9 CB2__t0"), self.design, cell="top")
 
 
 if __name__ == "__main__":

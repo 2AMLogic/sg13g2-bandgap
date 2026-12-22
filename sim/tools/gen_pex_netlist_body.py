@@ -38,7 +38,10 @@ Other conversions, each one the same convention the existing templates apply:
 * `X$n ... rppd r= L= W=` becomes `X<name> a b bulk rppd w= l= m=1 b=0`. The
   card's own `r=` estimate is dropped: it is klt's `rsh*l/w` first-order
   figure, and the PDK subcircuit computes the real value (see the PEX
-  experiments' READMEs).
+  experiments' READMEs). A standalone resistor's `l=` is the schematic's
+  own, not the card's `L=`: the card is matched to its schematic `XR` by
+  (model, W, terminal nets) and its `L` must sit within
+  `RES_BEND_ALLOWANCE` of the schematic `l` ("Folded resistors" below).
 * `XQ*` bipolars are NOT extracted -- klt's deck does not extract them yet --
   so they are spliced verbatim from the design netlist, on bare net names.
 * Hub resistor legs that no device terminal references are dropped and
@@ -57,6 +60,25 @@ parameters, not which of two identical resistors carries which name) but it is
 a permutation, not a read-off, and the output header says so with the count.
 `--check` (and the test) verify the assignment is a valid chain: every
 `XRU<n>` b-terminal lands on the same net as `XRU<n+1>`'s a-terminal.
+
+Folded resistors
+----------------
+The DR-0016 pin (klayout-tools 0.8.0) values a serpentine as a straight bar
+of area / W: its curated resistor classes carry no bend model
+(klayout-tools#9428, which landed after 0.8.0), so every folded resistor
+extracts shorter than the schematic's `l` by roughly its bend term. On the
+committed `bandgap_top` extraction R1 reads `L=34.55U` against `l=37.2u`
+(-7.1 %), R2 `79.9U` against `82.7u` (-3.4 %) and RPU `1407.86U` against
+`1411.3u` (-0.24 %), while a bend-aware build reads R2 at 82.74U. Keying
+these cards on (model, W, L) therefore refuses every fresh extraction of
+the #907 fold (issue #436; the ruling of 2026-12-22 took option A). They
+are keyed like the MOS legs instead -- (model, W, terminal nets), L not
+keyed -- and emitted at the schematic's `l`, the length the layout was
+drawn to and the length the PDK subcircuit values. The extracted `L` is
+still checked: a card whose `L` is further than `RES_BEND_ALLOWANCE` from
+the schematic's `l` fails generation, so a real length disagreement cannot
+hide behind the allowance. The ladder units are untouched -- they are
+named by tap topology and their straight 3.43 u segments extract exactly.
 
 `bandgap_top` (issue #278's remaining half) is the second cell. It adds, on
 top of the same ladder/tap machinery:
@@ -140,6 +162,22 @@ LADDER_UNITS = 255
 HUB_RE = re.compile(r"^(?P<net>.+?)__t(?P<n>\d+)$", re.IGNORECASE)
 TAP_RE = re.compile(r"^t(\d{3})$")
 
+#: How far a folded resistor's extracted `L` may sit from the schematic's
+#: `l` and still be emitted at the schematic's length. The pinned deck has
+#: no bend model (klayout-tools#9428): it reads each serpentine shorter by
+#: about its bend term -- measured on the committed bandgap_top extraction
+#: at 7.1 % on R1, 3.4 % on R2 and 0.24 % on RPU -- so an exact (W, L) key
+#: refuses every fresh extraction of the #907 fold. 10 % is the next round
+#: number above the worst measured shortfall; anything further is a real
+#: disagreement between the drawn resistor and its schematic card and
+#: fails. Tighten when the DR-0016 pin moves to a release carrying #9428
+#: (a bend-aware build reads R2 within 0.05 %).
+RES_BEND_ALLOWANCE = 0.10
+
+_LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)?$", re.IGNORECASE)
+#: SPICE length suffix -> micrometres.
+_SUFFIX_UM = {"": 1.0, "f": 1e-9, "p": 1e-6, "n": 1e-3, "u": 1.0, "m": 1e3, "k": 1e9, "meg": 1e12}
+
 
 class GenerationError(Exception):
     """The extraction does not have the shape this generator knows."""
@@ -165,6 +203,14 @@ def _split_hub(node: str) -> tuple[str, str]:
     if m:
         return m.group("net").lower(), f"__t{m.group('n')}"
     return node.lower(), ""
+
+
+def _len_um(value: str) -> float:
+    """`82.7u` -> 82.7; `150n` -> 0.15 (a SPICE length, in micrometres)."""
+    m = _LEN_RE.match(value)
+    if not m:
+        raise GenerationError(f"not a SPICE length: {value!r}")
+    return float(m.group(1)) * _SUFFIX_UM[m.group(2).lower()]
 
 
 def _device_cards(pex_text: str) -> list[list[str]]:
@@ -207,10 +253,21 @@ def _apply_aliases(text: str, groups: dict[str, str]) -> str:
 # --------------------------------------------------------------------------
 
 
-def _design(design_text: str) -> dict:
+def _res_key(model: str, w: str, a: str, b: str, groups: dict[str, str]) -> tuple:
+    """`(model, W, terminal-net set)` of a resistor card, hub tags and merged
+    labels resolved; terminal-order agnostic like the MOS key."""
+    return (
+        model.lower(),
+        w,
+        frozenset(_split_hub(_apply_aliases(t.lower(), groups))[0] for t in (a, b)),
+    )
+
+
+def _design(design_text: str, groups: dict[str, str] | None = None) -> dict:
+    groups = groups or {}
     top = design_text.split(".subckt bandgap_trim", 1)[0]
     mos: dict[tuple[str, str], list[str]] = {}
-    res: dict[tuple[str, str], list[str]] = {}
+    res: dict[tuple, list[tuple[str, str]]] = {}
     bipolars: list[str] = []
     for line in top.splitlines():
         tok = line.split()
@@ -221,7 +278,9 @@ def _design(design_text: str) -> dict:
         if name.upper().startswith("XM"):
             mos.setdefault((tok[1].lower(), p["w"]), []).append(name)
         elif name.upper().startswith("XR") and "rppd" in line:
-            res.setdefault((p["w"], p["l"]), []).append(name)
+            res.setdefault(_res_key(tok[4], p["w"], tok[1], tok[2], groups), []).append(
+                (name, p["l"])
+            )
         elif name.upper().startswith("XQ"):
             bipolars.append(line.strip())
     return {"mos": mos, "res": res, "bipolars": bipolars}
@@ -383,7 +442,7 @@ def generate(
     if is_top:
         flat_devices, bipolars = _flatten_top(design_text)
     else:
-        design = _design(design_text)
+        design = _design(design_text, groups)
         bipolars = design["bipolars"]
     devices = _device_cards(pex_text)
 
@@ -459,7 +518,7 @@ def generate(
     # AS=AD/PS=PD, true of every device here) cannot mis-key a match.
     if is_top:
         mos_inventory: dict[tuple, list[str]] = {}
-        res_inventory: dict[tuple[str, str, str], list[str]] = {}
+        res_inventory: dict[tuple, list[tuple[str, str]]] = {}
         for line in flat_devices:
             tok = line.split()
             p = _params(tok[1:])
@@ -476,8 +535,8 @@ def generate(
                 ).append(name)
             elif name.upper().startswith("XR"):
                 res_inventory.setdefault(
-                    (tok[4].lower(), p["w"], p["l"]), []
-                ).append(name)
+                    _res_key(tok[4], p["w"], tok[1], tok[2], groups), []
+                ).append((name, p["l"]))
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
@@ -509,7 +568,7 @@ def generate(
                 out_cards.append(f"Vmkfb {drain_hub} i_mkfb_probe dc 0")
     else:
         mos_inventory = design["mos"]
-        res_inventory = {("rppd", *key): names for key, names in design["res"].items()}
+        res_inventory = design["res"]
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
@@ -525,20 +584,33 @@ def generate(
             f"schematic XM cards never matched an extracted device: {leftover}"
         )
 
-    # Standalone resistors, named from the design by (model, w, l).
+    # Standalone resistors, named from the design by (model, W, terminal
+    # nets) -- the MOS legs' key, L not keyed -- and emitted at the
+    # schematic's l once the extracted L is confirmed within the bend
+    # allowance (RES_BEND_ALLOWANCE: the pinned deck has no bend model).
+    carried: list[str] = []
     for card in other_res:
         p = _params(card[4:])
-        key = (card[4].lower(), p["w"], p["l"])
+        key = _res_key(card[4], p["w"], card[1], card[2], groups)
         if not res_inventory.get(key):
             raise GenerationError(
-                f"no schematic XR matches {card[4].lower()} w={p['w']} l={p['l']}"
+                f"no schematic XR matches {card[4].lower()} w={p['w']} on {sorted(key[2])} "
+                f"({card[0]})"
             )
-        name = res_inventory[key].pop(0)
+        name, l_sch = res_inventory[key].pop(0)
+        extracted, drawn = _len_um(p["l"]), _len_um(l_sch)
+        if abs(extracted - drawn) > RES_BEND_ALLOWANCE * drawn:
+            raise GenerationError(
+                f"{name}: extracted L={p['l']} is {abs(extracted - drawn) / drawn:.1%} from the "
+                f"schematic l={l_sch}, beyond the {RES_BEND_ALLOWANCE:.0%} bend allowance ({card[0]})"
+            )
+        if extracted != drawn:
+            carried.append(f"{name} l={l_sch} (extracted L={p['l']})")
         out_cards.append(
             f"{name} {node(card[1])} {node(card[2])} {node(card[3])} {card[4].lower()} "
-            f"w={p['w']} l={p['l']} m=1 b=0"
+            f"w={p['w']} l={l_sch} m=1 b=0"
         )
-    rleft = [n for names in res_inventory.values() for n in names]
+    rleft = [n for names in res_inventory.values() for n, _ in names]
     if rleft:
         raise GenerationError(f"schematic XR cards never matched an extracted device: {rleft}")
 
@@ -587,9 +659,20 @@ def generate(
             f"{provenance}. Do not edit; regenerate.",
             f"{counts} rppd, {ladder_summary};",
         ]
+    res_note = []
+    if carried:
+        res_note = [
+            (
+                f"* Folded resistors carry the schematic's l; each extracted L is within the"
+                f" {RES_BEND_ALLOWANCE:.0%} bend allowance (the pinned deck has no bend model,"
+                " klayout-tools#9428):"
+            ),
+            "* " + ", ".join(sorted(carried)) + ".",
+        ]
     lines += [
         f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
         merged_note,
+        *res_note,
         f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
         "* between two merged taps the two adjacent units are geometrically identical and",
         "* their XRU<n> names are a deterministic permutation, electrically exact and",
