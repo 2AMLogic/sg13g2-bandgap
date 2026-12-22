@@ -13,6 +13,13 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-22
+
+- **PR #950**: fix: render PEX local sanity bodies through the shared deck renderer
+- **PR #949**: chore(loom): resync installed Loom to v0.20.165
+- **PR #943**: chore(loom): resync installed Loom to v0.20.164
+- **Issue #944** (closed): Use the shared template renderer for PEX local sanity bodies
+
 ### 2026-12-21
 
 - **PR #940**: docs: refresh the roadmap to 2026-12-21
