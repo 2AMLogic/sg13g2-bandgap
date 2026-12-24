@@ -2,6 +2,10 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-24
+
+- **Issue #385** (closed): Remove dead riser 'bridge' machinery in sg13cmos5l-bandgap_top generate.py
+
 ### 2026-10-23
 
 - **PR #393**: docs(sim): list all 18 experiments without run_klt_sim.sh as unconverted
