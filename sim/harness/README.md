@@ -105,7 +105,6 @@ experiment keeps its own argument.
 
 ```bash
 sim/harness/probe/run_probe.sh        # ~15 s, one corner, local
-sim/harness/probe/run_probe.sh --batch  # one fleet job on the runner image (#277)
 ```
 
 It runs one corner (typ / 27 °C / 3.30 V) of `sim/core-open-loop-bias`'s own
@@ -288,12 +287,10 @@ request.
 merged (one pinned artifact: ngspice 46 + `ihp-sg13g2` 0.3.0 + compiled
 PSP103/`r3_cmc`/`mosvar` OSDI), the rebaked AMI
 `ami-0e40e3245f1923ac8` (`eda-batch-runner-20261002-9be0e73ca350`) is the
-batch launch template's default (v4), and the one-corner probe now runs the
-whole chain on the fleet itself:
-
-```
-sim/harness/probe/run_probe.sh --batch     # one fleet job, ~2 min wall
-```
+batch launch template's default (v4), and the one-corner probe then ran the
+whole chain on the fleet itself, through a `run_probe.sh --batch` mode. That
+mode was retired in #959: the experiment runners submit to the fleet
+themselves, and the probe is local-only.
 
 First green run (kept here as the acceptance record for #277): job
 `klt-sim-de1e381c615c` on `i-030b9a8c0e4d2e98c` (c7i.8xlarge spot,
@@ -301,11 +298,10 @@ us-east-1b, that AMI, ngspice 46, job exit 0) reproduced
 `sim/core-open-loop-bias`'s committed typ/27C/3.30V point to **3 µV** on
 `vref` and **0.06 Ω** on `r1` — the same deltas the local engine gives — so
 `ihp-sg13g2` resolves on a batch instance with loadable OSDI models and the
-harness moves no number there either. The `--batch` mode's header comment
-records the mechanism: the runner image pins klt 0.5.0, whose request schema
-cannot carry a multi-file corner bundle, so the batch request selects the
-HBT corner PDK-relatively through `models` and adds the other two families
-as body-level `.lib` selection cards against the baked root. That bridge is
+harness moves no number there either. The retired mode's mechanism was this:
+the runner image pins klt 0.5.0, whose request schema cannot carry a multi-file corner bundle, so the batch request selected the
+HBT corner PDK-relatively through `models` and added the other two families
+as body-level `.lib` selection cards against the baked root. That bridge was
 **single-corner-shaped by construction** (body cards cannot vary per
 corner): the five-corner grids are expressed as the per-process /
 per-process-per-supply sharded request sets the experiment runners own —
@@ -392,7 +388,7 @@ of ONE `models.lib`, and SG13G2's corner set spans three per-device-family
 *files*, which remains inexpressible on the runner (klayout-tools#2668:
 `models` resolves on the executing host; a generated bundle cannot ride as
 a job input). The grids therefore do NOT wait on the pin bump: each
-experiment's `run_klt_sim.sh` widens the probe's single-corner bridge
+experiment's `run_klt_sim.sh` widens that single-corner bridge
 into a **per-process** (core bench) or **per-process-per-supply**
 (closed-loop benches) set of `klt sim --backend batch` requests, sweeping
 the temperature axis (and, where the fixture allows `alter`, the supply
@@ -640,12 +636,10 @@ resume-safety scaffold that `pex_runner.sh` and `cmos5l_runner.sh` had
 retyped; #702 added the `klt_sim_require_provision` batch-provision guard
 and the `klt_sim_read_msense_width` XMSENSE-width read/cache to it as well,
 and the batch defaults + resume scaffold keep their --batch-only
-timing on the CMOS5L side. Since #503 the two standalone batch submitters
-source it as well: `probe/run_probe.sh` and
-`sim/loop-gain-phase-margin/run_klt_trim_axis.sh` call only
-`klt_sim_batch_defaults`, passing their documented per-script PDK-root
-override name (`KLT_SIM_PROBE_BATCH_PDK_ROOT`,
-`KLT_TRIM_AXIS_BATCH_PDK_ROOT`) as the function's optional argument.
+timing on the CMOS5L side. Since #503 the standalone batch submitter
+`sim/loop-gain-phase-margin/run_klt_trim_axis.sh` sources it as well, passing
+its documented per-script PDK-root override name
+(`KLT_TRIM_AXIS_BATCH_PDK_ROOT`) to `klt_sim_batch_defaults`.
 Every SG13CMOS5L-specific block stayed at its
 call site. Two small shared-code changes:
 `klt_corner_bundle.render_bundle` takes optional `libs`/`sections` for other
@@ -673,7 +667,7 @@ or missing a capability for this work is filed generically at
 |---|---|---|
 | No request field for an **engine preload command**. A PDK whose compact models are OSDI/Verilog-A must execute `pre_osdi` *before* the netlist is parsed; `klt sim`'s generated `.control` block emits only `alter`, the analysis, `write`, `quit`, with no extension point. | A `.control pre_osdi …` block in the netlist **body** — which the netlist-body contract documents as unsupported. Verified to work on ngspice 46; `run_probe.sh` asserts it keeps working. | klayout-tools#2666 |
 | `models.lib` is a **single file**. A PDK that splits corner definitions across several per-device-family `.lib` files cannot be expressed; `corners.process[].sections` multiplexes sections *within* one file. | `klt_corner_bundle.py` synthesizes a bundle `.lib` whose sections are this repo's corner labels. | klayout-tools#2667 |
-| The **batch backend ships only** the netlist's include closure and the request, so a grid can only run against a PDK pre-baked into the fleet image — there is no way to declare the model library (or preloadable model binaries) as job inputs. | Since 2026-10-02 the image bakes `ihp-sg13g2`+OSDI (2am#1885), and `run_probe.sh --batch` selects real PDK files through `models`/body `.lib` cards, so no generated file needs shipping. The generated-bundle case remains inexpressible: the runner's klt 0.5.0 has no per-section corner libraries, so the five-corner grids wait on a pin bump past klayout-tools#2522. | klayout-tools#2668 |
+| The **batch backend ships only** the netlist's include closure and the request, so a grid can only run against a PDK pre-baked into the fleet image — there is no way to declare the model library (or preloadable model binaries) as job inputs. | Since 2026-10-02 the image bakes `ihp-sg13g2`+OSDI (2am#1885), and batch requests select real PDK files through `models`/body `.lib` cards, so no generated file needs shipping. The generated-bundle case remains inexpressible: the runner's klt 0.5.0 has no per-section corner libraries, so the five-corner grids wait on a pin bump past klayout-tools#2522. | klayout-tools#2668 |
 | **Measurements are expressible only as `.meas` cards**, and ngspice prints `.meas` results at a fixed 6 significant figures that `.options numdgt=N` does not widen. There is no `print`/`wrdata`/rawfile extraction form, so reported precision is capped one digit below an `.op`-print scrape (the same ceiling this repo's `extract_measure`-based benches already sit at). | Nothing — the digit is unrecoverable through the request schema. Disclosed and dispositioned above ([Reported precision](#reported-precision-6-sf-through-meas-7-through-an-op-print)): 6 s.f. accepted, immaterial to every live claim. | klayout-tools#2681 |
 
 A smaller one, noted but not filed because the body absorbs it cleanly: the
