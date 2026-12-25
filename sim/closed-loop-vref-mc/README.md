@@ -56,7 +56,8 @@ the corner sweeps already have) is explicit "Out of scope" here.
    `.options rndseed=N` at the netlist's top level, read before parsing,
    reproduces bit-for-bit across separate `ngspice` invocations with the
    same seed and produces a different (but still deterministic) draw for
-   each different seed value. See the testbench template's own header for
+   each different seed value. As far as tested, this holds only on the same
+   platform (see "Seed parity across platforms" below, #967). See the testbench template's own header for
    this rationale restated next to the code it governs.
 2. **The `_mismatch` corner-lib sections** (`hbt_typ_mismatch`,
    `mos_tt_mismatch`, `res_typ_mismatch`, and their `bcs`/`wcs` siblings)
@@ -205,7 +206,8 @@ The seeding rule is therefore reproduced by construction, not re-derived:
   the sibling `closed-loop-vref-trim-mc` conversion.
 - Fleet probe (nominal draws 0-2, seeds 20260909-20260911, submitted twice):
   both submissions returned identical `vref` (1.031189 / 1.087442 /
-  1.039954 V), so the seed pins the draw on the fleet.
+  1.039954 V), so the seed pins the draw on the fleet. It does not pin it
+  across platforms (next section).
 
 **Live verification NOT performed: draw-for-draw equality with the committed
 pre-trim record.** The probe's values differ from that record's draws 0-2
@@ -215,7 +217,36 @@ ladder, which adds devices to the netlist and so changes which mismatch values
 the same seed assigns to which device; and a same-deck local `ngspice` run is
 impossible on this dispatch host (its ngspice rejects the v0.4 OSDI models).
 So the refresh is a statistically equivalent re-draw, not a replay of the old
-draws; equality of the seed rule, not of the values, is what is established.
+draws; for that comparison, equality of the seed rule, not of the values, is
+what is established.
+
+### Seed parity across platforms (issue #440)
+
+**Seeds reproduce only on the same platform, as far as tested.** A local run
+of the trim-bearing deck does not reproduce the fleet's mismatch draws.
+
+The local values are copied from the 2026-12-25 review note on #440 and have
+not been re-run since: macOS arm64, ngspice 47, klt 0.10.10, tree `b03b10b7`.
+The note does not record the command or the OSDI build. The fleet values are
+the `nominal` and `negctrl` rows of
+`records/20261121-194338-b03b10b7-draws.csv`, identical to those in
+`records/20261104-201955-2a0f04d7-draws.csv` (the former record also lists
+ngspice 47).
+
+| case | seed | local `vref` (V) | fleet `vref` (V) | local - fleet (mV) |
+|---|---|---|---|---|
+| control without mismatch | | 1.047278 | 1.047278 | 0.0 |
+| mismatch draw 0 | 20260909 | 1.154225 | 1.031189 | +123.0 |
+| mismatch draw 1 | 20260910 | 0.9963375 | 1.087442 | -91.1 |
+| mismatch draw 2 | 20260911 | 1.072574 | 1.039954 | +32.6 |
+
+Tolerance applied here: a match is agreement to the records' 7 significant
+digits (about 1 µV). The control matches; none of the three mismatch draws
+does, by tens of mV or more. **The cause is not known** (filed as #967). Three
+draws say nothing about whether the two platforms' distributions agree.
+
+These values belong to tree `b03b10b7`, before the amplifier resize (PR #948),
+so do not compare them with the `20261224-210624-ba3631ae` record.
 
 ### Trim-bearing DUT refresh (issue #403)
 
