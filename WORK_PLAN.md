@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-24T12:30:58Z (snapshot; compare against live labels)_
+_Generated: 2026-12-25T03:31:18Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -25,13 +25,14 @@ _None._
 - **#638**: design: apply the p12-w2 amp input-pair resize (XMP1/XMP2 40u/1u) to design/, re-verify TC/startup/stability/Iq, and re-run post-layout PSRR *(held)*
 - **#879**: Route PR #877 amplifier verification to a batch submit worker *(held)*
 - **#947**: layout: move the DR-0016 evidence pin to a klayout-tools release carrying the bend model (klayout-tools#9428) and re-mint the folded-resistor reports *(held)*
-- **#957**: sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948 *(held)*
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-_None._
+- **#955**: Retire the tracker-state comment helper for closed tracker #4
+- **#959**: Retire the klt 0.5.0 batch mode from the sim harness probe (run_probe.sh --batch)
+- **#961**: Retire the single-record vsubs tie sensitivity script and its only-consumer awk summariser
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -53,7 +54,7 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-_None._
+- **#948**: layout: fresh bandgap_top PEX for the resized mirror, folded resistors keyed by terminal net
 
 ## Approved (Awaiting Merge)
 
@@ -77,12 +78,10 @@ Issues carrying `loom:curated`.
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
 - **#932**: CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites *(curated)*
 - **#947**: layout: move the DR-0016 evidence pin to a klayout-tools release carrying the bend model (klayout-tools#9428) and re-mint the folded-resistor reports *(curated)* *(held)*
-- **#957**: sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948 *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-- **#955**: Retire the tracker-state comment helper for closed tracker #4 *(hermit)* *(held)*
-- **#959**: Retire the klt 0.5.0 batch mode from the sim harness probe (run_probe.sh --batch) *(hermit)* *(held)*
+_None._
 
 ## Epics
 
@@ -94,13 +93,13 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 1 |
-| Important | 6 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Important | 5 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 3 |
 | In Progress (`loom:building`) | 5 |
 | Held, no other bucket | 9 |
-| PRs awaiting review | 0 |
+| PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
-| Curated | 13 |
-| Architect / Hermit proposals | 2 |
+| Curated | 12 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
