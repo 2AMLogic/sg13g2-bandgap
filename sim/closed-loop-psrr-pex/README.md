@@ -118,15 +118,10 @@ Only three things are new here:
 2. The transient `vdd` ramp is replaced by a DC supply carrying the 1 V / 0°
    AC stimulus (so this bench needs no `rshunt`/`gmin`/`reltol` convergence
    aids — there is no near-singular ramp instant to get through).
-3. The summariser is shared, not copied. The removed `run_pvt_sweep.sh`
-   (#438) passed the sibling experiment's header-only summary wrapper (a
-   companion over `sim/lib/db_summary_common.awk`, deleted with its
-   callers in #460); the `klt sim` sweeps' DC/worst-case/interpolated
-   columns now come from the shared `sim/harness/enrich_ac_report.py`,
-   and `tools/vsubs_tie_sensitivity.sh` invokes
-   `sim/lib/db_summary_common.awk` directly -- so the two benches'
-   numbers cannot drift apart and quietly invalidate the cross-bench
-   comparison below.
+3. The summariser is shared, not copied. The DC/worst-case/interpolated
+   columns of this bench and its pre-layout sibling both come from
+   `sim/harness/enrich_ac_report.py`, so the two benches' numbers cannot drift
+   apart and quietly invalidate the cross-bench comparison below.
 
 ## The vsubs tie matters here
 
