@@ -190,6 +190,33 @@ rather than semantic:
   adapter renders every quantity. `NOT_RELEASED` is still the literal string —
   it is categorical, and `checkpoint_verdicts` likewise rides through verbatim.
 
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-210055-d339b3e1.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the replaced record `records/20261122-183926-90e8e4dd.md` read
+`w=10u l=1u`). Same request, checkpoint ladder, corners, limits and solve
+options; 45 fleet jobs (15 requests, 3 shards each) through
+`run_klt_sim.sh --batch`.
+
+**45/45 PASS**, as in the replaced record. From 200 µs on, every checkpoint
+reads as before: `det_2000u_v` 2.57-106.9 mV, `fb_2000u_v` 2.088-2.927 V,
+`det` and `fb` at 200/500/1000 µs within 1.2 mV of the old rows. One
+`release_time_us` moved: `wcs`/−40 °C/2.97 V now fails its 100 µs
+checkpoint (`sns1` 0.823 V against `sns2` 1.003 V there, where the old row
+read 0.788 against 0.787) and releases at **200 µs** instead of 100 µs; the
+other 44 rows still read 100 µs. At 100 µs the ramp is mid-rise and the
+resized amplifier's `fb` trails the old one (0.40-1.11 V against
+0.60-1.11 V across the grid). At the 2 ms checkpoint the typ/27 °C/3.30 V
+row reads `det_2000u_v` 0.00852801 V and `fb_2000u_v` 2.49638 V against
+0.00854001 V / 2.49682 V, and the sanity anchors are re-stamped on it.
+Reported as graded; no limit, target or design value changed here.
+
+The `fb_2000u_v` = 2.49682 V cross-validation with
+[`../closed-loop-startup/`](../closed-loop-startup/README.md)'s own
+`fb_final_v` anchor no longer holds exactly: that bench is not re-run here,
+so the two read 0.44 mV apart until it is.
+
 ## Running
 
 ```bash
@@ -205,7 +232,10 @@ sim/startup-time-to-release/run_klt_sim.sh --record      # mint records/ from th
 `sim/harness/README.md`; it follows [`../closed-loop-startup/run_klt_sim.sh`](../closed-loop-startup/run_klt_sim.sh)
 and shares its driver, `sim/harness/pex_runner.sh` + `supply_bench_runner.sh`).
 `--sanity` is a single local corner and must land on the newest committed
-record's 2 ms values — `det_2000u_v` 0.00854001 V and `fb_2000u_v` 2.49682 V;
+record's 2 ms values — `det_2000u_v` 0.00852801 V and `fb_2000u_v` 2.49638 V
+(the typ/27 °C/3.30 V row of `records/20261224-210055-d339b3e1`, re-stamped on
+the resized amplifier in #957; through `records/20261122-183926-90e8e4dd` they
+were 0.00854001 V / 2.49682 V, tolerances unchanged);
 `release_time_us` is deliberately **not** an anchor, because it reads `100` on
 all 45 rows of that record (the ladder floor) and so would pass on a badly
 wrong bench. `--batch` runs that gate first, then submits the grid as 15

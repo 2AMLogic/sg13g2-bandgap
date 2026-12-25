@@ -1,0 +1,7 @@
+corner_label,hbt_section,mos_section,res_section,msense_w,temp_c,vdd_v,status,n_draws,n_pass,mean_vref_v,sigma_vref_v,three_sigma_over_mean_pct,min_vref_v,max_vref_v,frac_within_1pct,frac_within_0p5pct
+typ_mismatch,hbt_typ_mismatch,mos_tt_mismatch,res_typ_mismatch,10u,27,3.30,PASS,1.200000e+03,1.200000e+03,1.050300e+00,3.083500e-02,8.807500e+00,9.522300e-01,1.162433e+00,2.617000e-01,1.375000e-01
+typ_negctrl,hbt_typ,mos_tt,res_typ,10u,27,3.30,PASS,1.200000e+03,1.200000e+03,1.048814e+00,0.000000e+00,0.000000e+00,1.048814e+00,1.048814e+00,1.000000e+00,1.000000e+00
+bcs_mismatch,hbt_bcs_mismatch,mos_ff_mismatch,res_bcs_mismatch,10u,-40,3.30,PASS,1.200000e+03,1.200000e+03,1.049064e+00,2.677300e-02,7.656300e+00,9.628330e-01,1.145905e+00,2.942000e-01,1.442000e-01
+bcs_mismatch,hbt_bcs_mismatch,mos_ff_mismatch,res_bcs_mismatch,10u,125,3.30,FAIL,1.200000e+03,1.195000e+03,1.045097e+00,3.798400e-02,1.090350e+01,9.289890e-01,1.185361e+00,2.192000e-01,1.105000e-01
+wcs_mismatch,hbt_wcs_mismatch,mos_ss_mismatch,res_wcs_mismatch,10u,-40,3.30,PASS,1.200000e+03,1.200000e+03,1.051606e+00,2.640600e-02,7.533000e+00,9.659220e-01,1.147056e+00,2.950000e-01,1.450000e-01
+wcs_mismatch,hbt_wcs_mismatch,mos_ss_mismatch,res_wcs_mismatch,10u,125,3.30,FAIL,1.200000e+03,1.199000e+03,1.051089e+00,3.751600e-02,1.070770e+01,9.406080e-01,1.189270e+00,2.235000e-01,1.143000e-01
