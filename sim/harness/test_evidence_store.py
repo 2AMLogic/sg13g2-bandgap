@@ -365,17 +365,9 @@ class ProbeEvidenceStepTests(TempDirCase):
         spec["pdk_root"] = str(self.pdk)
         self.spec_path = self.write("work/record-spec.json", json.dumps(spec))
 
-    def write_run(self, *, work: Path | None = None, batch_include: str | None = None,
-                  drop: str = "", model_lib: bool = True, missing: str = "") -> None:
-        """The probe's body, and the one-corner deck, log and report around it.
-
-        Passing a batch include card also labels the corner with its HBT
-        section and stages the trim ladder beside the body as the runner does.
-        """
-        work = work or self.work
-        work.mkdir(parents=True, exist_ok=True)
-        label = "hbt_typ" if batch_include is not None else "typ"
-        corner = f"{label}_27c_3.30v"
+    def write_run(self, *, drop: str = "", model_lib: bool = True, missing: str = "") -> None:
+        """The probe's body, and the one-corner deck, log and report around it."""
+        work, corner = self.work, self.CORNER
         design = (self.CHECKOUT / "design/netlist/bandgap_core.spice").read_text(encoding="utf-8")
         trim = re.search(r"^\.subckt bandgap_trim\b.*?^\.ends\s*$", design,
                         re.MULTILINE | re.DOTALL)
@@ -383,9 +375,9 @@ class ProbeEvidenceStepTests(TempDirCase):
         (work / "bandgap_trim.inc").write_text(trim.group(0) + "\n", encoding="utf-8")
         osdi = self.pdk / "ihp-sg13g2/libs.tech/ngspice/osdi"
         osdi.mkdir(parents=True, exist_ok=True)
-        ladder = "bandgap_trim.inc" if batch_include is not None else str(work / "bandgap_trim.inc")
         body = (self.PROBE_DIR / "core_open_loop_bias.body.spice").read_text(encoding="utf-8")
-        body = body.replace("@@OSDI_DIR@@", str(osdi)).replace("@@TRIM_SUBCKT@@", ladder)
+        body = (body.replace("@@OSDI_DIR@@", str(osdi))
+                .replace("@@TRIM_SUBCKT@@", str(work / "bandgap_trim.inc")))
         lines = body.splitlines(keepends=True)
         if drop:
             lines = [line for line in lines if line.split()[:1] != [drop]]
@@ -393,13 +385,8 @@ class ProbeEvidenceStepTests(TempDirCase):
         deck = ["* the corner deck `klt sim` generates around the body (synthetic)"]
         if model_lib:
             models = self.pdk / "ihp-sg13g2/libs.tech/ngspice/models/cornerHBT.lib"
-            deck.append(f'.lib "{models}" {label}')
-        if batch_include is not None:
-            deck.append(batch_include)
-            (work / "request.json").write_text(
-                json.dumps({"corners": {"process": [label]}}), encoding="utf-8")
-        else:
-            deck.append(f'.include "{work}/body.spice"')
+            deck.append(f'.lib "{models}" typ')
+        deck.append(f'.include "{work}/body.spice"')
         (work / f"{corner}.cir").write_text("\n".join(deck) + "\n", encoding="utf-8")
         (work / f"{corner}.log").write_text("ngspice log\n", encoding="utf-8")
         request = json.loads((self.PROBE_DIR / "request.json.tmpl").read_text(encoding="utf-8"))
@@ -407,7 +394,7 @@ class ProbeEvidenceStepTests(TempDirCase):
         measurements = [{"name": m["name"], "value": anchored.get(m["name"], 1.0)}
                         for m in request["measurements"] if m["name"] != missing]
         report = {"status": "pass", "corners": [{
-            "corner_id": f"{label}/3.30V/27C", "process": label, "supply_v": {"Vvdd": 3.30},
+            "corner_id": "typ/3.30V/27C", "process": "typ", "supply_v": {"Vvdd": 3.30},
             "temperature_c": 27, "status": "pass", "measurements": measurements,
             "artifacts": {"log": str(work / f"{corner}.log"), "deck": str(work / f"{corner}.cir")},
         }]}
@@ -513,67 +500,53 @@ class ProbeEvidenceStepTests(TempDirCase):
         self.assertIn("0/1 PASS", str(ctx.exception))
         self.assertNotIn("check_record()", out.getvalue())
 
-    def test_probe_scripts_step_five_as_written_in_both_modes(self) -> None:
-        """`run_probe.sh`'s step 5, executed as written over the synthetic run.
-
-        The batch deck's staged include is replayed in both spellings the
-        runner has written (issue #844); each must inline the DUT and pass
-        the record check.
-        """
+    def test_probe_scripts_step_five_as_written(self) -> None:
+        """`run_probe.sh`'s step 5, executed as written over the synthetic run."""
         script = (self.PROBE_DIR / "run_probe.sh").read_text(encoding="utf-8")
         step = script[script.index("# --- 5. "):]
         experiment = "scratch-repo/sim/scratch-experiment"
         inlined = r"^  snapshot inlines \d+ instances; 0 of the DUT's are absent$"
-        staged = "/instance/job/inputs/netlist.cir"
-        cases = (
-            ("local", None),
-            ("batch", f".include {staged}"),
-            ("batch-quoted", f'.include "{staged}"'),
-            ("batch-uppercase", f".INCLUDE {staged}"),
-        )
-        for name, batch_include in cases:
-            with self.subTest(mode=name):
-                work = self.tmp / name
-                batch = batch_include is not None
-                self.write_run(work=work, batch_include=batch_include)
-                before = self.files_under(work)
-                env = {k: v for k, v in os.environ.items() if k != es.ENV_BROKER}
-                env.update(WORK=str(work), SCRIPT_DIR=str(self.PROBE_DIR),
-                           HARNESS_DIR=str(self.PROBE_DIR.parent),
-                           REPO_ROOT=str(self.CHECKOUT), BATCH_MODE=str(int(batch)),
-                           PDK_ROOT=str(self.pdk), BATCH_PDK_ROOT=str(self.pdk))
-                completed = subprocess.run(["bash", "-euo", "pipefail", "-c", step], env=env,
-                                           capture_output=True, text=True, check=False)
-                self.assertEqual(completed.returncode, 0, completed.stderr)
-                lines = completed.stdout.splitlines()
-                self.assertEqual(lines[-1], f"run_probe.sh: PASS (work dir kept at {work})")
-                self.assertEqual(lines[-4], "  check_record() on the adapter's output: ok")
-                self.assertRegex(lines[-3], inlined)
+        work = self.work
+        self.write_run()
+        self.spec_path.unlink()  # the step copies the committed spec itself
+        before = self.files_under(work)
+        env = {k: v for k, v in os.environ.items() if k != es.ENV_BROKER}
+        env.update(WORK=str(work), SCRIPT_DIR=str(self.PROBE_DIR),
+                   HARNESS_DIR=str(self.PROBE_DIR.parent),
+                   REPO_ROOT=str(self.CHECKOUT),
+                   PDK_ROOT=str(self.pdk))
+        completed = subprocess.run(["bash", "-euo", "pipefail", "-c", step], env=env,
+                                   capture_output=True, text=True, check=False)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        lines = completed.stdout.splitlines()
+        self.assertEqual(lines[-1], f"run_probe.sh: PASS (work dir kept at {work})")
+        self.assertEqual(lines[-4], "  check_record() on the adapter's output: ok")
+        self.assertRegex(lines[-3], inlined)
 
-                self.assertEqual(self.files_under(work) - before, {
-                    "record-spec.json",
-                    f"scratch-repo/manifests/artifacts/scratch-experiment-{self.RID}.manifest.json",
-                    f"{experiment}/records/{self.RID}.csv",
-                    f"{experiment}/records/{self.RID}.md",
-                    f"{experiment}/records/{self.RID}-report.json",
-                    f"{experiment}/run_probe_placeholder.sh",
-                    f"{experiment}/testbench/core_open_loop_bias.body.spice",
-                    f"{experiment}/testbench/request.json.tmpl",
-                })
-                for leftover in ("corners", "netlist-snapshots"):
-                    self.assertFalse((work / experiment / leftover).exists())
-                self.assertFalse((work / "scratch-repo" / es.SCRATCH_DIR).exists())
-                manifest = json.loads((work / "scratch-repo/manifests/artifacts"
-                                       / f"scratch-experiment-{self.RID}.manifest.json")
-                                      .read_text(encoding="utf-8"))
-                self.assertEqual(self.manifest_problems(manifest, "scratch-experiment", self.RID),
-                                 [])
+        self.assertEqual(self.files_under(work) - before, {
+            "record-spec.json",
+            f"scratch-repo/manifests/artifacts/scratch-experiment-{self.RID}.manifest.json",
+            f"{experiment}/records/{self.RID}.csv",
+            f"{experiment}/records/{self.RID}.md",
+            f"{experiment}/records/{self.RID}-report.json",
+            f"{experiment}/run_probe_placeholder.sh",
+            f"{experiment}/testbench/core_open_loop_bias.body.spice",
+            f"{experiment}/testbench/request.json.tmpl",
+        })
+        for leftover in ("corners", "netlist-snapshots"):
+            self.assertFalse((work / experiment / leftover).exists())
+        self.assertFalse((work / "scratch-repo" / es.SCRATCH_DIR).exists())
+        manifest = json.loads((work / "scratch-repo/manifests/artifacts"
+                               / f"scratch-experiment-{self.RID}.manifest.json")
+                              .read_text(encoding="utf-8"))
+        self.assertEqual(self.manifest_problems(manifest, "scratch-experiment", self.RID),
+                         [])
 
-                with (work / experiment / "records" / f"{self.RID}.csv").open(
-                        encoding="utf-8") as fh:
-                    rows = list(csv.DictReader(fh))
-                self.assertEqual([(r["status"], r["hbt_section"], r["corner_label"]) for r in rows],
-                                 [("PASS", "hbt_typ", "hbt_typ" if batch else "typ")])
+        with (work / experiment / "records" / f"{self.RID}.csv").open(
+                encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual([(r["status"], r["hbt_section"], r["corner_label"]) for r in rows],
+                         [("PASS", "hbt_typ", "typ")])
 
 
 if __name__ == "__main__":

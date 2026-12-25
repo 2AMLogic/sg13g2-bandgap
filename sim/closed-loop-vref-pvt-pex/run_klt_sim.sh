@@ -9,8 +9,8 @@
 # WHY PER-PROCESS x PER-SUPPLY. Two axes cannot ride one request here: the
 # process axis because the batch runner image's klt 0.5.0 carries one model
 # library and SG13G2's corner set spans three per-device-family files
-# (klayout-tools#2668; the per-process bridge sim/harness/probe/run_probe.sh
-# --batch proved), and the supply axis because this bench's rail source is
+# (klayout-tools#2668; the per-process bridge written by
+# sim/harness/gen_pex_batch_requests.py), and the supply axis because this bench's rail source is
 # the PWL ramp that IS its convergence path -- `alter` would clobber it --
 # so the ramp target is substituted into a per-supply body variant. The
 # grid therefore runs as 15 requests (5 processes x 3 supplies) of 3

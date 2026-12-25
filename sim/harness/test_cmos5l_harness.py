@@ -958,40 +958,10 @@ class ProbeHeredocTests(TempDirCase):
     def test_every_heredoc_compiles(self) -> None:
         """`bash -n` and shellcheck never see inside a quoted heredoc."""
         blocks = self.heredocs()
-        self.assertGreaterEqual(len(blocks), 4)
+        self.assertGreaterEqual(len(blocks), 2)
         for index, block in enumerate(blocks):
             with self.subTest(block=index):
                 compile(block, f"{self.PROBE.name}:heredoc[{index}]", "exec")
-
-    def test_batch_rewrite_loads_the_bundle_table_off_the_harness_dir(self) -> None:
-        """The batch-only rewrite imports klt_corner_bundle from the harness
-        dir it is handed (argv[5]), so it runs from any cwd."""
-        (block,) = [b for b in self.heredocs()
-                    if "provision_script, harness_dir = sys.argv[1:6]" in b]
-        work = self.tmp / "work"
-        work.mkdir()
-        request, body = work / "request.json", work / "body.spice"
-        request.write_text(json.dumps({
-            "models": {"lib": "UNUSED-BATCH-REWRITTEN-BELOW"}, "corners": {"process": ["typ"]},
-        }), encoding="utf-8")
-        body.write_text("* body\n", encoding="utf-8")
-        r = subprocess.run(
-            [sys.executable, "-", str(request), str(body), "/opt/pdk", "/prov.sh",
-             str(SIM_DIR / "harness")],
-            input=block, capture_output=True, text=True, cwd=self.tmp, check=False,
-            env={"PATH": os.environ["PATH"], "PDK": "ihp-sg13g2"})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        hbt, mos, res = kcb.CORNER_SECTIONS["typ"]
-        self.assertEqual(json.loads(request.read_text(encoding="utf-8")), {
-            "corners": {"process": [hbt]}, "backend": "batch",
-            "models": {"pdk": "ihp-sg13g2", "lib": "libs.tech/ngspice/models/cornerHBT.lib"},
-            "batch": {"provision_script_path": "/prov.sh"},
-        })
-        models = "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models"
-        appended = body.read_text(encoding="utf-8")
-        self.assertTrue(appended.startswith("* body\n"), appended)
-        self.assertIn(f'.lib "{models}/cornerMOShv.lib" {mos}\n', appended)
-        self.assertIn(f'.lib "{models}/cornerRES.lib" {res}\n', appended)
 
 
 # --------------------------------------------------------------------------
