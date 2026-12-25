@@ -13,6 +13,11 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #962**: sim: re-run the five T1 item 5/6 benches on the resized amplifier (issue #957)
+- **Issue #957** (closed): sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948
+
 ### 2026-12-24
 
 - **PR #958**: chore(loom): resync installed Loom to v0.20.176
@@ -564,10 +569,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #408** (closed): Bump klayout-tools pin 7ee09483b748 → 0.8.0
 - **PR #406**: docs: classify archived-pin mm_ok netlist delta in drift check
 - **Issue #405** (closed): SG13CMOS5L committed netlists drift from schematics at the dev PDK pin
-
-### 2026-10-25
-
-- **PR #400**: refactor(sim): remove uncalled helpers from enrich_ac_report
-- **Issue #399** (closed): Remove dead helpers _interp_log and _fmt_vdd from enrich_ac_report.py
-- **PR #398**: feat(sim): convert closed-loop-vref-pvt-boxtc to the klt sim fleet harness
 
