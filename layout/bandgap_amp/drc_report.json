@@ -328,7 +328,7 @@
   },
   "provenance": {
     "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
@@ -336,7 +336,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:219aa2a589fb85fb8f828f4656320cef48d42ef66f5f78d0773240861d364b10",
+      "content_hash": "sha256:bcb4e7e3d5094b435c8c658fe4dd757be9427431c0532217c8917905dc80d3ea",
       "role": "layout"
     },
     "klayout_version_mismatch": true

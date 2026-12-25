@@ -113,6 +113,13 @@ NOT-ELIGIBLE; verdict links and full findings in
 [`0008-two-key-ratification-review-outcome.md`](spec/decision-records/0008-two-key-ratification-review-outcome.md)),
 so the honest per-row status is:
 
+> **Update, 25 December 2026 (resized amplifier, #303).** The bullets below
+> that rest on pre-resize records are history. On the current design, PSRR @ DC
+> fails at 8 of 45 points, the untrimmed yield is `insufficient_evidence`, and
+> the box-method TC, Trim and trimmed ±0.5% rows have no evidence. Iq, Startup
+> and the nominal output reference pass. See the
+> [25 December report](measurements/2026-12-25-characterization-report/README.md).
+
 - **Temp coefficient, Supply, Iq, Startup** — target met on
   currently-committed evidence, and found technically sound (EE key) and
   `competitive`/`adequate-for-catalog` (market key). The TC row meets
@@ -146,11 +153,10 @@ so the honest per-row status is:
   for this: the `< 20 ppm/°C` stretch *number* is unchanged, and `0010`'s
   pre-trim characterization stands as a historical reading on the superseded
   pre-trim core.
-- **PSRR @ DC** misses the `> 60 dB` target at one of 45 schematic
-  operating points. At `bcs`, 125 °C and 3.63 V, the limit-graded November 22 sweep
-  measured **59.685 dB**. The October 4 post-layout sweep measured
-  **60.0013 dB** at the same corner and predates the current extraction.
-  [Characterization report](measurements/2026-11-27-characterization-report/README.md#psrr--dc)
+- **PSRR @ DC** misses the `> 60 dB` target at 8 of 45 schematic operating
+  points, all at 3.63 V, worst **52.65 dB** at `bcs`/125 °C. No post-layout
+  PSRR grid has run on the current extraction.
+  [Characterization report](measurements/2026-12-25-characterization-report/README.md#current-results-on-the-resized-amplifier)
   · [Design issue #631](https://github.com/2AMLogic/sg13g2-bandgap/issues/631).
 - **Output reference — re-cast by decision record
   [`0011`](spec/decision-records/0011-output-reference-row-disposition.md)

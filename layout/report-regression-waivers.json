@@ -24,17 +24,6 @@
       },
       "issue": "#907",
       "reason": "Issue #907 drew R1 and R2 in the PDK's serpentine convention: runset l/b/ps = 5.39/4/0.4 and 11.65/5/0.4 reproduce the schematic's l = 37.2u and 82.7u under the compact model within 0.013 %. The curated deck's resistor class has no bend model (klayout-tools#9428) and extracts L = area/W -- 34.55u for R1 (-7.1 %) and 79.9u for R2 (-3.4 %) -- so R1 pairs with 2 device.property errors on r/l_um while R2 no longer pairs at all (device.unmatched 3 -> 5 taking CB2's and VSS's nets with it, net.unmatched 0 -> 4). The 3 NPN13G2 device.unmatched and the 1 topology error are the permanent bipolar-recognition cause, unchanged. Not routed around: the reference cards stay the schematic's and the compare stays on R/L/W. Self-expires when a klt release carrying klayout-tools#9428 is pinned and this report is re-minted."
-    },
-    {
-      "report": "layout/bandgap_top/lvs_report.json",
-      "expected": {
-        "lvs.error_count": 10,
-        "lvs.devices.matched": 272,
-        "lvs.nets.matched": 252,
-        "lvs.category_error_counts.device.property": 6
-      },
-      "issue": "#907",
-      "reason": "The assembled composition of the two leaf regressions above: issue #907's PDK-convention redraw of R1, R2 and RPU extracts under the curated deck at L = area/W (34.55u / 79.9u / 1407.86u against the schematic's 37.2u / 82.7u / 1411.3u -- no bend model, klayout-tools#9428), so each of X1_R1, X1_R2 and X3_RPU pairs with 2 device.property errors on r/l_um (6) and 5 nets drop from the match. The 3 NPN13G2 device.unmatched and the 1 topology error are the permanent bipolar-recognition cause, unchanged; the 255 trim units still pair with zero findings. Not routed around: the reference cards stay the schematic's and the compare stays on R/L/W. Self-expires when a klt release carrying klayout-tools#9428 is pinned and this report is re-minted."
     }
   ]
 }

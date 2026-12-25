@@ -276,10 +276,10 @@ Mx2_MP1 d1 IN_P,SNS2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 Mx2_MP2 d2 IN_N,SNS1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 Mx2_MP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 Mx2_MP4 FB,OUT pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-Mx2_MN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-Mx2_MN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-Mx2_MN3 FB,OUT d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-Mx2_MN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
+Mx2_MN1 d1 d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+Mx2_MN2 d2 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+Mx2_MN3 FB,OUT d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+Mx2_MN4 pn d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
 Rx3_RPU vdd det x3.sub! rhigh l=1411.3u w=1u
 Mx3_MSENSE det IN_N,SNS1 vss vss sg13_hv_nmos w=10u l=0.5u ng=1 m=1
 Mx3_MKFB FB,OUT det vss vss sg13_hv_nmos w=2u l=0.5u ng=1 m=1

@@ -11,8 +11,15 @@ through run_klt_sim.sh --batch).
 
 What the deck is
 ----------------
-`sim/closed-loop-psrr/testbench/closed_loop_psrr.body.spice.tmpl` is a
-`klt sim` *body*: no `.lib` cards, no `.options temp=`, no `.end` (the
+`closed_loop_psrr.body.pre-resize.spice.tmpl`, beside this generator, is the
+frozen copy of the bench body this study ran on: `sim/closed-loop-psrr/
+testbench/closed_loop_psrr.body.spice.tmpl` as it stood through
+`e902f30c` (XMN1-4 at w=10u l=1u). The bench body since carries the resized
+amplifier (XMN1-4 w=40u l=4u, issue #957 / PR #948), and the `xmn435`
+variant below applies that resize to the pre-resize body, so the committed
+decks and results/probe-results.tsv are defined against this copy, not the
+live one (issue #957). It is a `klt sim` *body*: no `.lib` cards, no
+`.options temp=`, no `.end` (the
 request supplies those). This generator instantiates that body EXACTLY as
 `run_klt_sim.sh` does (same @@ token set, same seed lookup from
 sim/closed-loop-startup's newest committed record, same XMSENSE w= read),
@@ -352,8 +359,11 @@ def main():
     if not args.token_paths and not args.pdk_root:
         sys.exit("gen_probe_deck.py: --pdk-root or $PDK_ROOT required")
 
-    tmpl_path = os.path.join(REPO_HERE, "..", "testbench",
-                             "closed_loop_psrr.body.spice.tmpl")
+    # The study's frozen pre-resize body (see the module docstring), never
+    # the live bench body: the committed decks and results are defined
+    # against it. The deck header still names the bench template the body
+    # was copied from, because the committed decks carry that line.
+    tmpl_path = os.path.join(REPO_HERE, "closed_loop_psrr.body.pre-resize.spice.tmpl")
     text = open(tmpl_path).read()
 
     seed_csv = newest_seed_csv()

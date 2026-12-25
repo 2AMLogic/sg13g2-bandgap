@@ -25,11 +25,17 @@ sim/closed-loop-psrr/attribution/run_probe.sh wcs 125 2.97 p12-w2 --loop-gain
 # RESULT ... lg_quality=OK ... lg_phase_margin_deg=5.104870e+01 ...
 ```
 
-- [`gen_probe_deck.py`](gen_probe_deck.py) instantiates the committed bench
-  body ([`../testbench/closed_loop_psrr.body.spice.tmpl`](../testbench/closed_loop_psrr.body.spice.tmpl))
+- [`gen_probe_deck.py`](gen_probe_deck.py) instantiates the study's frozen
+  body ([`closed_loop_psrr.body.pre-resize.spice.tmpl`](closed_loop_psrr.body.pre-resize.spice.tmpl),
+  the bench body as it stood through `e902f30c`, XMN1-4 at `w=10u l=1u`)
   exactly as `run_klt_sim.sh` does (same `@@` token set, same seed lookup,
   same XMSENSE width read), adds only probe prints (`show`, the complex 1 Hz
-  response, `i(Vvdd)`), and optionally applies a **variant** rewrite.
+  response, `i(Vvdd)`), and optionally applies a **variant** rewrite. The
+  live bench body ([`../testbench/closed_loop_psrr.body.spice.tmpl`](../testbench/closed_loop_psrr.body.spice.tmpl))
+  carries the resized amplifier since issue #957 (PR #948), so it is not
+  what these decks, the `xmn435` variant or the results below are defined
+  against; a probe of the resized as-built DUT is a new study, not a
+  reproduction of this one.
 - **Ablation variants** (`quiet-*`) move one device group's supply
   terminals to a second source `Vvddq` at the same DC potential but `AC 0` —
   removing exactly that group's direct small-signal vdd coupling without
