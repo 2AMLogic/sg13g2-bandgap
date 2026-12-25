@@ -410,35 +410,43 @@ class CompanionTests(unittest.TestCase):
                               record.name])
 
 
-class SanityCheckTests(unittest.TestCase):
-    def run_cli(self, op: dict, tran: dict) -> subprocess.CompletedProcess:
+class ValidateTests(unittest.TestCase):
+    def run_cli(self, tran: dict, status="pass") -> subprocess.CompletedProcess:
+        report = {"corners": [{"process": "typ_code128", "status": "pass",
+                               "measurements": [{"name": "vref_v", "value": 1.048814}]},
+                              dict(tran, status=status)]}
         with tempfile.TemporaryDirectory() as td:
-            a, b = Path(td) / "op.json", Path(td) / "tran.json"
-            a.write_text(json.dumps(op))
-            b.write_text(json.dumps(tran))
-            return subprocess.run([sys.executable, str(HARNESS_DIR / "boxtc_trim_klt.py"), "sanity-check",
-                                   str(a), str(b)], capture_output=True, text=True)
+            path = Path(td) / "enriched.json"
+            path.write_text(json.dumps(report))
+            return subprocess.run([sys.executable, str(HARNESS_DIR / "boxtc_trim_klt.py"), "validate",
+                                   str(path)], capture_output=True, text=True)
 
-    def test_agreeing_points_pass(self):
-        run = self.run_cli({"corners": [op_corner("typ", 128, 27, 3.3)]},
-                           {"corners": [tran_corner("typ")]})
+    def test_a_settled_typ_transient_point_passes(self):
+        run = self.run_cli(dict(tran_corner("typ"), diagnostics=[],
+                                measurements=tran_corner("typ")["measurements"] + [
+                                    {"name": "vref_op_delta_v", "value": 4e-6}]))
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("tran<->op: PASS", run.stdout)
+        self.assertIn("settled onto its .op", run.stdout)
 
-    def test_a_mismatch_a_non_settled_point_and_a_failed_point_are_refused(self):
-        op = {"corners": [op_corner("typ", 128, 27, 3.3)]}
-        for tran, word in ((tran_corner("typ", vref_3ms_v=1.0490), "0.1 mV"),
-                           (tran_corner("typ", vref_2ms_v=1.047), "not settled"),
-                           (tran_corner("typ", status="fail"), "'fail'")):
-            with self.subTest(word=word):
-                run = self.run_cli(op, {"corners": [tran]})
+    def test_a_typ_transient_point_that_missed_its_op_refuses_the_record(self):
+        for status, diag, word in (("fail", [{"message": "tran_op_mismatch"}], "tran_op_mismatch"),
+                                   ("fail", [{"message": "op_point_absent; not_settled"}], "not_settled"),
+                                   ("error", [{"message": "timeout"}], "timeout")):
+            with self.subTest(status=status, word=word):
+                run = self.run_cli(dict(tran_corner("typ"), diagnostics=diag), status=status)
                 self.assertNotEqual(run.returncode, 0)
+                self.assertIn("refusing to mint a record", run.stderr)
                 self.assertIn(word, run.stderr)
 
-    def test_two_points_in_a_report_are_refused(self):
-        run = self.run_cli({"corners": [op_corner("typ", 128, 27, 3.3)] * 2}, {"corners": [tran_corner("typ")]})
+    def test_a_report_without_the_typ_point_is_refused(self):
+        report = {"corners": [{"process": "bcs_tranval", "status": "pass"}]}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "enriched.json"
+            path.write_text(json.dumps(report))
+            run = subprocess.run([sys.executable, str(HARNESS_DIR / "boxtc_trim_klt.py"), "validate",
+                                  str(path)], capture_output=True, text=True)
         self.assertNotEqual(run.returncode, 0)
-        self.assertIn("expected exactly one", run.stderr)
+        self.assertIn("holds no typ_tranval", run.stderr)
 
 
 class SpecTests(unittest.TestCase):
@@ -489,14 +497,17 @@ class SpecTests(unittest.TestCase):
 
 
 class RunnerTests(unittest.TestCase):
-    def test_runner_names_the_two_sanity_points_the_module_writes(self):
+    def test_runner_names_the_sanity_point_the_module_writes(self):
         text = RUNNER.read_text()
         self.assertIn(f'SANITY_OP="{bt.sanity_plan()[0].sid}"', text)
-        self.assertIn(f'SANITY_TRAN="{bt.sanity_plan()[1].sid}"', text)
+        self.assertEqual([s.kind for s in bt.sanity_plan()], [bt.KIND_OP, bt.KIND_TRAN],
+                         "the transient twin is prepared with the anchor and rides the grid")
         self.assertIn('--anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}"', text)
-        self.assertIn('--anchor "vref_3ms_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}"', text)
+        self.assertNotIn("vref_3ms_v=${ANCHOR_VREF_V}", text,
+                         "the pre-dispatch gate is one .op point; the transient path is gated by validate")
         self.assertIn("sanity_anchors.py", text)
-        self.assertIn("sanity-check", text)
+        # the record gate runs after the campaign and again before the mint
+        self.assertEqual(text.count('bt_validate "${WORK}/report-enriched.json"'), 2)
         for banned in ("ngspice -b", "xargs -P", "parallel", "nohup", "setsid", "--magnitude"):
             self.assertNotIn(banned, text)
 

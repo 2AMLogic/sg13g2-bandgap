@@ -3,7 +3,7 @@
 # evidence behind the ratified TC row) on the `klt sim` harness (issue #973,
 # split from #946; the bench is issue #229).
 #
-#   sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --sanity   # two typ/27C/3.30V/code-128 points (an .op and a transient) vs the anchor
+#   sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --sanity   # one typ/27C/3.30V/code-128 .op vs the anchor
 #   sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --batch    # the 461-point grid, on the fleet
 #   sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --record   # mint evidence + the two TC companions (KLT_SIM_WORK=<batch dir>)
 #
@@ -18,14 +18,16 @@
 # campaign goes to ONE `klt sim --batch-set`. Mechanics:
 # sim/harness/boxtc_trim_klt.py.
 #
-# SANITY GATE. Before any grid is dispatched, two typ/27C/3.30V/code-128
-# points must land on the anchor: the `.op` grid's vref and the transient
-# fixture's settled vref, AND the two must agree to the bench's own 0.1 mV
-# tran<->op gate (README "Method"). No grid is dispatched before both do. They
-# run locally by default (two units). A host whose ngspice cannot load the
-# SG13G2 OSDI models (ngspice < 44 against v0.4 modules, issue #416), or whose
-# load makes the transient crawl, sets KLT_SIM_SANITY_BACKEND=batch: still TWO
-# points, on the fleet, never a local grid.
+# SANITY GATE. One typ/27C/3.30V/code-128 `.op` must land on the anchor before
+# any grid is dispatched (README "Sanity anchor"). It runs locally by default
+# (one unit, seconds). A host whose ngspice cannot load the SG13G2 OSDI models
+# (ngspice < 44 against v0.4 modules, issue #416) sets
+# KLT_SIM_SANITY_BACKEND=batch: still ONE point, on the fleet, never a local
+# grid. The transient path is gated after the campaign instead of before it:
+# `validate` refuses to mint a record unless the anchor corner's own
+# transient point settled onto its .op inside the bench's 0.1 mV tran<->op
+# gate, so a broken transient fixture never reaches a record -- and costs
+# five fleet jobs, not the grid.
 #
 # HOST SETUP, as in sim/trim-coverage/run_klt_sim.sh: a runner image whose klt
 # differs from the host's needs KLT_SIM_SUBMIT_KLT (a wrapper running `uvx
@@ -38,7 +40,8 @@
 #
 # Fleet budget: each request is one fleet job, and the fleet is vCPU-budgeted,
 # so the set keeps KLT_SIM_BOXTCT_MAX_IN_FLIGHT (default 4) requests in flight
-# and waits out a capacity refusal per member. Raise it and the overflow is
+# and waits out a capacity refusal per member (KLT_SIM_CAPACITY_WAIT_S,
+# KLT_SIM_CAPACITY_RETRIES). Raise the in-flight count and the overflow is
 # refused with `batch_no_capacity` rather than finishing sooner.
 #
 # Resumable: a per-request report that passed AND carries a matching
@@ -64,7 +67,6 @@ klt_sim_newest_seed_csv || exit $?
 ANCHOR_VREF_V="1.048814"
 ANCHOR_TOL_V="0.0005"
 SANITY_OP="op-near-typ-3p30-s27"
-SANITY_TRAN="tran-typ-3p30-s27"
 
 # XMSENSE's width from the live startup netlist, as every closed-loop bench does.
 klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
@@ -93,34 +95,33 @@ bt_prepare() {
 
 bt_sanity() {
   local backend="${KLT_SIM_SANITY_BACKEND:-local}"
-  local name
   if [[ "${backend}" == batch ]]; then
-    # The two anchor points on the fleet: batch-shaped requests (baked PDK
+    # The anchor point on the fleet: the batch-shaped request (baked PDK
     # root), through the grid's own writer, so no local corner bundle exists.
     bt_prepare --mode sanity --sanity-backend batch \
       --pdk "${PDK}" --batch-pdk-root "${BATCH_LIB_ROOT}" \
       --batch-osdi-root "${BATCH_OSDI_ROOT}" --provision "${BATCH_PROVISION_SCRIPT}"
-    for name in "${SANITY_OP}" "${SANITY_TRAN}"; do
-      ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim "request-${name}.json" --backend batch \
-          --wait-for-capacity "${KLT_SIM_CAPACITY_WAIT_S:-600}" \
-          --format json -o "artifacts-${name}" > "report-${name}.json" ) || true
-    done
+    ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim "request-${SANITY_OP}.json" --backend batch \
+        --wait-for-capacity "${KLT_SIM_CAPACITY_WAIT_S:-600}" \
+        --format json -o "artifacts-${SANITY_OP}" > "report-${SANITY_OP}.json" ) || true
   else
     python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
     bt_prepare --mode sanity --sanity-backend local \
       --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
-    for name in "${SANITY_OP}" "${SANITY_TRAN}"; do
-      ( cd "${WORK}" && "${KLT_BIN}" sim "request-${name}.json" --backend local --format json \
-          -o "artifacts-${name}" > "report-${name}.json" ) || true
-    done
+    ( cd "${WORK}" && "${KLT_BIN}" sim "request-${SANITY_OP}.json" --backend local --format json \
+        -o "artifacts-${SANITY_OP}" > "report-${SANITY_OP}.json" ) || true
   fi
   python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report-${SANITY_OP}.json" \
     --anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" --mode "${backend}" \
     --hint "off this bench's typ/27C/3.30V code-128 .op on the resized amplifier (issue #973) -- the bench is wrong"
-  python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report-${SANITY_TRAN}.json" \
-    --anchor "vref_3ms_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" --mode "${backend}" \
-    --hint "off the same .op anchor: the transient fixture must settle onto it (issue #973) -- the bench is wrong"
-  python3 "${BT_PY}" sanity-check "${WORK}/report-${SANITY_OP}.json" "${WORK}/report-${SANITY_TRAN}.json"
+}
+
+# bt_validate REPORT
+# The transient half of the gate: the anchor corner's transient point must
+# have settled onto its .op (the bench's 0.1 mV tran<->op gate) before the
+# enriched report becomes a record.
+bt_validate() {
+  python3 "${BT_PY}" validate "$1"
 }
 
 bt_batch() {
@@ -152,11 +153,13 @@ bt_batch() {
     --expect-grid "${WORK}/expected-grid.json" -o "${WORK}/report-merged.json"
   ( cd "${WORK}" && python3 "${BT_PY}" enrich "${WORK}/report-merged.json" \
       -o "${WORK}/report-enriched.json" )
+  bt_validate "${WORK}/report-enriched.json"
   echo "run_klt_sim.sh: enriched report at ${WORK}/report-enriched.json"
   echo "                 mint evidence with: KLT_SIM_WORK=${WORK} run_klt_sim.sh --record"
 }
 
 bt_record() {
+  bt_validate "${WORK}/report-enriched.json"
   python3 "${BT_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
     --msense-w "${MSENSE_W}" --work "${WORK}" --repo-root "${REPO_ROOT}" \
     --amp-netlist "${REPO_ROOT}/design/netlist/bandgap_amp.spice" -o "${WORK}/record-spec.json"

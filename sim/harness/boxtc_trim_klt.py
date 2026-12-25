@@ -29,8 +29,9 @@ Subcommands, each a pure JSON/CSV/text transform (no simulator is launched
 from here):
 
 * `prepare` -- request + body per shard, a manifest and the expected grid
-  (`--mode sanity` writes the two typ/27C/3.30V/code-128 anchor points
-  instead, locally or fleet-shaped through `--sanity-backend batch`). Refuses
+  (`--mode sanity` writes the typ/27C/3.30V/code-128 anchor points -- the
+  `.op` the runner gates on and its transient twin -- instead, locally or
+  fleet-shaped through `--sanity-backend batch`). Refuses
   a body template whose amplifier cards (XMTAIL, XMP1-XMP4, XMN1-XMN4) are
   not device-for-device those of design/netlist/bandgap_amp.spice: the legacy
   pair this bench replaces still carried the pre-resize mirror (#946).
@@ -52,8 +53,9 @@ from here):
   baseline (`-trimdtc.csv`), ports of the legacy runner's awk blocks that
   share the box derivation's span, CSV writer and loud-empty refusal with
   sim/harness/boxtc_companion.py;
-* `sanity-check` -- the tran<->op agreement of the two sanity points, so a
-  bench whose two paths disagree is refused before the grid is dispatched.
+* `validate` -- the record gate's transient half: the anchor corner's
+  transient point must have settled onto its `.op` (the 0.1 mV tran<->op
+  gate) before an enriched report becomes a record.
 """
 
 from __future__ import annotations
@@ -726,41 +728,33 @@ def companions(a: argparse.Namespace) -> int:
     return 0
 
 
-# --- the sanity points' tran<->op agreement -----------------------------------
+# --- the record gate ----------------------------------------------------------
 
 
-def _one_corner(report: dict, name: str) -> dict:
-    corners = report.get("corners") or []
-    if len(corners) != 1:
-        raise SystemExit(f"sanity check: {name} holds {len(corners)} corner(s), expected exactly one")
-    corner = corners[0]
+def validate(a: argparse.Namespace) -> int:
+    """Refuse a record whose anchor corner's transient point missed its `.op`.
+
+    `enrich` grades every `*_tranval` point on the legacy validation gate
+    (settled, and within VALIDATE_TOL_V of its own `.op` row); a FAIL there is
+    evidence like any other FAIL. The typ point is different: it is the
+    sanity anchor's own transient twin, so if IT misses, the transient
+    fixture itself is wrong and nothing from this campaign is a measurement
+    of the tran<->op cross-check the bench's method rests on.
+    """
+    report = json.loads(Path(a.report).read_text(encoding="utf-8"))
+    corner = next((c for c in report.get("corners", []) if c.get("process") == f"typ_{TRAN_LABEL}"), None)
+    if corner is None:
+        raise SystemExit(f"validate: the report holds no typ_{TRAN_LABEL} point")
     if corner.get("status") != "pass":
         diag = "; ".join(d.get("message", "") for d in corner.get("diagnostics") or [])
-        raise SystemExit(f"sanity check: {name} corner is {corner.get('status')!r} {diag}")
-    return corner
-
-
-def sanity_check(a: argparse.Namespace) -> int:
-    op = _one_corner(json.loads(Path(a.op_report).read_text(encoding="utf-8")), "the .op report")
-    tran = _one_corner(json.loads(Path(a.tran_report).read_text(encoding="utf-8")),
-                       "the transient report")
-    op_v = _meas_map(op).get("vref_v")
-    tran_m = _meas_map(tran)
-    v3, v2 = tran_m.get("vref_3ms_v"), tran_m.get("vref_2ms_v")
-    if op_v is None or v3 is None or v2 is None:
-        raise SystemExit("sanity check: an operand is absent (op vref_v, tran vref_3ms_v, vref_2ms_v)")
-    settle = abs(v3 - v2)
-    delta = abs(v3 - op_v)
-    print(f"tran<->op: vref_op {op_v:g} V, vref_3ms {v3:g} V, |delta| {delta:g} V "
-          f"(gate {VALIDATE_TOL_V} V); settle |3ms-2ms| {settle:g} V (gate {SETTLE_TOL_V} V)")
-    if settle > SETTLE_TOL_V:
-        raise SystemExit("sanity check: the transient point is not settled -- the bench is wrong")
-    if delta > VALIDATE_TOL_V:
         raise SystemExit(
-            "sanity check: the transient point misses its .op by more than the bench's 0.1 mV "
-            "gate -- the bench is wrong"
+            f"validate: the typ transient validation point is {corner.get('status')!r} ({diag}) -- "
+            "the transient fixture does not land on its .op inside the 0.1 mV gate; refusing "
+            "to mint a record from this campaign"
         )
-    print("tran<->op: PASS")
+    got = _meas_map(corner)
+    print(f"validate: typ transient point settled onto its .op (|delta| {got.get('vref_op_delta_v', float('nan')):g} V,"
+          f" gate {VALIDATE_TOL_V} V)")
     return 0
 
 
@@ -817,10 +811,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("record")
     p.set_defaults(fn=companions)
 
-    p = sub.add_parser("sanity-check")
-    p.add_argument("op_report")
-    p.add_argument("tran_report")
-    p.set_defaults(fn=sanity_check)
+    p = sub.add_parser("validate")
+    p.add_argument("report")
+    p.set_defaults(fn=validate)
 
     a = ap.parse_args(argv)
     result = a.fn(a)
