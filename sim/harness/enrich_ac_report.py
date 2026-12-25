@@ -20,8 +20,8 @@ consumes:
    spent.
 3. **Curve extrema** -- the body's `print <name>_db` table (the full AC
    sweep) lands in the log; the worst-case value and its frequency are
-   read off it the same way sim/lib/db_summary_common.awk reads them off
-   a wrdata curve, including the log10(f)-linear bracketing convention.
+   read off it, with values at fixed frequencies interpolated linearly in
+   log10(f) between the bracketing rows.
 
 Then each corner is re-graded with the four closed-loop criteria
 (sim/lib/pvt_verdict_common.sh's pvt_closed_loop_verdict constants --
