@@ -4,7 +4,7 @@
   "evidence": {
     "1": {
       "file": "manifests/evidence/design-sources.json",
-      "content_hash": "sha256:606c784aa5b05cd049f61cfd7b790587bec0c51a6b9654f02b25559924c2569f"
+      "content_hash": "sha256:42cb8f0cd7a43c4bb0e135338db4fd8601ac18cf8e35aa7dc8c4ae587d911f06"
     },
     "2": {
       "file": "layout/bandgap_top/drc_report.json",
@@ -17,25 +17,25 @@
     "4": "layout/bandgap_top/lvs_report.runset.json",
     "5": [
       {
-        "file": "sim/closed-loop-vref-pvt/records/20261122-181757-c5b84561-report.json",
+        "file": "sim/closed-loop-vref-pvt/records/20261224-200936-2cdf67d1-report.json",
         "rows": [
           "output-reference-nominal"
         ]
       },
       {
-        "file": "sim/closed-loop-psrr/records/20261122-182058-1d0308ad-report.json",
+        "file": "sim/closed-loop-psrr/records/20261224-193044-632df2cd-report.json",
         "rows": [
           "psrr-dc"
         ]
       },
       {
-        "file": "sim/closed-loop-iq/records/20261127-000000-b092b294-report.json",
+        "file": "sim/closed-loop-iq/records/20261224-205122-10ba387a-report.json",
         "rows": [
           "iq"
         ]
       },
       {
-        "file": "sim/startup-time-to-release/records/20261122-183926-90e8e4dd-report.json",
+        "file": "sim/startup-time-to-release/records/20261224-210055-d339b3e1-report.json",
         "rows": [
           "startup"
         ]
@@ -43,15 +43,15 @@
     ],
     "6": [
       {
-        "file": "sim/closed-loop-vref-mc/records/20261121-195500-b03b10b7-yield-report.json",
+        "file": "sim/closed-loop-vref-mc/records/20261224-210638-ba3631ae-yield-report.json",
         "rows": [
           "output-reference-untrimmed"
         ]
       }
     ],
     "8": {
-      "file": "measurements/2026-11-27-characterization-report/envelope.json",
-      "content_hash": "sha256:671aca8d0adc3e95072a5e8d2a23c9cfe7d3a1e8b24d60437afb3c74d644afb9"
+      "file": "measurements/2026-12-25-characterization-report/envelope.json",
+      "content_hash": "sha256:91a6172ced0cd1b9fddd92df7dbccc541ac713172eaf3e81d6006ba4c3c0c03b"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",
@@ -81,15 +81,15 @@
       },
       {
         "id": "temp-coefficient",
-        "gap": "box-method TC is a figure derived across each (process, supply) group's 8 temperature corners; klt sim grades limits per corner only and item 5's derived row coverage has no cross-corner form (klayout-tools#7184). Measured 20.20-38.62 ppm/C against < 50 ppm/C on the committed 120-point grid (sim/closed-loop-vref-pvt-boxtc 20261116-024010-dc056b4c), not envelope-graded"
+        "gap": "box-method TC is derived across each (process, supply) group's temperature corners; klt sim grades limits per corner only (klayout-tools#7184). No evidence on the resized amplifier: the committed 120-point grid (sim/closed-loop-vref-pvt-boxtc 20261116-024010-dc056b4c) ran on the pre-resize amplifier"
       },
       {
         "id": "trim-range",
-        "gap": "trim range is the spread of vref across the trim-code axis' corner runs; no gradeable cross-corner form (klayout-tools#7184). Measured +29.22/-29.63% worst against >= +/-15% (sim/trim-coverage 20261030-061206-03e62489), not envelope-graded"
+        "gap": "trim range has no gradeable cross-corner form (klayout-tools#7184). No evidence on the resized amplifier: sim/trim-coverage 20261030-061206-03e62489 ran on the pre-resize amplifier"
       },
       {
         "id": "trim-resolution",
-        "gap": "trim resolution is the largest adjacent-code step across the trim-code axis' corner runs; no gradeable cross-corner form (klayout-tools#7184). Measured 0.2347%/step worst against <= 0.25%/step (sim/trim-coverage 20261030-061206-03e62489), not envelope-graded"
+        "gap": "trim resolution has no gradeable cross-corner form (klayout-tools#7184). No evidence on the resized amplifier: sim/trim-coverage 20261030-061206-03e62489 ran on the pre-resize amplifier"
       },
       {
         "id": "supply",
@@ -102,7 +102,7 @@
       },
       {
         "id": "output-reference-trimmed",
-        "gap": "trimmed +/-0.5% (1-point @ 27 C) line measured unmet; redesign #303 (PR #435) pending -- re-campaign and re-mint the yield evidence when it lands"
+        "gap": "trimmed +/-0.5% (1-point @ 27 C) line measured unmet on the pre-resize amplifier (sim/closed-loop-vref-trim-mc 20261030-070305-03e62489); not re-measured on the resized amplifier"
       }
     ]
   }

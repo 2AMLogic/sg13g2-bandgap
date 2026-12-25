@@ -185,7 +185,13 @@ searches, dominant-error-regime writeups) — see the repo README for scope.
   re-derives the signed grade at all 45 corners; its `item-5 envelope iq`
   line changes sign. All five untrimmed points still clear the 3σ gate,
   and the trimmed row remains a declared gap for item 6.
-  [Current report](2026-11-27-characterization-report/README.md)
+  The 25 December report supersedes it (kept untouched as history).
+
+- `2026-12-25-characterization-report/` is written on the resized amplifier
+  (#303) from the five #957 re-runs. PSRR @ DC fails at 8 of 45 points and the
+  untrimmed yield is `insufficient_evidence`; benches not re-run are marked
+  stale.
+  [Current report](2026-12-25-characterization-report/README.md)
 
 - `2026-12-top-port-texts/` — issue #937: the before/after record for
   naming `sg13cmos5l_bandgap_top`'s three external ports on `Metal1.text`

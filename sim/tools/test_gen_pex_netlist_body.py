@@ -207,6 +207,11 @@ class TopGeneratorTests(unittest.TestCase):
         with self.assertRaisesRegex(g.GenerationError, "no schematic XR matches rppd w=2u on"):
             g.generate(self.pex.replace(r2, "X$137 DET__t9 CB2__t0"), self.design, cell="top")
 
+    def test_suffixless_length_is_a_generation_error(self) -> None:
+        for value in ("37.2", "4", "3.72e-05"):
+            with self.assertRaises(g.GenerationError):
+                g._len_um(value)
+
 
 if __name__ == "__main__":
     unittest.main()

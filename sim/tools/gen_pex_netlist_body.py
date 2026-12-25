@@ -174,9 +174,10 @@ TAP_RE = re.compile(r"^t(\d{3})$")
 #: (a bend-aware build reads R2 within 0.05 %).
 RES_BEND_ALLOWANCE = 0.10
 
-_LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)?$", re.IGNORECASE)
-#: SPICE length suffix -> micrometres.
-_SUFFIX_UM = {"": 1.0, "f": 1e-9, "p": 1e-6, "n": 1e-3, "u": 1.0, "m": 1e3, "k": 1e9, "meg": 1e12}
+_LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)$", re.IGNORECASE)
+#: SPICE length suffix -> micrometres. A suffix is required: a bare number is
+#: metres in SPICE, which neither the extraction nor the schematic writes.
+_SUFFIX_UM = {"f": 1e-9, "p": 1e-6, "n": 1e-3, "u": 1.0, "m": 1e3, "k": 1e9, "meg": 1e12}
 
 
 class GenerationError(Exception):
