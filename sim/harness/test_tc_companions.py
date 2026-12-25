@@ -598,73 +598,57 @@ class TcCompanionSeamTests(TempDirCase):
 
     def test_the_trim_bench_box_derivation_matches_the_module(self) -> None:
         # closed-loop-vref-boxtc-trim carries a third copy of the box
-        # derivation: an awk body inside run_pvt_sweep.sh, which does not
-        # source pex_vref_runner.sh, so the pex_boxtc_companion seam cannot
-        # reach it (#474; delegating it is out of scope there). The copy is
+        # derivation, one row per (corner x code, supply) group: since #973 it
+        # is sim/harness/boxtc_trim_klt.py (the bench's legacy awk body went
+        # with its run_pvt_sweep.sh). The bench does not source
+        # pex_vref_runner.sh, so the pex_boxtc_companion seam cannot reach it
+        # (#474; delegating it is out of scope there). The copy is
         # load-bearing -- its -boxtc.csv feeds the trim-induced-TC gate that
-        # DR-0013 cites -- so a correction applied to boxtc_companion.py
-        # alone would silently leave the bench reporting the old derivation.
-        # Until the bench delegates, this tripwire makes that divergence red.
-        script = (SIM_DIR / "closed-loop-vref-boxtc-trim" / "run_pvt_sweep.sh").read_text()
+        # DR-0013 cites -- so a correction applied to boxtc_companion.py alone
+        # would silently leave the bench reporting the old derivation. Two
+        # tripwires keep that red: the trim derivation has no span of its own,
+        # and on the same numbers it is the module's derivation.
+        import boxtc_trim_klt as btk
 
-        # The span is parsed from the bench and compared to the module's:
-        # restating 165 on both sides would check nothing.
-        span = re.search(r"TEMP_SPAN_C[ \t]*=[ \t]*([0-9]+)", script)
-        self.assertIsNotNone(
-            span,
-            "TEMP_SPAN_C= is gone from the trim bench; its awk span must "
-            "still equal boxtc_companion.SPAN_C "
-            f"({bxc.SPAN_C}). boxtc_companion.py is the one place to "
-            "correct the box derivation.")
-        self.assertEqual(
-            int(span.group(1)), bxc.SPAN_C,
-            f"the trim bench's box span (TEMP_SPAN_C={span.group(1)}) no "
-            f"longer equals boxtc_companion.SPAN_C ({bxc.SPAN_C}): correct "
-            "boxtc_companion.py first, then this bench.")
+        text = (HARNESS / "boxtc_trim_klt.py").read_text()
+        self.assertRegex(text, r"(?m)^import boxtc_companion as \w+",
+                         "the trim bench no longer reads the box module; its span can drift")
+        self.assertNotRegex(
+            text, r"(?<![0-9.])165(?![0-9.])",
+            "the trim bench states the 165 C span itself again; boxtc_companion.py"
+            " is the one place to correct the box derivation.")
         self.assertIn(
-            '-v span="${TEMP_SPAN_C}"', script,
-            "the trim bench's awk no longer takes its span from "
-            "TEMP_SPAN_C; boxtc_companion.py is the one place to correct "
-            "the box derivation.")
-
-        # The box awk itself: same formula shape and PASS filter as the
-        # module's group loop.
-        awk_m = re.search(r"'(.*?)' \"\$\{CSV_OUT\}\"",
-                          script.split('-v span="${TEMP_SPAN_C}"', 1)[1],
-                          re.DOTALL)
-        self.assertIsNotNone(
-            awk_m,
-            "the trim bench's box-TC awk is gone or no longer writes to "
-            "${CSV_OUT}; boxtc_companion.py is the one place to correct "
-            "the box derivation.")
-        awk_prog = awk_m.group(1)
+            "1e6 * (vmax - vmin) / (bxc.SPAN_C * v27)", text,
+            "the trim bench's box formula drifted from the module's"
+            " 1e6 * (vmax - vmin) / (SPAN_C * v27).")
         self.assertIn(
-            "1e6 * (vmax - vmin) / (span * v27)", awk_prog,
-            "the trim bench's box formula drifted from the module's "
-            "1e6 * (vmax - vmin) / (span * v27); boxtc_companion.py is the "
-            "one place to correct the derivation.")
-        self.assertIn(
-            '$scol == "PASS"', awk_prog,
-            "the trim bench's box derivation dropped the PASS-point filter; "
-            "boxtc_companion.py is the one place to correct the derivation.")
+            'r["status"] == "PASS"', text,
+            "the trim bench's box derivation dropped the PASS-point filter.")
 
         # Same rounding the module emits: %.5g voltages, %d integer
-        # temperatures and counts, %.3f box_tc_ppm_per_c -- positionally, in
-        # the companion header's column order.
-        fmt = re.search(r'printf "([^"]+)"', awk_prog)
-        self.assertIsNotNone(
-            fmt,
-            "the trim bench's box printf is gone; its companion rounding "
-            "must match boxtc_companion.py's emission.")
-        convs = fmt.group(1).split("\\n")[0].split(",")
-        self.assertEqual(
-            convs,
-            ["%s", "%s", "%s", "%d", "%d",
-             "%.5g", "%d", "%.5g", "%d", "%.5g", "%.3f"],
-            "the trim bench's companion rounding drifted from "
-            "boxtc_companion.py's (%.5g voltages, %d temperatures/counts, "
-            "%.3f box_tc_ppm_per_c): correct boxtc_companion.py first, "
-            "then this bench.")
+        # temperatures and counts, %.3f box_tc_ppm_per_c.
+        for cell in ('f"{vmin:.5g}"', 'f"{vmax:.5g}"', 'f"{v27:.5g}"', "int(tmin)", "int(tmax)",
+                     "len(pts)", "len(grp)", "f\"{g['box_tc_ppm_per_c']:.3f}\""):
+            self.assertIn(cell, text, f"the trim bench's companion rounding lost {cell}")
+
+        # Behaviour, not just text: over a grid of synthetic curves the trim
+        # derivation's TC per (corner, vdd) at code 128 equals the module's.
+        import random
+
+        rng = random.Random(229)
+        curves = {}
+        for corner in bxc.CORNERS:
+            for vdd in bxc.VDDS:
+                curves[(corner, vdd)] = {t: 1.0 + rng.uniform(-3e-3, 3e-3) for t in btk.TEMPS}
+        def rows(label_of, column):
+            return [{"corner_label": label_of(c), "vdd_v": v, "status": "PASS",
+                     "temp_c": str(t), column: repr(curves[(c, v)][t])}
+                    for (c, v), pts in curves.items() for t in pts]
+        module = {(r[0], r[1]): r[9] for r in bxc.companion_rows(rows(lambda c: c, "vref_3ms_v"))}
+        trim = {(g["corner_label"], g["vdd_v"]): f"{g['box_tc_ppm_per_c']:.3f}"
+                for g in btk.box_tc_groups(rows(lambda c: f"{c}_code128", "vref_v"))}
+        self.assertEqual(set(module), {(c, v) for c in bxc.CORNERS for v in bxc.VDDS})
+        self.assertEqual(trim, {(f"{c}_code128", v): tc for (c, v), tc in module.items()})
 
     def test_the_two_tc_companions_stay_separate_derivations(self) -> None:
         # The endpoint and box methods must not collapse into one module or
