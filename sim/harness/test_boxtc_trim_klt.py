@@ -255,9 +255,11 @@ class PrepareTests(unittest.TestCase):
             with self.subTest(backend=backend), tempfile.TemporaryDirectory() as td:
                 work = self.prepare(td, mode="sanity", sanity_backend=backend,
                                     osdi_dir="/host/osdi", bundle="/host/corners.lib")
-                self.assertEqual(sorted(p.name for p in work.glob("request-*.json")),
-                                 ["request-op-near-typ-3p30-s27.json", "request-tran-typ-3p30-s27.json"])
-                op = json.loads((work / "request-op-near-typ-3p30-s27.json").read_text())
+                self.assertEqual(sorted(p.name for p in work.glob("*request-*.json")),
+                                 ["sanity-request-op-near-typ-3p30-s27.json", "sanity-request-tran-typ-3p30-s27.json"],
+                                 "the sanity files are prefixed: the anchor is also a grid shard")
+                self.assertEqual([p.name for p in work.glob("body-*")], [])
+                op = json.loads((work / "sanity-request-op-near-typ-3p30-s27.json").read_text())
                 self.assertEqual(op["corners"], {"process": ["hbt_typ"] if backend == "batch" else ["typ"],
                                                  "temperature_c": [27], "params": {"trim_code": [128]}})
                 if backend == "batch":
@@ -265,7 +267,7 @@ class PrepareTests(unittest.TestCase):
                 else:
                     self.assertEqual(op["models"], {"lib": "/host/corners.lib"})
                     self.assertNotIn("backend", op)
-                tran_body = (work / "body-tran-typ-3p30-s27.spice").read_text()
+                tran_body = (work / "sanity-body-tran-typ-3p30-s27.spice").read_text()
                 self.assertIn(".param trim_code=128", tran_body)
 
     def test_prepare_refuses_a_stale_body_before_writing_anything(self):
@@ -500,6 +502,7 @@ class RunnerTests(unittest.TestCase):
     def test_runner_names_the_sanity_point_the_module_writes(self):
         text = RUNNER.read_text()
         self.assertIn(f'SANITY_OP="{bt.sanity_plan()[0].sid}"', text)
+        self.assertIn('"sanity-report-${SANITY_OP}.json"', text)
         self.assertEqual([s.kind for s in bt.sanity_plan()], [bt.KIND_OP, bt.KIND_TRAN],
                          "the transient twin is prepared with the anchor and rides the grid")
         self.assertIn('--anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}"', text)

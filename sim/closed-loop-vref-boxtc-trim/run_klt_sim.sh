@@ -101,17 +101,17 @@ bt_sanity() {
     bt_prepare --mode sanity --sanity-backend batch \
       --pdk "${PDK}" --batch-pdk-root "${BATCH_LIB_ROOT}" \
       --batch-osdi-root "${BATCH_OSDI_ROOT}" --provision "${BATCH_PROVISION_SCRIPT}"
-    ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim "request-${SANITY_OP}.json" --backend batch \
+    ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim "sanity-request-${SANITY_OP}.json" --backend batch \
         --wait-for-capacity "${KLT_SIM_CAPACITY_WAIT_S:-600}" \
-        --format json -o "artifacts-${SANITY_OP}" > "report-${SANITY_OP}.json" ) || true
+        --format json -o "sanity-artifacts-${SANITY_OP}" > "sanity-report-${SANITY_OP}.json" ) || true
   else
     python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
     bt_prepare --mode sanity --sanity-backend local \
       --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
-    ( cd "${WORK}" && "${KLT_BIN}" sim "request-${SANITY_OP}.json" --backend local --format json \
-        -o "artifacts-${SANITY_OP}" > "report-${SANITY_OP}.json" ) || true
+    ( cd "${WORK}" && "${KLT_BIN}" sim "sanity-request-${SANITY_OP}.json" --backend local --format json \
+        -o "sanity-artifacts-${SANITY_OP}" > "sanity-report-${SANITY_OP}.json" ) || true
   fi
-  python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report-${SANITY_OP}.json" \
+  python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/sanity-report-${SANITY_OP}.json" \
     --anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" --mode "${backend}" \
     --hint "off this bench's typ/27C/3.30V code-128 .op on the resized amplifier (issue #973) -- the bench is wrong"
 }

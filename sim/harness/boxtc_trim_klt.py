@@ -397,8 +397,12 @@ def prepare(a: argparse.Namespace) -> None:
 
     if a.mode == "sanity":
         batch = a.sanity_backend == "batch"
+        # A `sanity-` prefix: the anchor point is also a grid shard (same
+        # sid), and the grid's resume logic refuses a same-named report that
+        # carries no submission identity.
         for shard in sanity_plan():
-            write_shard(work, shard, a, batch=batch, body_name=shard.body, req_name=shard.request)
+            write_shard(work, shard, a, batch=batch, body_name=f"sanity-{shard.body}",
+                        req_name=f"sanity-{shard.request}")
         print(f"prepared {2} sanity request(s) ({a.sanity_backend})")
         return
 
