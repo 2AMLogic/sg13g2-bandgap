@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import fcntl
 import io
 import json
 import os
@@ -454,10 +455,12 @@ class SpecTests(unittest.TestCase):
         self.out = self.work / "out.json"
         self.report = bound_report(self.work)
 
+    def expand(self) -> dict:
+        return kj.expand_spec(json.loads(self.spec.read_text()),
+                              json.loads(self.report.read_text()), REPO_ROOT, "10u")
+
     def test_columns_expand_over_the_nine_knobs(self):
-        kj.main(["spec", str(self.spec), "--msense-w", "10u", "--report", str(self.report),
-                 "--repo-root", str(REPO_ROOT), "-o", str(self.out)])
-        data = json.loads(self.out.read_text())
+        data = self.expand()
         extra = data["extra_columns"]
         self.assertEqual(list(extra), ["hbt_section", "msense_w", "knob_id", "trim_code",
                                        "r2_trim_l", "gctat_gm", "ggain_gm"])
@@ -480,19 +483,18 @@ class SpecTests(unittest.TestCase):
         self.assertIn("NOT this record's DUT", kj.seed_relation(REPO_ROOT, "XMN1-XMN4 w=10u l=1u"))
 
     def test_seed_binding_is_required_and_checked_against_the_committed_file(self):
-        self.assertEqual(kj.bound_seed_csv(REPO_ROOT, self.report), SEED_CSV.resolve())
+        self.assertEqual(kj.bound_seed_csv(REPO_ROOT, json.loads(self.report.read_text())),
+                         SEED_CSV.resolve())
         for bad in ({}, {"nodeset_seed": {"name": SEED_CSV.name, "sha256": "0" * 64}}):
-            self.report.write_text(json.dumps(bad))
             with self.assertRaises(SystemExit):
-                kj.bound_seed_csv(REPO_ROOT, self.report)
+                kj.bound_seed_csv(REPO_ROOT, bad)
 
     def test_unfilled_token_refused(self):
         data = json.loads(self.spec.read_text())
         data["Claim"] = "@@NOT_A_TOKEN@@"
         self.spec.write_text(json.dumps(data))
         with self.assertRaises(SystemExit):
-            kj.main(["spec", str(self.spec), "--msense-w", "10u", "--report", str(self.report),
-                     "--repo-root", str(REPO_ROOT), "-o", str(self.out)])
+            self.expand()
 
     def test_xmn_geometry_parsing(self):
         text = ("XMN1 d1 d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1\n" * 4)
@@ -629,8 +631,27 @@ class CompareTests(unittest.TestCase):
         text = buf.getvalue()
         self.assertIn("Δbase_vref27_v over the 13 comparable groups: +1.2050 … +1.8030 mV", text)
         self.assertIn("fs/2.97 V (25/27), fs/3.30 V (26/27)", text)
-        self.assertIn("| fs | 2.97 | 1.04676 | — | — |", text)
+        self.assertIn("| fs | 2.97 | 1046.76 | — | — |", text)
         self.assertIn("`20261002-131827-d770c09a` 0, `20261226-063030-9d6a83d5` 3.", text)
+
+    def test_a_missing_row_makes_its_group_incomplete(self):
+        rows = [r for r in read_csv(LEGACY_RECORD.with_suffix(".csv"))
+                if (r["corner_label"], r["temp_c"], r["vdd_v"]) != ("typ_d_2", "125", "3.30")]
+        with tempfile.TemporaryDirectory() as d:
+            src, table = Path(d, "new.csv"), Path(d, "new-jacobian.csv")
+            with src.open("w", newline="") as fh:
+                w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                kj.main(["jacobian", str(src), "-o", str(table)])
+                kj.main(["compare", "--new", str(table), "--new-record", str(src),
+                         "--old", f"{LEGACY_RECORD}-jacobian.csv",
+                         "--old-record", f"{LEGACY_RECORD}.csv"])
+        text = buf.getvalue()
+        self.assertIn("(no values, no Δ): typ/3.30 V (26/27)", text)
+        self.assertIn("Δbase_vref27_v over the 14 comparable groups: +0.0000 … +0.0000 mV", text)
 
     def test_compare_reports_missing_and_failed_points(self):
         with tempfile.TemporaryDirectory() as d:
@@ -731,12 +752,16 @@ class RecordTests(unittest.TestCase):
         self.records = self.root / "sim" / "trim-knob-jacobian" / "records"
         # the design the decks are read back against, as this repo carries it
         shutil.copytree(REPO_ROOT / "design" / "netlist", self.root / "design" / "netlist")
-        self.spec = self.work / "record-spec.json"
-        with contextlib.redirect_stdout(io.StringIO()):
-            kj.main(["spec", str(EXP_DIR / "testbench" / "trim_knob_jacobian.record-spec.json"),
-                     "--msense-w", "10u", "--report", str(bound_report(self.work)),
-                     "--repo-root", str(REPO_ROOT),
-                     "-o", str(self.spec)])
+        # the seed record the report binds to; reading its amplifier needs git
+        # history, which the fixture tree has none of (SpecTests covers that)
+        seed_dir = self.root / kj.SEED_RECORDS
+        seed_dir.mkdir(parents=True)
+        shutil.copy(SEED_CSV, seed_dir)
+        patch = mock.patch.object(kj, "seed_amplifier_geometry",
+                                  return_value="XMN1-XMN4 w=10u l=1u")
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.spec = EXP_DIR / "testbench" / "trim_knob_jacobian.record-spec.json"
         tmpl = (EXP_DIR / "testbench" / "trim_knob_jacobian.body.spice.tmpl").read_text()
         self.body = kj.body_text(tmpl, "/opt/osdi", "typ", "10u", kj.load_seeds(SEED_CSV),
                                  str(SEED_CSV), "main")
@@ -780,7 +805,7 @@ class RecordTests(unittest.TestCase):
         args = argparse.Namespace(report=str(rep), spec=str(self.spec),
                                   experiment=str(self.root / "sim" / "trim-knob-jacobian"),
                                   repo_root=str(self.root), record_id=self.RID,
-                                  record_id_out=str(self.work / "record-id.txt"))
+                                  record_id_out=str(self.work / "record-id.txt"), msense_w="10u")
         cwd = os.getcwd()
         os.chdir(self.work)   # the runner does: artifact paths are relative to WORK
         try:
@@ -857,6 +882,28 @@ class RecordTests(unittest.TestCase):
             self.merge_again()
         self.assertIn("different seed records", str(ctx.exception))
 
+    def test_provenance_comes_from_the_published_report(self):
+        rep = self.enriched()
+        data = json.loads(rep.read_text())
+        del data["nodeset_seed"]
+        rep.write_text(json.dumps(data))
+        store = FakeStore()
+        with self.assertRaises(SystemExit):
+            self.record(rep, store)
+        self.assertEqual(store.put_names, [])
+        self.assertFalse(self.records.exists())
+
+    def test_undefined_ctat_prediction_fails_only_its_group(self):
+        for temp, value in ((27, 0.0), (125, None)):
+            rows = read_csv(LEGACY_RECORD.with_suffix(".csv"))
+            base = {int(float(r["temp_c"])): r for r in rows
+                    if r["corner_label"] == "typ_base" and r["vdd_v"] == "3.30"}
+            base[temp]["vbeq3_v"] = str(value) if value is not None else base[27]["vbeq3_v"]
+            table = kj.jacobian_table(rows)
+            self.assertEqual(kj.gate_failures(table), 1)
+            bad = dict(zip(table[0], next(r for r in table[1:] if r[:2] == ["typ", "3.30"])))
+            self.assertEqual((bad["group_status"], bad["c_dev_vs_pred_pct"]), ("FAIL", "nan"))
+
     def test_the_seed_binding_travels_with_the_report(self):
         data = json.loads(self.enriched().read_text())
         self.assertEqual(data["nodeset_seed"],
@@ -907,6 +954,32 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("--backend batch", text)
         self.assertIn("ANCHOR_VREF_V=\"1.04881\"", text)   # the resized-amplifier anchor (#957)
         self.assertIn("verify-stored", text)   # the D2 check a stored record escapes
+
+    def run_batch_that_stops_partway(self, work: Path, hold_lock: bool) -> int:
+        """The runner's own `kj_batch`, whose first campaign-writing step
+        (`prepare`) fails."""
+        text = RUNNER.read_text()
+        funcs = text[text.index("kj_lock_campaign() {"):text.index("kj_record() {")]
+        script = "\n".join([
+            "set -euo pipefail", f"WORK='{work}'; KJ_PY=kj EXP_DIR=e STEM=s SEED_CSV=c MSENSE_W=1",
+            "PDK=p BATCH_LIB_ROOT=l BATCH_OSDI_ROOT=o BATCH_PROVISION_SCRIPT=v",
+            "klt_sim_require_provision() { :; }",
+            'python3() { [[ "$1" == -c ]] && { command python3 "$@"; return; }; return 7; }',
+            funcs, "kj_sanity() { :; }", "kj_batch"])
+        with (work / "campaign.lock").open("w") as held:
+            if hold_lock:
+                fcntl.flock(held, fcntl.LOCK_EX)
+            return subprocess.run(["bash", "-c", script], capture_output=True, check=False).returncode
+
+    def test_a_retry_invalidates_the_completed_report_before_replacing_artifacts(self):
+        with tempfile.TemporaryDirectory() as d:
+            done = Path(d, "report-enriched.json")
+            done.write_text("{}")
+            # a concurrent holder (another --batch / --record) is refused, nothing touched
+            self.assertEqual(self.run_batch_that_stops_partway(Path(d), hold_lock=True), 4)
+            self.assertTrue(done.exists())
+            self.assertEqual(self.run_batch_that_stops_partway(Path(d), hold_lock=False), 7)
+            self.assertFalse(done.exists(), "--record must find nothing after a partial retry")
 
     def test_legacy_runner_and_template_are_gone(self):
         self.assertFalse((EXP_DIR / "run_knob_jacobian.sh").exists())

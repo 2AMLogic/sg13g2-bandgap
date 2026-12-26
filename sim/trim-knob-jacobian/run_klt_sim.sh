@@ -103,10 +103,26 @@ kj_sanity() {
     --hint "off the closed-loop-vref-pvt typ/27C/3.30V anchor on the resized amplifier -- the bench is wrong (or design/netlist/bandgap_amp.spice moved again)"
 }
 
+# One writer or reader of a work dir's campaign at a time: a dispatch replaces
+# artifacts in place, so `--record` must not read them while it runs. The lock
+# lives on fd 9 until this shell (and any client it spawned) exits.
+kj_lock_campaign() {
+  exec 9>"${WORK}/campaign.lock"
+  python3 -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX | fcntl.LOCK_NB)' 2>/dev/null || {
+    echo "run_klt_sim.sh: ${WORK} is in use by another --batch or --record" >&2
+    exit 4
+  }
+}
+
 kj_batch() {
+  kj_lock_campaign
   klt_sim_require_provision || exit $?
   echo "run_klt_sim.sh: sanity gate before dispatch"
   kj_sanity
+
+  # Invalidate the completed report BEFORE anything it refers to is overwritten:
+  # a retry that stops partway leaves nothing for `--record` to publish.
+  rm -f "${WORK}/report-merged.json" "${WORK}/report-enriched.json"
 
   python3 "${KJ_PY}" prepare --mode batch \
     --request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" \
@@ -142,9 +158,7 @@ kj_batch() {
 }
 
 kj_record() {
-  python3 "${KJ_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --report "${WORK}/report-enriched.json" \
-    --repo-root "${REPO_ROOT}" -o "${WORK}/record-spec.json"
+  kj_lock_campaign
   # Every simulated deck is read back against the design netlists first (the
   # D2 freshness check a stored record escapes), so a campaign of a superseded
   # DUT publishes nothing. The record and its -jacobian.csv companion -- derived
@@ -152,7 +166,8 @@ kj_record() {
   # A FAIL (a point, a group, a gate) is published and reported, never withheld.
   rm -f "${WORK}/record-id.txt"
   ( cd "${WORK}" && python3 "${KJ_PY}" record "${WORK}/report-enriched.json" \
-      --spec "${WORK}/record-spec.json" --experiment "${EXP_DIR}" \
+      --spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
+      --msense-w "${MSENSE_W}" --experiment "${EXP_DIR}" \
       --repo-root "${REPO_ROOT}" --record-id-out "${WORK}/record-id.txt" )
   # Then the STORED snapshots -- in the artifact store, where the format
   # checker cannot read them -- are restored hash-verified and checked again

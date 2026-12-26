@@ -268,7 +268,6 @@ then). Still unconverted (every experiment without `run_klt_sim.sh`):
 `klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
 artifact manifest and so is equally unable to mint new records), plus two
 that use other runners and are equally unable to mint new records:
-`closed-loop-offset` (`run_offset_check.sh`),
 `closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`).
 `trim-knob-jacobian` left this list in #975: its `run_knob_jacobian.sh`
 loop was replaced by `run_klt_sim.sh`, whose first stored record is the
@@ -429,11 +428,11 @@ A record says which harness produced it: the `klt sim` path adds a
 `- **Harness**:` field naming the request and the backend. Read
 [`harness/README.md`](harness/README.md) before writing a new `klt sim`
 experiment — it carries the four-file recipe, the one-corner self-test
-(`harness/probe/run_probe.sh`, which reproduces a committed record to 3 µV
-locally and on the batch fleet via `--batch`), the `klt sim` capability
-gaps this PDK runs into and how they are worked around, and the batch-fleet
-status for SG13G2 grids (unblocked for the probe; the five-corner grids
-wait on the runner image's klt pin).
+(`harness/probe/run_probe.sh`, which is local-only and reproduces a
+committed record to 3 µV), the `klt sim` capability gaps this PDK runs
+into and how they are worked around, and the batch-fleet status for
+SG13G2 grids (its batch-fleet section, #277, and "Status of the five PEX
+re-runs", #278).
 
 ## Spec ratification: which issue tracks it
 

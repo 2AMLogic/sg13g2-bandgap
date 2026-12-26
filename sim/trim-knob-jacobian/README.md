@@ -211,6 +211,11 @@ sim/trim-knob-jacobian/run_klt_sim.sh --batch    # the 405-point grid as 10 requ
 KLT_SIM_WORK=<batch work dir> sim/trim-knob-jacobian/run_klt_sim.sh --record   # mint the record + its -jacobian.csv
 ```
 
+A `--batch` run invalidates the work dir's completed report before it replaces
+any artifact, so a retry that stops partway leaves nothing for `--record` to
+publish until a later `--batch` completes. The two modes lock the work dir
+against each other.
+
 The dispatch hosts forbid `ngspice -b` loops, so the grid runs on the Spot
 batch fleet through `klt sim`, in the [`../trim-coverage/`](../trim-coverage/run_klt_sim.sh)
 pattern. The legacy `run_knob_jacobian.sh` (a hand-launched `ngspice -b`

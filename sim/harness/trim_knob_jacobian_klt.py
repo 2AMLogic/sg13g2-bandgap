@@ -33,17 +33,14 @@ families, each request sweeping the 3 x 3 temperature/supply grid natively:
 * `enrich` forms dvsns_v and re-grades each point with the closed-loop
   verdict (sim/lib/pvt_verdict_common.sh's three criteria -- an .op has no
   settling pair);
-* `spec` expands the record spec's per-process columns over the nine knobs,
-  adds the knob columns, and binds the nodeset-seed provenance (which
-  startup record the seeds came from, and which amplifier that record
-  simulated) into the record text;
 * `jacobian` computes the per-(corner, supply) group columns and the G1-G4
   gates from a record's own rows -- a line-for-line port of the awk block in
   the legacy run_knob_jacobian.sh (removed in #975; see git history), cell
   formats included, so a `-jacobian.csv` of this path compares cell-for-cell
   with 20261002-131827-d770c09a's;
-* `record` publishes the record and its `-jacobian.csv` companion under ONE
-  record id, or nothing: every simulated deck is first read back against the
+* `record` expands the record spec (the per-knob columns, and the
+  nodeset-seed provenance of the report it is publishing) and publishes the
+  record and its `-jacobian.csv` companion under ONE record id, or nothing: every simulated deck is first read back against the
   design netlists (the text `klt_sim_evidence.emit` is about to store, parsed
   with the format checker's own parser), then the companion is derived from
   the very rows the record CSV will hold and handed to `emit`, which installs
@@ -128,6 +125,8 @@ KNOB_POINTS: dict[str, tuple[str, str, str, str]] = {
     "d_2": ("128", "none", "0", "5.530e-7"),
 }
 KNOB_ORDER = tuple(KNOB_POINTS)
+#: The unique knob x temperature points of one complete (corner, supply) group.
+GROUP_POINTS = len(KNOB_ORDER) * len(TEMPS)
 #: The two request families. `main`: one body, the knob a `corners.params` row
 #: over (trim_code, gctat, ggain). `b`: the series-element body, the knob a
 #: row over r2t_l.
@@ -468,12 +467,12 @@ def seed_git_sha(repo_root: Path, seed_csv: Path) -> str:
     return shown.stdout.strip() or "unknown"
 
 
-def bound_seed_csv(repo_root: Path, report_path: Path) -> Path:
+def bound_seed_csv(repo_root: Path, report: dict) -> Path:
     """The seed record the completed report was submitted with (`merge` wrote
     its name and hash), refused unless the committed file still has that hash."""
-    seed = json.loads(report_path.read_text(encoding="utf-8")).get("nodeset_seed")
+    seed = report.get("nodeset_seed")
     if not seed:
-        raise SystemExit(f"trim_knob_jacobian_klt.py: {report_path.name} carries no nodeset_seed "
+        raise SystemExit("trim_knob_jacobian_klt.py: the report carries no nodeset_seed "
                          "binding -- it was not merged from verified submissions")
     path = Path(repo_root).resolve() / SEED_RECORDS / Path(seed["name"]).name
     if not path.is_file() or si.sha256_file(path) != seed["sha256"]:
@@ -500,28 +499,30 @@ def _fill_tokens(text: str, mapping: dict[str, str]) -> str:
     return text
 
 
-def spec(a: argparse.Namespace) -> None:
-    data = json.loads(Path(a.spec).read_text())
+def expand_spec(data: dict, report: dict, repo_root: Path, msense_w: str) -> dict:
+    """The record spec template expanded for `report`: the per-knob columns,
+    and the seed provenance of that very parsed report (never of a second read
+    or of a separately generated spec)."""
     extra = data.get("extra_columns") or {}
     out: dict = {}
     for col, per_label in extra.items():
         out[col] = {f"{label}_{knob}": v for label, v in per_label.items() for knob in KNOB_ORDER}
-    out["msense_w"] = {f"{label}_{knob}": a.msense_w
+    out["msense_w"] = {f"{label}_{knob}": msense_w
                        for label in bundle.CORNER_SECTIONS for knob in KNOB_ORDER}
     for index, col in enumerate(("knob_id", "trim_code", "r2_trim_l", "gctat_gm", "ggain_gm")):
         out[col] = {f"{label}_{knob}": knob if index == 0 else KNOB_POINTS[knob][index - 1]
                     for label in bundle.CORNER_SECTIONS for knob in KNOB_ORDER}
     data["extra_columns"] = out
-    seed_csv = bound_seed_csv(Path(a.repo_root), Path(a.report))
-    geometry = seed_amplifier_geometry(Path(a.repo_root), seed_csv)
+    seed_csv = bound_seed_csv(repo_root, report)
+    geometry = seed_amplifier_geometry(repo_root, seed_csv)
     text = json.dumps(data)
     text = _fill_tokens(text, {
         "@@SEED_RECORD@@": seed_csv.name,
-        "@@SEED_GIT_SHA@@": seed_git_sha(Path(a.repo_root), seed_csv),
+        "@@SEED_GIT_SHA@@": seed_git_sha(repo_root, seed_csv),
         "@@SEED_AMP_GEOMETRY@@": geometry,
-        "@@SEED_AMP_RELATION@@": seed_relation(Path(a.repo_root), geometry),
+        "@@SEED_AMP_RELATION@@": seed_relation(repo_root, geometry),
     })
-    Path(a.output).write_text(json.dumps(json.loads(text), indent=2) + "\n")
+    return json.loads(text)
 
 
 # --- Jacobian analysis ---------------------------------------------------------
@@ -563,7 +564,7 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
             q[(knob, t)] = float(r["vbeq3_v"])
     n_pass = len(v)
     temps = (-40, 27, 125)
-    complete = all((k, t) in v for k in KNOB_ORDER for t in temps) and ("base", 27) in q
+    complete = n_pass == GROUP_POINTS and all((k, t) in v for k in KNOB_ORDER for t in temps)
     if not complete:
         # Incomplete group (a non-convergent point): zeros, which the gates
         # below fail through n_pass/n_grid.
@@ -595,13 +596,15 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
         return ddc(k) / dlev(k) if dlev(k) != 0 else math.nan
 
     ratio_ptat = 398.15 / 300.15 - 1
-    ratio_ctat = (q[("base", 125)] - q[("base", 27)]) / q[("base", 27)]
+    # undefined (no VBE at trim, or a zero CTAT prediction) is nan, which fails
+    q27 = q[("base", 27)]
+    ratio_ctat = (q[("base", 125)] - q27) / q27 if q27 != 0 else math.nan
     a_r, a_rlo = rat("a_hi"), rat("a_lo")
     b_r, b_r2 = rat("b_1"), rat("b_2")
     c_r, c_r2 = rat("c_1"), rat("c_2")
     d_r, d_r2 = rat("d_1"), rat("d_2")
     c_lin = 100 * (c_r2 - c_r) / c_r if c_r != 0 else math.nan
-    c_dev = 100 * (c_r - ratio_ctat) / ratio_ctat if ratio_ctat != 0 else 0.0
+    c_dev = 100 * (c_r - ratio_ctat) / ratio_ctat if ratio_ctat != 0 else math.nan
     values = [
         lvl("base"), dh("base"), 100 * dh("base") / VREF_TARGET_V,
         ratio_ptat, ratio_ctat,
@@ -834,9 +837,11 @@ def record(a: argparse.Namespace, store=None) -> int:
     """
     report_path = Path(a.report)
     report = json.loads(report_path.read_text(encoding="utf-8"))
-    spec = json.loads(Path(a.spec).read_text(encoding="utf-8"))
     mbs.refresh_rollup(report)
     repo_root = Path(a.repo_root).resolve()
+    # before the first store write: refuses a report without a seed binding
+    spec = expand_spec(json.loads(Path(a.spec).read_text(encoding="utf-8")), report,
+                       repo_root, a.msense_w)
     rid = a.record_id or kse.record_id(repo_root)
     rows, _passed = kse.build_csv(report, spec, kse.measurement_names(report))
     table = jacobian_table([{k: str(v) for k, v in row.items()} for row in rows])
@@ -892,10 +897,15 @@ def compare(a: argparse.Namespace) -> None:
     failed_new, failed_old = failed(new_rows), failed(old_rows)
     matched = [key for key in sorted(old) if key in new]
 
+    def complete(row: dict[str, str]) -> bool:
+        """All unique knob/temperature points present and PASS. `n_grid` counts
+        the rows the record holds, so a missing row lowers both counts."""
+        return int(row["n_pass"]) == GROUP_POINTS and int(row["n_grid"]) == GROUP_POINTS
+
     def value(row: dict[str, str], qty: str) -> float | None:
         """A group's cell, or None where it is undefined: an incomplete group
         carries placeholder zeros, an undefined secant carries nan."""
-        if row["n_pass"] != row["n_grid"] or row["n_grid"] == "0":
+        if not complete(row):
             return None
         number = float(row[qty])
         return number if math.isfinite(number) else None
@@ -912,7 +922,7 @@ def compare(a: argparse.Namespace) -> None:
             if ov is not None and nv is not None:
                 drifts.setdefault(qty, []).append(nv - ov)
                 delta = f"{(nv - ov) * scale:+.4f}"
-            shown = ["—" if v is None else f"{v:.6g}" for v in (ov, nv)]
+            shown = ["—" if v is None else f"{v * scale:.6g}" for v in (ov, nv)]
             print(f"| {key[0]} | {key[1]} | {shown[0]} | {shown[1]} | {delta} |")
         print()
     print("Summary\n")
@@ -926,8 +936,8 @@ def compare(a: argparse.Namespace) -> None:
     if extra:
         print(f"  - not in the old record: {extra}")
     for rid, table in ((old_id, old), (new_id, new)):
-        incomplete = [f"{k[0]}/{k[1]} V ({r['n_pass']}/{r['n_grid']})" for k, r in sorted(table.items())
-                      if r["n_pass"] != r["n_grid"] or r["n_grid"] == "0"]
+        incomplete = [f"{k[0]}/{k[1]} V ({r['n_pass']}/{GROUP_POINTS})"
+                      for k, r in sorted(table.items()) if not complete(r)]
         if incomplete:
             print(f"- Incomplete groups of `{rid}` (no values, no Δ): {', '.join(incomplete)}")
     print(f"- Non-PASS points: `{old_id}` {len(failed_old)}, `{new_id}` {len(failed_new)}.")
@@ -971,17 +981,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=enrich)
 
-    p = sub.add_parser("spec")
-    p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--report", required=True, help="the enriched report (carries the seed binding)")
-    p.add_argument("--repo-root", required=True)
-    p.add_argument("-o", "--output", required=True)
-    p.set_defaults(fn=spec)
-
     p = sub.add_parser("record", help="publish the record and its -jacobian.csv under one id, or nothing")
     p.add_argument("report", help="the enriched, merged klt sim report")
-    p.add_argument("--spec", required=True, help="the expanded record spec (`spec` wrote it)")
+    p.add_argument("--spec", required=True, help="the committed record spec template")
+    p.add_argument("--msense-w", required=True)
     p.add_argument("--experiment", required=True)
     p.add_argument("--repo-root", required=True)
     p.add_argument("--record-id", help="override the minted <date>-<time>-<sha> id")
