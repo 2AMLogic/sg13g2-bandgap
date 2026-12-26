@@ -64,8 +64,12 @@ ANCHOR_VREF_V="1.04881"   # closed-loop-vref-pvt 20261224-200936-2cdf67d1 typ/27
 ANCHOR_TOL_V="0.0005"
 KJ_MAX_IN_FLIGHT="${KJ_MAX_IN_FLIGHT:-3}"
 
-# XMSENSE's width from the live startup netlist, as every closed-loop bench does.
-klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
+# XMSENSE's width from the live startup netlist, read without the WORK cache the
+# other benches keep: this line runs before the campaign lock, so a refused
+# invocation must write nothing. `record` reads the width itself.
+# shellcheck source=../lib/msense_width.sh
+source "${SIM_DIR}/lib/msense_width.sh"
+read_msense_width "design/netlist/bandgap_startup.spice"
 IDENT_ARGS+=(--extra "${KJ_PY}" --extra "${SEED_CSV}" --declare "msense_w=${MSENSE_W}"
   --extra "${HARNESS_DIR}/enrich_pvt_report.py"
   --extra "${HARNESS_DIR}/klt_sim_evidence.py" --extra "${HARNESS_DIR}/evidence_store.py"
@@ -167,7 +171,7 @@ kj_record() {
   rm -f "${WORK}/record-id.txt"
   ( cd "${WORK}" && python3 "${KJ_PY}" record "${WORK}/report-enriched.json" \
       --spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-      --msense-w "${MSENSE_W}" --experiment "${EXP_DIR}" \
+      --experiment "${EXP_DIR}" \
       --repo-root "${REPO_ROOT}" --record-id-out "${WORK}/record-id.txt" )
   # Then the STORED snapshots -- in the artifact store, where the format
   # checker cannot read them -- are restored hash-verified and checked again

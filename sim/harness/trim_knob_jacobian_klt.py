@@ -394,8 +394,11 @@ def split_label(label: str) -> tuple[str, str]:
                      "<process>_<knob>")
 
 
-def enrich(a: argparse.Namespace) -> None:
-    report = json.loads(Path(a.report).read_text())
+def grade_closed_loop(report: dict) -> None:
+    """Derive `dvsns_v` and apply the closed-loop verdict to every passing
+    corner, in place. Idempotent: `enrich` writes the graded report, and
+    `record` applies it again to whatever report it is handed, so an open-loop
+    solve cannot publish as PASS."""
     for corner in report["corners"]:
         split_label(corner["process"])   # refuses a label that is not <process>_<knob>
         if corner.get("status") != "pass":
@@ -407,6 +410,7 @@ def enrich(a: argparse.Namespace) -> None:
             corner["diagnostics"] = [{"code": "derived_columns_missing", "message": "operands absent"}]
             continue
         dvsns = abs(got["sns1_v"] - got["sns2_v"])
+        corner["measurements"] = [m for m in corner["measurements"] if m["name"] != "dvsns_v"]
         corner["measurements"].append(
             {"name": "dvsns_v", "value": dvsns,
              "spice": "derived: |sns1_v - sns2_v| (see sim/harness/trim_knob_jacobian_klt.py)"})
@@ -417,6 +421,11 @@ def enrich(a: argparse.Namespace) -> None:
             corner["status"] = "fail"
             corner["diagnostics"] = [{"code": "closed_loop_verdict", "message": "; ".join(failed)}]
     recount_report(report)
+
+
+def enrich(a: argparse.Namespace) -> None:
+    report = json.loads(Path(a.report).read_text())
+    grade_closed_loop(report)
     write_enriched_report(report, a.output)
 
 
@@ -544,6 +553,25 @@ _JACOBIAN_FORMATS = (
 )
 
 
+def _group_rows(rows: list[dict], label: str, vdd: str) -> list[dict]:
+    """A record's point rows of one (corner, supply) group."""
+    return [r for r in rows if r["corner_label"].startswith(f"{label}_")
+            and r["corner_label"][len(label) + 1:] in KNOB_POINTS and r["vdd_v"] == vdd]
+
+
+def _pass_points(rows: list[dict]) -> set[tuple[str, int]]:
+    """The unique (knob, temperature) points one group's rows hold as PASS."""
+    return {(split_label(r["corner_label"])[1], int(float(r["temp_c"])))
+            for r in rows if r["status"] == "PASS"}
+
+
+def _group_complete(rows: list[dict]) -> bool:
+    """Exactly one PASS row for every knob x temperature point: a duplicate
+    row never stands in for a missing one."""
+    return len(rows) == GROUP_POINTS and _pass_points(rows) == {
+        (knob, temp) for knob in KNOB_ORDER for temp in TEMPS}
+
+
 def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
     """(group_status, cells after n_pass/n_grid, raw values) for one
     corner/supply group, from this run's own PASS rows:
@@ -553,7 +581,6 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
         dlevel(k) = L(k) - L(base)   ddrift(k) = Dh(k) - Dh(base)
         ratio(k)  = ddrift(k) / dlevel(k)          <- offset-to-drift conversion
     """
-    n_grid = len(rows)
     v: dict[tuple[str, int], float] = {}
     q: dict[tuple[str, int], float] = {}
     for r in rows:
@@ -562,10 +589,7 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
             t = int(float(r["temp_c"]))
             v[(knob, t)] = float(r["vref_v"])
             q[(knob, t)] = float(r["vbeq3_v"])
-    n_pass = len(v)
-    temps = (-40, 27, 125)
-    complete = n_pass == GROUP_POINTS and all((k, t) in v for k in KNOB_ORDER for t in temps)
-    if not complete:
+    if not _group_complete(rows):
         # Incomplete group (a non-convergent point): zeros, which the gates
         # below fail through n_pass/n_grid.
         return "FAIL", ["0"] * 29
@@ -622,7 +646,7 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
 
     status = "PASS"
     # nan compares False against every threshold, so refuse it explicitly.
-    if n_pass != n_grid or a_r == 0 or not all(map(math.isfinite, values)):
+    if a_r == 0 or not all(map(math.isfinite, values)):
         status = "FAIL"
     else:
         if abs(cell("a_dev_vs_pred_pct")) > PTAT_RATIO_TOL_PCT:       # G1
@@ -644,10 +668,8 @@ def jacobian_table(rows: list[dict]) -> list[list[str]]:
     out = [JACOBIAN_HEADER]
     for label in bundle.CORNER_SECTIONS:
         for vdd in VDDS:
-            grp = [r for r in rows if r["corner_label"].startswith(f"{label}_")
-                   and r["corner_label"][len(label) + 1:] in KNOB_POINTS
-                   and r["vdd_v"] == f"{vdd:.2f}"]
-            n_pass = sum(1 for r in grp if r["status"] == "PASS")
+            grp = _group_rows(rows, label, f"{vdd:.2f}")
+            n_pass = len(_pass_points(grp))
             status, cells = _jacobian_group(grp)
             out.append([label, f"{vdd:.2f}", status, str(n_pass), str(len(grp))] + cells)
     return out
@@ -721,6 +743,15 @@ def design_signatures(repo_root: Path, nets=DUT_NETLISTS) -> dict[str, tuple[dic
             raise SystemExit(f"trim_knob_jacobian_klt.py: {rel} holds no device instances to compare")
         out[rel] = (dut, dut_signature(dut))
     return out
+
+
+def design_msense_width(repo_root: Path) -> str:
+    """XMSENSE's `w=` as the committed startup netlist carries it."""
+    devices, _sig = design_signatures(repo_root, DUT_NETLISTS[-1:])[DUT_NETLISTS[-1]]
+    width = devices["XMSENSE"][1].get("w") if "XMSENSE" in devices else None
+    if not width:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {DUT_NETLISTS[-1]} has no XMSENSE w=")
+    return str(width)
 
 
 def deck_mismatches(devices: dict, expected: dict[str, tuple[dict, str]]) -> list[str]:
@@ -837,11 +868,15 @@ def record(a: argparse.Namespace, store=None) -> int:
     """
     report_path = Path(a.report)
     report = json.loads(report_path.read_text(encoding="utf-8"))
+    grade_closed_loop(report)
     mbs.refresh_rollup(report)
     repo_root = Path(a.repo_root).resolve()
+    # The width column is the design's XMSENSE card, which the snapshot gate
+    # below holds every simulated deck to -- never a value cached in WORK.
+    msense_w = design_msense_width(repo_root)
     # before the first store write: refuses a report without a seed binding
     spec = expand_spec(json.loads(Path(a.spec).read_text(encoding="utf-8")), report,
-                       repo_root, a.msense_w)
+                       repo_root, msense_w)
     rid = a.record_id or kse.record_id(repo_root)
     rows, _passed = kse.build_csv(report, spec, kse.measurement_names(report))
     table = jacobian_table([{k: str(v) for k, v in row.items()} for row in rows])
@@ -897,17 +932,19 @@ def compare(a: argparse.Namespace) -> None:
     failed_new, failed_old = failed(new_rows), failed(old_rows)
     matched = [key for key in sorted(old) if key in new]
 
-    def complete(row: dict[str, str]) -> bool:
-        """All unique knob/temperature points present and PASS. `n_grid` counts
-        the rows the record holds, so a missing row lowers both counts."""
-        return int(row["n_pass"]) == GROUP_POINTS and int(row["n_grid"]) == GROUP_POINTS
+    def complete(rows: list[dict], table: dict, key: tuple[str, str]) -> bool:
+        """The record holds every unique knob/temperature point as PASS, and
+        its companion counted the group the same way."""
+        return (_group_complete(_group_rows(rows, *key))
+                and int(table[key]["n_pass"]) == GROUP_POINTS
+                and int(table[key]["n_grid"]) == GROUP_POINTS)
 
-    def value(row: dict[str, str], qty: str) -> float | None:
+    def value(rows: list[dict], table: dict, key: tuple[str, str], qty: str) -> float | None:
         """A group's cell, or None where it is undefined: an incomplete group
         carries placeholder zeros, an undefined secant carries nan."""
-        if not complete(row):
+        if not complete(rows, table, key):
             return None
-        number = float(row[qty])
+        number = float(table[key][qty])
         return number if math.isfinite(number) else None
 
     drifts: dict[str, list[float]] = {}
@@ -917,7 +954,7 @@ def compare(a: argparse.Namespace) -> None:
         print(f"| corner | VDD | `{old_id}` | `{new_id}` | Δ |")
         print("|---|---|---|---|---|")
         for key in matched:
-            ov, nv = value(old[key], qty), value(new[key], qty)
+            ov, nv = value(old_rows, old, key, qty), value(new_rows, new, key, qty)
             delta = "—"
             if ov is not None and nv is not None:
                 drifts.setdefault(qty, []).append(nv - ov)
@@ -935,9 +972,9 @@ def compare(a: argparse.Namespace) -> None:
         print(f"  - missing: {missing}")
     if extra:
         print(f"  - not in the old record: {extra}")
-    for rid, table in ((old_id, old), (new_id, new)):
-        incomplete = [f"{k[0]}/{k[1]} V ({r['n_pass']}/{GROUP_POINTS})"
-                      for k, r in sorted(table.items()) if not complete(r)]
+    for rid, rows, table in ((old_id, old_rows, old), (new_id, new_rows, new)):
+        incomplete = [f"{k[0]}/{k[1]} V ({len(_pass_points(_group_rows(rows, *k)))}/{GROUP_POINTS})"
+                      for k in sorted(table) if not complete(rows, table, k)]
         if incomplete:
             print(f"- Incomplete groups of `{rid}` (no values, no Δ): {', '.join(incomplete)}")
     print(f"- Non-PASS points: `{old_id}` {len(failed_old)}, `{new_id}` {len(failed_new)}.")
@@ -984,7 +1021,6 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("record", help="publish the record and its -jacobian.csv under one id, or nothing")
     p.add_argument("report", help="the enriched, merged klt sim report")
     p.add_argument("--spec", required=True, help="the committed record spec template")
-    p.add_argument("--msense-w", required=True)
     p.add_argument("--experiment", required=True)
     p.add_argument("--repo-root", required=True)
     p.add_argument("--record-id", help="override the minted <date>-<time>-<sha> id")

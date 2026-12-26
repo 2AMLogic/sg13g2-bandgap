@@ -653,6 +653,31 @@ class CompareTests(unittest.TestCase):
         self.assertIn("(no values, no Δ): typ/3.30 V (26/27)", text)
         self.assertIn("Δbase_vref27_v over the 14 comparable groups: +0.0000 … +0.0000 mV", text)
 
+    def test_a_duplicate_row_does_not_stand_in_for_a_missing_one(self):
+        source = read_csv(LEGACY_RECORD.with_suffix(".csv"))
+        at = {(r["corner_label"], r["temp_c"], r["vdd_v"]): r for r in source}
+        replaced = [at[("typ_d_2", "27", "3.30")] if r is at[("typ_d_2", "125", "3.30")] else r
+                    for r in source]
+        for rows, n_grid in ((replaced, "27"), (source + [at[("typ_d_2", "27", "3.30")]], "28")):
+            with tempfile.TemporaryDirectory() as d:
+                src, table = Path(d, "new.csv"), Path(d, "new-jacobian.csv")
+                with src.open("w", newline="") as fh:
+                    w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+                    w.writeheader()
+                    w.writerows(rows)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    kj.main(["jacobian", str(src), "-o", str(table)])
+                    kj.main(["compare", "--new", str(table), "--new-record", str(src),
+                             "--old", f"{LEGACY_RECORD}-jacobian.csv",
+                             "--old-record", f"{LEGACY_RECORD}.csv"])
+                group = next(r for r in read_csv(table)
+                             if (r["corner_label"], r["vdd_v"]) == ("typ", "3.30"))
+            self.assertEqual((group["group_status"], group["n_grid"]), ("FAIL", n_grid))
+            self.assertIn("(no values, no Δ): typ/3.30 V", buf.getvalue())
+            self.assertIn("Δbase_vref27_v over the 14 comparable groups: +0.0000 … +0.0000 mV",
+                          buf.getvalue())
+
     def test_compare_reports_missing_and_failed_points(self):
         with tempfile.TemporaryDirectory() as d:
             new_csv = Path(d, "new.csv")
@@ -675,8 +700,9 @@ class CompareTests(unittest.TestCase):
             # typ_d_2 at 3 temperatures x 3 supplies is absent; fs_c_1 (9 points) is FAIL
             self.assertIn("missing from the new record: 9", text)
             self.assertIn("`20261002-131827-d770c09a` 0, `new` 9.", text)
-            self.assertIn("| typ | 3.30 | 0.333197 | 0.333197 | +0.0000 |", text)
-            self.assertIn("Δa_ratio over the 15 comparable groups: +0.0000 … +0.0000", text)
+            # ... so typ and fs carry no values, whatever the companion says
+            self.assertIn("| typ | 3.30 | 0.333197 | — | — |", text)
+            self.assertIn("Δa_ratio over the 9 comparable groups: +0.0000 … +0.0000", text)
 
 
 class VerifyStoredTests(unittest.TestCase):
@@ -805,7 +831,7 @@ class RecordTests(unittest.TestCase):
         args = argparse.Namespace(report=str(rep), spec=str(self.spec),
                                   experiment=str(self.root / "sim" / "trim-knob-jacobian"),
                                   repo_root=str(self.root), record_id=self.RID,
-                                  record_id_out=str(self.work / "record-id.txt"), msense_w="10u")
+                                  record_id_out=str(self.work / "record-id.txt"))
         cwd = os.getcwd()
         os.chdir(self.work)   # the runner does: artifact paths are relative to WORK
         try:
@@ -865,6 +891,39 @@ class RecordTests(unittest.TestCase):
         for text in staged:
             xmn = [l for l in text.splitlines() if l.startswith("XMN")]
             self.assertTrue(xmn and all("w=40u l=4u" in l for l in xmn))
+
+    def test_an_ungraded_report_cannot_publish_an_open_loop_solve_as_pass(self):
+        self.enriched()
+        merged = self.work / "merged.json"
+        data = json.loads(merged.read_text())
+        bad = next(c for c in data["corners"] if c["process"] == "typ_base"
+                   and c["temperature_c"] == -40 and c["supply_v"]["Vvdd"] == 2.97)
+        for m in bad["measurements"]:
+            m["value"] = {"vref_v": 0.1004023, "det_v": 2.9, "sns1_v": 0.1}.get(m["name"], m["value"])
+        merged.write_text(json.dumps(data))
+        self.assertEqual(self.record(merged, FakeStore())[0], 0)
+        rows = read_csv(self.records / f"{self.RID}.csv")
+        self.assertEqual([(r["corner_label"], r["temp_c"], r["vdd_v"]) for r in rows
+                          if r["status"] != "PASS"], [("typ_base", "-40", "2.97")])
+        with (self.records / f"{self.RID}-jacobian.csv").open(newline="") as fh:
+            group = next(r for r in csv.DictReader(fh)
+                         if (r["corner_label"], r["vdd_v"]) == ("typ", "2.97"))
+        self.assertEqual((group["group_status"], group["n_pass"]), ("FAIL", "26"))
+
+    def test_the_width_column_is_the_one_the_decks_carry(self):
+        rep = self.enriched()
+        self.assertEqual(self.record(rep, FakeStore())[0], 0)
+        self.assertEqual({r["msense_w"] for r in read_csv(self.records / f"{self.RID}.csv")}, {"10u"})
+
+    def test_a_deck_with_another_msense_width_publishes_nothing(self):
+        rep = self.enriched()
+        stale = self.body.replace("sg13_hv_nmos w=10u l=0.5u", "sg13_hv_nmos w=20u l=0.5u")
+        self.assertNotEqual(stale, self.body)
+        (self.work / "deck.cir").write_text(stale)
+        store = FakeStore()
+        with self.assertRaises(SystemExit):
+            self.record(rep, store)
+        self.assertEqual(store.put_names, [])
 
     def test_an_unbound_shard_cannot_be_merged(self):
         self.enriched()
