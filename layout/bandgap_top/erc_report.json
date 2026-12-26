@@ -204,15 +204,15 @@
     },
     {
       "gate_id": "gate5",
-      "net": "DET,VDD",
+      "net": "DET",
       "gate_area_um2": 1.0,
       "antenna_verdict": "unchecked",
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": null,
-          "cumulative_area_um2": null,
-          "antenna_ratio": null,
+          "step_area_um2": 1.818,
+          "cumulative_area_um2": 1.818,
+          "antenna_ratio": 1.818,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -220,9 +220,9 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": null,
-          "cumulative_area_um2": null,
-          "antenna_ratio": null,
+          "step_area_um2": 19.252,
+          "cumulative_area_um2": 21.07,
+          "antenna_ratio": 21.07,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -230,33 +230,27 @@
         },
         {
           "layer": "Metal2",
-          "step_area_um2": null,
-          "cumulative_area_um2": null,
-          "antenna_ratio": null,
+          "step_area_um2": 0.0,
+          "cumulative_area_um2": 21.07,
+          "antenna_ratio": 21.07,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
           "remedy": null
         }
-      ],
-      "antenna_exemption": {
-        "reason": "supply_net",
-        "nets": [
-          "VDD"
-        ]
-      }
+      ]
     },
     {
       "gate_id": "gate6",
-      "net": "CB2,IN_P,SNS2",
+      "net": "IN_P,SNS2",
       "gate_area_um2": 20.0,
       "antenna_verdict": "unchecked",
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 181.998,
-          "cumulative_area_um2": 181.998,
-          "antenna_ratio": 9.0999,
+          "step_area_um2": 21.318,
+          "cumulative_area_um2": 21.318,
+          "antenna_ratio": 1.0659,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -264,9 +258,9 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": 43.197,
-          "cumulative_area_um2": 225.195,
-          "antenna_ratio": 11.25975,
+          "step_area_um2": 12.965,
+          "cumulative_area_um2": 34.283,
+          "antenna_ratio": 1.71415,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -274,9 +268,9 @@
         },
         {
           "layer": "Metal2",
-          "step_area_um2": 61.149375,
-          "cumulative_area_um2": 286.344375,
-          "antenna_ratio": 14.317219,
+          "step_area_um2": 47.418,
+          "cumulative_area_um2": 81.701,
+          "antenna_ratio": 4.08505,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -358,6 +352,14 @@
         "reason": "missing_antenna_pdk"
       },
       {
+        "id": "antenna:[\"gate5\",\"Metal1\"]",
+        "reason": "missing_antenna_pdk"
+      },
+      {
+        "id": "antenna:[\"gate5\",\"Metal2\"]",
+        "reason": "missing_antenna_pdk"
+      },
+      {
         "id": "antenna:[\"gate6\",\"Metal1\"]",
         "reason": "missing_antenna_pdk"
       },
@@ -388,9 +390,8 @@
         "reason": "gate_reference_level"
       },
       {
-        "id": "antenna:[\"gate5\"]",
-        "reason": "supply_net",
-        "count": 3
+        "id": "antenna:[\"gate5\",\"GatPoly\"]",
+        "reason": "gate_reference_level"
       },
       {
         "id": "antenna:[\"gate6\",\"GatPoly\"]",
@@ -401,8 +402,7 @@
     "nothing_checked": true,
     "nothing_checked_reasons": [
       "gate_reference_level",
-      "missing_antenna_pdk",
-      "supply_net"
+      "missing_antenna_pdk"
     ]
   },
   "erc_coverage": {
@@ -419,19 +419,12 @@
       "erc.floating_gate:[\"gate6\"]",
       "erc.missing_tie:[\"nwell_tap_vdd\"]",
       "erc.net_connectivity:[\"VDD\"]",
-      "erc.net_connectivity:[\"VSS\"]"
+      "erc.net_connectivity:[\"VSS\"]",
+      "erc.supply_short",
+      "erc.supply_short.substrate"
     ],
     "skipped": [],
-    "inapplicable": [
-      {
-        "id": "erc.supply_short",
-        "missing": [
-          "--deck naming the PDK family, so the isolation layers can be measured",
-          "declare ties[].isolation_boxes for isolated regions, or common_native_substrate: true for a shared native substrate"
-        ],
-        "reason": "substrate_isolation_undecidable"
-      }
-    ],
+    "inapplicable": [],
     "unknown": [],
     "nothing_checked": false,
     "nothing_checked_reasons": [],
@@ -441,12 +434,7 @@
     "layers_in_stream_without_declaration": [
       "8/1",
       "10/1",
-      "14/0",
-      "28/0",
-      "33/0",
       "63/0",
-      "111/0",
-      "128/0",
       "128/1"
     ],
     "well_assertion_coverage": [],
@@ -459,15 +447,36 @@
     "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
-    "deck": null,
+    "deck": {
+      "name": "sg13g2",
+      "content_hash": "sha256:bcfa8067d9f73bdf8a5918df39d0209799a1b422e7191274f401bd5e8b01d208",
+      "released": true
+    },
     "input": {
       "content_hash": "sha256:e8a21e54f176d8815b8370d11effd695e64fb3026d5d477b0aae6d5fb9489416",
       "role": "layout"
     },
     "spec": {
-      "content_hash": "sha256:20a0425305a118f0cb11bbc0c08f5dc6f44577f3d4a261601d020d5ae3d1e8d6"
+      "content_hash": "sha256:e2002e2096434ad537d4d3b42df24039c748022bdac41bf3d5da7e45cac87043"
     },
-    "devices": [],
+    "devices": [
+      {
+        "name": "rppd",
+        "body_layer": "5/0",
+        "on": "GatPoly",
+        "body_area_um2": 1978.2,
+        "source": "deck",
+        "superseded_by": null
+      },
+      {
+        "name": "rhigh",
+        "body_layer": "5/0",
+        "on": "GatPoly",
+        "body_area_um2": 1407.86,
+        "source": "deck",
+        "superseded_by": null
+      }
+    ],
     "net_exclusions": [],
     "label_layers": [
       {
@@ -484,6 +493,85 @@
         "name": "Metal2",
         "label_layer": "10/25",
         "label_text_count": 3
+      }
+    ],
+    "substrate_bodies": [
+      {
+        "kind": "well",
+        "id": "-10400,28700,10400,31790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "-5400,73700,5400,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "104600,28700,115400,31790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "105600,73700,114400,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "121100,73700,122900,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "133100,73700,134900,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "134600,28700,145400,31790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "29600,28700,50400,31790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "40100,73700,49900,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "56100,73700,57900,76790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "74600,28700,85400,31790",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
       }
     ]
   }

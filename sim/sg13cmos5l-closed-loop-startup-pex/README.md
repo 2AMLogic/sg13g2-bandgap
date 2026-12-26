@@ -215,14 +215,15 @@ splices schematic devices into. Regenerate that input with:
 
 ```bash
 cd layout/sg13cmos5l-bandgap_top
-uvx --from "klayout-tools==0.8.0" klt extract --deck sg13cmos5l --parasitics \
+uvx --from "klayout-tools==0.10.9" klt extract --deck sg13cmos5l --parasitics \
   sg13cmos5l-bandgap_top.gds -o sg13cmos5l-bandgap_top.pex.spice \
   --format json > pex_extract_report.json
 ```
 
 (`--parasitics` is required: the committed netlist carries real wire R/C as
 of issue #480, and a plain `klt extract` would overwrite it with a
-device-only extraction. klayout-tools#1440 is fixed in the 0.8.0 pin. The
+device-only extraction. klayout-tools#1440 is fixed in the pinned release (0.10.9,
+record 0018; an older release does not reproduce the committed netlist). The
 "What this does and does not model" text above describes the earlier
 plain-extraction netlist the committed records were run against.)
 

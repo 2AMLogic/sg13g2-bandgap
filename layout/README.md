@@ -4371,8 +4371,13 @@ klt extract --deck sg13cmos5l --parasitics sg13cmos5l-bandgap_top.gds \
   -o sg13cmos5l-bandgap_top.pex.spice --format json > pex_extract_report.json
 ```
 
-run via `uvx --from "klayout-tools==0.8.0"` (the DR-0016 pin; the committed
-report records `provenance.klt_version 0.8.0` and the same deck
+run via `uvx --from "klayout-tools==0.10.9"` (the current pin, record 0018).
+**#947 (2026-12-26) re-minted this pair under it:** `netlist_sha256` is
+`16697efc…` and `R2` reads `L=85.143243U` (0.8.0 gives `c68b7fe8…` and
+82.3 µm, so do not regenerate under the old pin). The rest of this paragraph
+describes the earlier 0.8.0 mints, which the committed `sim/` records were
+transcribed from. Under the DR-0016 pin, the then-committed
+report recorded `provenance.klt_version 0.8.0` and the same deck
 `content_hash sha256:5a43b8eb…` every #561-step-2/#633 mint in this section
 carries, so the verdict stays same-deck comparable). **Engine-version
 disclosure:** the committed report records `provenance.klayout_version

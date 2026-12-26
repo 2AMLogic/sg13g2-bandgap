@@ -117,6 +117,12 @@ rest of that record's procedure stands unchanged.
    the report as a `device.parameter_tolerated` warning carrying both
    values, so a `match` reached through the tolerance is not
    indistinguishable from one where the numbers agreed.
+   `klt lvs` applies `parameter_tolerance` to the whole compare, so the
+   scope is enforced by `.github/scripts/check_lvs_tolerance_scope.py`: a
+   tolerated parameter on anything but a folded resistor's `r`/`l_um` fails
+   CI. Negative control: a scratch reference with straight unit `RU128` at
+   3.435 µm against the drawn 3.430 µm keeps `bandgap_top` at 4 errors
+   under the tolerance, and the checker rejects its report.
 2. **`bandgap_startup`'s `rhigh` compare is scoped to `R`, `L`, `W`**, the
    scope `bandgap_top`'s request already declared for the same class. Not a
    weakening: the default compare adds `a`/`p`, which the bend model
