@@ -3553,7 +3553,13 @@ not a new gap.
 | Report | Status | Engine | nets | devices | pins |
 | --- | --- | --- | --- | --- | --- |
 | `layout/bandgap_top/lvs_report.json` | `mismatch` | `klayout` (curated deck) | — | — | — |
-| `layout/bandgap_top/lvs_report.runset.json` | `mismatch` (808 findings / 808 error-severity, #561 step-2 `klt 0.8.0` re-mint — the retired `0.9.3.dev663` mint read 808/552: identical findings and device/net counts, the newer build's comparer reclassifies severity) | `klayout-runset` | layout=253, reference=22, matched=1 | layout=257, reference=33, matched=2 | layout=253, reference=3, matched=0 |
+| `layout/bandgap_top/lvs_report.runset.json` | `mismatch` (#561 step-2 `klt 0.8.0` mint: 808 findings / 808 error-severity; current counts in the note below — the retired `0.9.3.dev663` mint read 808/552: identical findings and device/net counts, the newer build's comparer reclassifies severity) | `klayout-runset` | layout=253, reference=22, matched=1 | layout=257, reference=33, matched=2 | layout=253, reference=3, matched=0 |
+
+**Current mint (#947, 2026-12-26):** `klt 0.10.9` (record 0018), KLayout
+application 0.30.12, the same runset file: `mismatch`, 808 findings /
+**552 error-severity**, with the same net, device and pin counts. The 808/808
+figure in the table and the tool versions below describe the retired
+`0.8.0`-era mint and the original #352 run.
 
 The runset report is the one T1 items 4 and 11 (LVS half) now cite; the
 curated-deck report is kept alongside it, unchanged. Both are `mismatch`, so
@@ -3618,8 +3624,9 @@ zero pins.
   file is unmodified). The runset reads net names from `metal1_text =
   labels(8, 25)` and never joins `metal1_pin` (8/2) to a net.
 - **Tools**: `klt 0.10.9` (PyPI, `uvx --from "klayout-tools==0.10.9" klt` —
-  not the DR-0016 `0.8.0` pin the rest of this section's reports are minted
-  under: 0.10.9 is the release the sibling port adopted for this same fix
+  since #947 also the evidence pin for the rest of this section's reports,
+  record 0018; at #937 it was ahead of the then-current `0.8.0` pin:
+  0.10.9 is the release the sibling port adopted for this same fix
   (`2AMLogic/sg13cmos5l-bandgap` #36, which verified it carries the
   native-card conversion for `sg13cmos5l.lvs`, klayout-tools#9448, and the
   zero-pin disclosure of klayout-tools#9456/#9438)), KLayout application

@@ -209,6 +209,19 @@ class TopGeneratorTests(unittest.TestCase):
                     [],
                 )
 
+    def test_resistor_allowance_uses_the_lvs_denominator(self) -> None:
+        # `klt lvs` measures |a - b| / max(|a|, |b|). Against the committed
+        # R2 extraction (82.743243u) a schematic l of 82.578u is 0.19971 %
+        # that way and 0.20011 % relative to the schematic: LVS tolerates it,
+        # so the generator must accept it too; 82.577u is outside for both.
+        self.assertEqual(self.design.count("l=82.7u"), 1)
+        accepted = self.design.replace("l=82.7u", "l=82.578u")
+        body = g.generate(self.pex, accepted, cell="top")
+        self.assertIn("XR2 l=82.578u (extracted L=82.743243u)", body)
+        rejected = self.design.replace("l=82.7u", "l=82.577u")
+        with self.assertRaisesRegex(g.GenerationError, "bend allowance"):
+            g.generate(self.pex, rejected, cell="top")
+
     def test_lvs_requests_declare_the_same_design_tolerance(self) -> None:
         # The allowance above and the three SG13G2 LVS requests'
         # options.parameter_tolerance are one statement -- an extracted

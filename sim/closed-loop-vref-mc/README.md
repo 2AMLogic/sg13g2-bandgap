@@ -409,8 +409,8 @@ until the item-6 citation is re-pinned. The N=300 mint of #630
 (`20261120-231009-73ef81b4-*`, a re-analysis of `20261104-201955-2a0f04d7`
 that failed the hot-corner gate and sized this follow-up) stays beside it
 as history. Three files per mint, beside the run's records (producer
-`klayout-tools[yield]==0.9.2`; graded under the repo's CI pin
-`klayout-tools==0.8.0` — see `manifests/README.md`'s item 6 entry):
+`klayout-tools[yield]==0.9.2`; graded under the repo's CI pin, currently
+`klayout-tools==0.10.9` (record 0018) — see `manifests/README.md`'s item 6 entry):
 
 - `records/20261121-195500-b03b10b7-yield-samples.json` — the sample set,
   derived by `klt yield-csv` from `20261121-194338-b03b10b7-draws.csv`

@@ -111,7 +111,10 @@ rest of that record's procedure stands unchanged.
    `gen_pex_netlist_body.py`'s `RES_BEND_ALLOWANCE` is the same number
    (tightened from 10 %; the self-test holds the two equal). One number, one
    statement: an extracted folded resistor within 0.2 % of its schematic
-   card is the same device. 0.2 % is the round number above the worst
+   card is the same device. "Within 0.2 %" means `klt lvs`'s relative
+   difference, `|a - b| / max(|a|, |b|)` (the larger magnitude, not the
+   schematic value), at or below 0.002; the generator computes the same
+   fraction, so the two accept the same pairs. 0.2 % is the round number above the worst
    measured residual (0.09 %) with margin, and it is far inside the
    resistor's own process spread. Every absorbed parameter is disclosed in
    the report as a `device.parameter_tolerated` warning carrying both

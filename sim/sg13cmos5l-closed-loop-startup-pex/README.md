@@ -228,8 +228,11 @@ record 0018; an older release does not reproduce the committed netlist). The
 plain-extraction netlist the committed records were run against.)
 
 **Re-verify the deck version before regenerating.** The committed
-`pex_extract_report.json`/`sg13cmos5l-bandgap_top.pex.spice` (issue #84,
-2026-08-26) were produced from a `klt` build at content hash
+`pex_extract_report.json`/`sg13cmos5l-bandgap_top.pex.spice` are the #947
+re-mint (2026-12-26): `klt 0.10.9`, deck content hash
+`sha256:fabcfa5293acf50dcf62c6212dc74ad5af1a0830143e93a93615b0a19a63690d`.
+Historically, the original extraction this template was transcribed from
+(issue #84, 2026-08-26) was produced from a `klt` build at content hash
 `sha256:9a4e18f2fd7a0d39d02abc220141dd5c300158e2540cd19f2f2ea9151f965b80`
 (`provenance.deck.content_hash` in the JSON — `klt deck info --deck
 sg13cmos5l`), `klt` version `0.3.0` (`klt --version` reported

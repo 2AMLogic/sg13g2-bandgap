@@ -174,6 +174,7 @@ TAP_RE = re.compile(r"^t(\d{3})$")
 #: (test_gen_pex_netlist_body.py holds the two equal), and it is far inside
 #: the resistor's own process spread. Anything further is a real
 #: disagreement between the drawn resistor and its schematic card and fails.
+#: The fraction is `klt lvs`'s: |a - b| / max(|a|, |b|).
 RES_BEND_ALLOWANCE = 0.002
 
 _LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)$", re.IGNORECASE)
@@ -602,9 +603,12 @@ def generate(
             )
         name, l_sch = res_inventory[key].pop(0)
         extracted, drawn = _len_um(p["l"]), _len_um(l_sch)
-        if abs(extracted - drawn) > RES_BEND_ALLOWANCE * drawn:
+        # `klt lvs`'s own relative difference (record 0018): over the larger
+        # magnitude, so LVS and this check accept the same length pairs.
+        delta = abs(extracted - drawn) / max(abs(extracted), abs(drawn))
+        if delta > RES_BEND_ALLOWANCE:
             raise GenerationError(
-                f"{name}: extracted L={p['l']} is {abs(extracted - drawn) / drawn:.2%} from the "
+                f"{name}: extracted L={p['l']} is {delta:.2%} from the "
                 f"schematic l={l_sch}, beyond the {RES_BEND_ALLOWANCE:.1%} bend allowance ({card[0]})"
             )
         if extracted != drawn:
