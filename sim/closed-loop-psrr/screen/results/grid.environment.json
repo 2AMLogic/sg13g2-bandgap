@@ -96,5 +96,9 @@
       },
       "threads_per_worker": null
     }
+  },
+  "seed_csv": {
+    "name": "closed-loop-startup/records/20261118-082945-3e600d97.csv",
+    "sha256": "93be81cd9f0155961279991ddb4f5b00c035ae32a1d70bdf16591de2c2e67e8c"
   }
 }

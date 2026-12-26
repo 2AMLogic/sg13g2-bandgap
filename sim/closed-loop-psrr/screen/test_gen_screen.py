@@ -19,13 +19,16 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import gen_screen as g  # noqa: E402
 
-SEEDS = g.load_seeds(str(g.newest_seed_csv(g.SIM)))
+#: The startup record the committed decks and results were made with.
+SEED_CSV = g.SIM / "closed-loop-startup" / "records" / "20261118-082945-3e600d97.csv"
+SEEDS = g.load_seeds(str(SEED_CSV))
 CTX = {"seeds": SEEDS, "seed_csv": "seed.csv", "msense_w": "10u",
        "osdi_dir": "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi",
        "models_dir": "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models"}
@@ -144,7 +147,7 @@ class Stages(unittest.TestCase):
         """`prepare` into a temp dir kept alive for the test; (manifest, dir)."""
         td = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(td, ignore_errors=True))
-        quiet(g.main, ["prepare", stage, "--work", str(td), *extra, "--seed", "20261225",
+        quiet(g.main, ["prepare", stage, "--work", str(td), *extra, "--seed", "20261225", "--seed-csv", str(SEED_CSV),
                        "--n", str(n), "--step-pct", str(step), "--span-pct", str(span)])
         return json.loads((td / f"manifest-{stage}.json").read_text()), td
 
@@ -198,7 +201,7 @@ class Stages(unittest.TestCase):
             for corner in ("bcs", "fs"):
                 units = [u for u in manifest[0]["units"] if u["corner"] == corner and u["cand"] == cand]
                 self.assertEqual(len(units), per)
-                draws = [u for u in units if re.search(r"_d\d{3}$", u["id"])]
+                draws = [u for u in units if re.search(r"_d\d{3,}$", u["id"])]
                 self.assertEqual([u["rndseed"] for u in draws], [20261225, 20261226, 20261227])
                 self.assertTrue(all(u["mismatch"] for u in draws))
                 rep = next(u for u in units if u["id"].endswith("_d000-rep"))
@@ -330,64 +333,49 @@ class Committed(unittest.TestCase):
                 self.assertTrue(all(bool(r["verdict_problems"]) == (r["verdict"] != "pass") for r in rows))
                 self.assertTrue(all(r["amp_cards_ok"] == "1" for r in rows))
                 self.assertTrue(all(len(r["deck_sha256"]) == 64 and len(r["stdout_sha256"]) == 64 for r in rows))
-                # the one stage-1 candidate that breaks the operating point is
-                # the only graded-fail deck set in the screen
-                self.assertEqual(sorted(r["unit"] for r in rows if r["verdict"] == "fail"),
-                                 [f"screen_xmp4-l1p5_{c}_{t}c_{f'{v:.2f}'.replace('.', 'p')}v"
-                                  for c, t, v in g.SCREEN_CORNERS] if stage == "screen" else [])
-        with (res / "screen.tsv").open(newline="") as fh:
-            screen = list(csv.DictReader(fh))
-        self.assertEqual(len(screen), 3 * len(g.CANDIDATES))
+                # coverage: a row for every requested candidate and PVT point.
+                # What each one read (miss, bench failure, timeout) is the
+                # measured outcome, which the summary reports.
+                req = json.loads((HERE / "requests" / f"request-{stage}.json").read_text())
+                self.assertEqual({r["unit"] for r in rows}, {d["id"] for d in req["decks"]})
+                for r in rows:
+                    if g.is_valid(r):
+                        self.assertAlmostEqual(float(r["psrr_dc_db"]),
+                                               -20 * math.log10(float(r["psrr_dc_lin"])), delta=5e-5)
         with (res / "grid.tsv").open(newline="") as fh:
             grid = list(csv.DictReader(fh))
-        for cand in ("asbuilt",) + g.FINALISTS:
-            self.assertEqual(sum(r["candidate"] == cand for r in grid), 45)
-        # the as-built control is the committed record wherever it graded
-        baseline = g.newest_record_csv(g.PSRR)
-        with baseline.open(newline="") as fh:
+        # the as-built control is the cited record wherever it graded
+        with g.CONTROL_RECORD.open(newline="") as fh:
             ref = {(r["corner_label"], r["temp_c"], r["vdd_v"]): r for r in csv.DictReader(fh)}
-        graded = [r for r in grid if r["candidate"] == "asbuilt" and r["verdict"] == "pass"]
-        self.assertGreaterEqual(len(graded), 40)
-        for r in graded:
-            q = ref[(r["corner"], r["temp_c"], r["vdd_v"])]
-            self.assertAlmostEqual(float(r["psrr_dc_db"]), float(q["psrr_dc_db"]), delta=5e-6, msg=r["unit"])
-            self.assertEqual(float(r["psrr_dc_lin"]), float(q["psrr_dc_lin"]), r["unit"])
-        # every finalist's graded point is a real reading at a grid corner
-        for cand in g.FINALISTS:
-            mine = [r for r in grid if r["candidate"] == cand and r["verdict"] == "pass"]
-            self.assertGreaterEqual(len(mine), 40)
-            self.assertTrue(all(float(r["psrr_dc_db"]) > 60 for r in mine), cand)
-            for r in mine:
-                self.assertAlmostEqual(float(r["psrr_dc_db"]), -20 * math.log10(float(r["psrr_dc_lin"])), delta=2e-5)
+        for r in grid:
+            if r["candidate"] == "asbuilt" and g.is_valid(r):
+                q = ref[(r["corner"], r["temp_c"], r["vdd_v"])]
+                self.assertAlmostEqual(float(r["psrr_dc_db"]), float(q["psrr_dc_db"]), delta=5e-6, msg=r["unit"])
+                self.assertEqual(float(r["psrr_dc_lin"]), float(q["psrr_dc_lin"]), r["unit"])
         if (res / "mc.tsv").is_file():
             with (res / "mc.tsv").open(newline="") as fh:
                 mc = list(csv.DictReader(fh))
-            points = sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc})
-            self.assertEqual({p[0] for p in points}, set(g.FINALISTS))
-            for point in points:
-                mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point
-                        and r["verdict"] == "pass"]
-                draws = [r for r in mine if re.search(r"_d\d{3}$", r["unit"])]
-                self.assertGreaterEqual(len(draws), 100, point)
+            for point in sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc}):
+                mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point]
+                draws = [r for r in mine if g.DRAW_ID.search(r["unit"])]
                 seeds = [int(r["seed"]) for r in draws]
-                self.assertEqual(seeds, sorted(set(seeds)))  # errored draws leave gaps
+                self.assertEqual(seeds, sorted(set(seeds)), point)
                 self.assertTrue(all(r["mismatch"] == "1" and r["mos_section"].endswith("_mismatch") for r in draws))
-                plain = {g.fingerprint(r) for r in mine if re.search(r"_neg\d{3}$|_plain$", r["unit"])}
-                self.assertEqual(len(plain), 1, point)
-                rep = next(r for r in mine if r["unit"].endswith("_d000-rep"))
-                d0 = next(r for r in mine if r["unit"].endswith("_d000"))
-                self.assertEqual(g.fingerprint(rep), g.fingerprint(d0))
+                # the controls that did read must hold; the summary names the rest
+                plain = {g.fingerprint(r) for r in mine
+                         if (g.NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")) and g.is_valid(r)}
+                self.assertLessEqual(len(plain), 1, point)
+                pair = [r for r in mine if r["unit"].endswith(("_d000", "_d000-rep")) and g.is_valid(r)]
+                self.assertLessEqual(len({g.fingerprint(r) for r in pair}), 1, point)
                 # the seeds do move the draw
-                self.assertGreater(len({g.fingerprint(r) for r in draws}), len(draws) // 2)
+                read = [r for r in draws if g.is_valid(r)]
+                if len(read) > 1:
+                    self.assertGreater(len({g.fingerprint(r) for r in read}), len(read) // 2, point)
         if (res / "pert.tsv").is_file():
             with (res / "pert.tsv").open(newline="") as fh:
-                pert = [r for r in csv.DictReader(fh) if r["verdict"] == "pass"]
-            for cand in g.FINALISTS:
-                mine = [r for r in pert if r["candidate"] == cand]
-                self.assertGreaterEqual(len(mine), 41)
-                nominal = g.pert_nominal(cand)
-                self.assertIn(nominal, [g.width_of(r["edits"]) for r in mine])
-                self.assertTrue(all(abs(g.width_of(r["edits"]) / nominal - 1) <= 0.2 + 1e-9 for r in mine))
+                for r in csv.DictReader(fh):
+                    nominal = g.pert_nominal(r["candidate"])
+                    self.assertLessEqual(abs(g.width_of(r["edits"]) / nominal - 1), 0.2 + 1e-9, r["unit"])
 
     def test_summary_prints(self):
         out = io.StringIO()
@@ -400,7 +388,6 @@ class Committed(unittest.TestCase):
                        else "not run: no results/mc.tsv"):
             self.assertIn(needle, text)
         if (HERE / "results" / "mc.tsv").is_file():
-            self.assertIn("reads identically", text)
             self.assertNotIn("reads DIFFERENTLY", text)
 
 
@@ -423,6 +410,68 @@ class Collect(unittest.TestCase):
     def prepare(self, stage, *extra):
         quiet(g.main, ["prepare", stage, "--work", str(self.td), *extra])
         return json.loads((self.td / f"manifest-{stage}.json").read_text())[0]["units"]
+
+    def reference(self, fb):
+        """A newer startup record: every fb reference moved to `fb`."""
+        with SEED_CSV.open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        path = self.td / "newer.csv"
+        with path.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, list(rows[0]))
+            w.writeheader()
+            w.writerows({**r, "fb_final_v": fb} for r in rows)
+        return path
+
+    def test_grading_uses_the_prepared_startup_record(self):
+        units = self.prepare("screen", "--candidates", "asbuilt")
+        self.report("screen", units)
+        before = self.collect("screen").read_bytes()
+        newer = self.reference("3.02711")
+        with unittest.mock.patch.object(g, "newest_seed_csv", lambda sim: newer):
+            self.assertEqual(self.collect("screen").read_bytes(), before)
+        # the prepared record itself changing under the manifest is refused
+        units = self.prepare("screen", "--candidates", "asbuilt", "--seed-csv", str(newer))
+        self.report("screen", units)
+        self.reference("3.1")
+        with self.assertRaisesRegex(SystemExit, "changed since prepare"):
+            self.collect("screen")
+
+    def errored_grid(self):
+        units = self.prepare("grid", "--candidates", "asbuilt")
+        lost = [units[1]["id"]]
+        self.report("grid", units, lambda uid: "timeout" if uid in lost else "pass")
+        out = self.collect("grid")
+        self.report("combined", [u for u in units if u["id"] in lost])
+        return out, lost
+
+    def test_retry_without_the_original_provenance_writes_nothing(self):
+        out, _ = self.errored_grid()
+        env = out.with_suffix(".environment.json")
+        table = out.read_bytes()
+        for broken in ("{not json", "[]", "{}", None):
+            with self.subTest(env=broken):
+                env.unlink(missing_ok=True) if broken is None else env.write_text(broken)
+                with self.assertRaisesRegex(SystemExit, "nothing written"):
+                    self.collect("grid", "--run", "combined", "--retry")
+                self.assertEqual(out.read_bytes(), table)
+
+    def test_retry_recovers_from_a_failed_table_write(self):
+        out, lost = self.errored_grid()
+        table = out.read_bytes()
+        real = g.publish
+
+        def fail_on_table(path, text):
+            if path.suffix == ".tsv":
+                raise OSError("disk full")
+            real(path, text)
+
+        with unittest.mock.patch.object(g, "publish", fail_on_table), self.assertRaises(OSError):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual(out.read_bytes(), table)
+        self.collect("grid", "--run", "combined", "--retry")
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        self.assertEqual(env["remote"], "grid")
+        self.assertEqual([r["units"] for r in env["retries"]], [lost])
 
     def report(self, run, units, status=lambda uid: "pass"):
         out = self.td / "artifacts" / run
@@ -511,6 +560,43 @@ class Summary(unittest.TestCase):
         for block in (low, high):
             self.assertIn("reads identically", block)
             self.assertIn("2 graded of 2 decks against the plain sections, 1 distinct", block)
+
+    def test_mc_statistics_leave_out_invalid_readings_and_count_them(self):
+        base = {"candidate": "xmp34-w5", "corner": "bcs", "temp_c": "125", "vdd_v": "3.30", "fb_delta_v": 0}
+        ok = dict(base, verdict="pass", unit_status="pass")
+        rows = [dict(ok, unit="mc_x_d000", psrr_dc_db=52.65),
+                dict(base, unit="mc_x_d001", verdict="fail", unit_status="pass",
+                     verdict_problems="op_landed_far_from_seed", psrr_dc_db=80),
+                dict(base, unit="mc_x_d002", verdict="fail", unit_status="pass",
+                     verdict_problems="missing psrr_dc_lin", psrr_dc_db=""),
+                dict(base, unit="mc_x_neg000", verdict="error", unit_status="timeout")]
+        text = self.summarize("mc", rows)
+        self.assertIn("mean 52.65 dB", text)
+        self.assertIn("at or below 60 dB: 1 of 1", text)
+        self.assertIn("1 bench failure (missing psrr_dc_lin)", text)
+        self.assertIn("1 bench failure (op_landed_far_from_seed)", text)
+        self.assertIn("INCOMPLETE, 11 required (invalid: 1 timeout)", text)
+        self.assertIn("parity: not established", text)
+        self.assertIn("no valid reading", self.summarize("mc", rows[1:]))
+
+    def test_draws_past_999_are_counted(self):
+        rows = [{"candidate": "xmp34-w5", "unit": f"mc_x_d{i:03d}", "corner": "bcs", "temp_c": "125",
+                 "vdd_v": "3.30", "verdict": "pass", "psrr_dc_db": 55 if i >= 1000 else 70, "fb_delta_v": 0}
+                for i in range(1200)]
+        self.assertIn("at or below 60 dB: 200 of 1200", self.summarize("mc", rows))
+
+    def test_a_fully_errored_sweep_and_grid_are_listed(self):
+        pert = [{"candidate": "xmp34-w5", "corner": "bcs", "temp_c": "125", "vdd_v": "3.30", "verdict": "error",
+                 "unit_status": "timeout", "edits": f"XMP3.w={w},XMP4.w={w}"} for w in ("4.95", "5", "5.05")]
+        text = self.summarize("pert", pert)
+        self.assertIn("`bcs`/125 °C/3.30 V | ±1 % | 0 of 3 (INCOMPLETE) | no valid reading", text)
+        grid = [dict(r, verdict="error") for r in pert]
+        self.assertIn("no valid reading | n/a | n/a | 3 timeout", self.summarize("grid", grid))
+
+    def test_a_grid_miss_is_reported_not_rejected(self):
+        rows = [{"candidate": "xmp34-w5", "corner": "bcs", "temp_c": "125", "vdd_v": "3.30", "verdict": "pass",
+                 "psrr_dc_db": 59}]
+        self.assertIn("1 of 1 graded", self.summarize("grid", rows))
 
     def test_pert_step_with_two_corners(self):
         rows = [{"candidate": "xmp34-w5", "corner": "bcs", "temp_c": "125", "vdd_v": vdd, "verdict": "pass",

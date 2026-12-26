@@ -372,10 +372,13 @@ owns the stability qualification.
 source sim/env.sh
 W=$(mktemp -d)
 S=sim/closed-loop-psrr/screen/gen_screen.py
-python3 $S prepare screen --work "$W"
-python3 $S prepare grid   --work "$W"
-python3 $S prepare pert   --work "$W" --corner bcs:125:2.97 --corner bcs:125:3.30 --corner bcs:125:3.63 --step-pct 1 --span-pct 20
-python3 $S prepare mc     --work "$W" --corner bcs:125:2.97 --corner bcs:125:3.30 --n 200
+# The committed runs' startup record. `prepare` notes it in the manifest and
+# `collect` grades against it; a retry must use the same one.
+SEED=sim/closed-loop-startup/records/20261118-082945-3e600d97.csv
+python3 $S prepare screen --work "$W" --seed-csv $SEED
+python3 $S prepare grid   --work "$W" --seed-csv $SEED
+python3 $S prepare pert   --work "$W" --seed-csv $SEED --corner bcs:125:2.97 --corner bcs:125:3.30 --corner bcs:125:3.63 --step-pct 1 --span-pct 20
+python3 $S prepare mc     --work "$W" --seed-csv $SEED --corner bcs:125:2.97 --corner bcs:125:3.30 --n 200
 python3 $S check-decks "$W"
 run() {
   ( cd "$W" && klt sim request-$1.json --backend batch --wait-for-capacity 600 \

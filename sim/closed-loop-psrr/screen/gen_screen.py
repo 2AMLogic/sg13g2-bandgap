@@ -57,7 +57,9 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import json
+import math
 import os
 import re
 import statistics
@@ -78,6 +80,9 @@ from seed_deck import (  # noqa: E402
 TEMPLATE = PSRR / "testbench" / "closed_loop_psrr.body.spice.tmpl"
 AMP_NETLIST = REPO / "design" / "netlist" / "bandgap_amp.spice"
 STARTUP_NETLIST = REPO / "design" / "netlist" / "bandgap_startup.spice"
+#: The as-built record the control is compared with: the one the screen cites,
+#: not the newest, so a later record (#638's) does not move the comparison.
+CONTROL_RECORD = PSRR / "records" / "20261224-193044-632df2cd.csv"
 PDK = "ihp-sg13g2"
 PROCESS, TEMPS, VDDS = ("typ", "bcs", "wcs", "sf", "fs"), (-40, 27, 125), (2.97, 3.30, 3.63)
 #: The amplifier's instances as design/netlist/bandgap_amp.spice names them.
@@ -93,6 +98,9 @@ ANALYSIS = ".ac dec 30 1 1e9"
 UNIT_TIMEOUT_S = 300
 SPEC_LIMIT_DB = 60.0
 STAGES = ("screen", "grid", "pert", "mc")
+#: Unit ids of the seeded draws and of the negative control's seeded decks
+#: (`d{draw:03d}` is at least three digits, more from draw 1000 on).
+DRAW_ID, NEG_ID = re.compile(r"_d\d{3,}$"), re.compile(r"_neg\d{3,}$")
 
 #: name -> "DEV.param=<um>[,...]" (widths/lengths in um; "" is the as-built amp).
 #: Stage-1 candidates: c81f1450's table, then the width points added here to
@@ -375,8 +383,16 @@ def stage_units(a: argparse.Namespace) -> list[dict]:
     return units
 
 
-def batch_context(batch_pdk_root: str) -> dict:
-    seed_csv = str(newest_seed_csv(SIM))
+def seed_identity(path: Path) -> dict:
+    """The startup record a run is seeded from and graded against: its path
+    (relative to sim/ when under it) and digest."""
+    path = path.resolve()
+    name = path.relative_to(SIM).as_posix() if path.is_relative_to(SIM) else str(path)
+    return {"name": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def batch_context(batch_pdk_root: str, seed_csv: str | None = None) -> dict:
+    seed_csv = str(seed_csv or newest_seed_csv(SIM))
     return {"seeds": load_seeds(seed_csv), "seed_csv": seed_csv,
             "msense_w": read_msense_width(STARTUP_NETLIST),
             "osdi_dir": f"{batch_pdk_root}/{PDK}/libs.tech/ngspice/osdi",
@@ -386,7 +402,8 @@ def batch_context(batch_pdk_root: str) -> dict:
 def prepare(a: argparse.Namespace) -> None:
     work = Path(a.work).resolve()
     (work / "decks").mkdir(parents=True, exist_ok=True)
-    ctx = batch_context(a.batch_pdk_root)
+    ctx = batch_context(a.batch_pdk_root, a.seed_csv)
+    reference = seed_identity(Path(ctx["seed_csv"]))
     units = stage_units(a)
     manifest, groups = [], {}
     for u in units:
@@ -416,6 +433,7 @@ def prepare(a: argparse.Namespace) -> None:
                "batch": {"provision_script_path": a.provision, "capacity_wait_s": a.capacity_wait_s}}
         (work / f"request-{stem}.json").write_text(json.dumps(req, indent=2) + "\n")
         manifest.append({"request": f"request-{stem}.json", "stem": stem, "ids": [u["id"] for u in members],
+                         "seed_csv": reference,
                          "units": [{k: u[k] for k in ("id", "cand", "spec", "corner", "temp", "vdd", "tag",
                                                         "mismatch", "rndseed", "deck", "deck_sha256")}
                                    for u in members]})
@@ -486,6 +504,40 @@ def binding_problems(spec: dict, unit: dict, deck: Path, log_bytes: bytes) -> li
     return problems
 
 
+def prepared_reference(manifest: list) -> tuple[dict, dict]:
+    """(identity, rows) of the startup record `prepare` used -- never the
+    newest one at collection time, which may have moved."""
+    ref = manifest[0].get("seed_csv")
+    if not ref:
+        raise SystemExit("gen_screen.py: the manifest names no startup record -- re-run prepare")
+    path = SIM / ref["name"]
+    if not path.is_file() or seed_identity(path)["sha256"] != ref["sha256"]:
+        raise SystemExit(f"gen_screen.py: startup record {ref['name']} is missing or changed since prepare "
+                         "-- nothing written")
+    return ref, load_seeds(str(path))
+
+
+def original_stamp(env_path: Path, reference: dict) -> dict:
+    """The first run's provenance, validated before a retry replaces a row."""
+    try:
+        stamp = json.loads(env_path.read_text())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"gen_screen.py: --retry needs the original run's {env_path}: {exc} -- nothing written")
+    if not (isinstance(stamp, dict) and stamp.get("remote") and isinstance(stamp.get("retries", []), list)):
+        raise SystemExit(f"gen_screen.py: {env_path} does not identify the original run -- nothing written")
+    if stamp.get("seed_csv", reference) != reference:
+        raise SystemExit(f"gen_screen.py: the original rows were graded against {stamp['seed_csv']}, not "
+                         f"{reference}; prepare with --seed-csv -- nothing written")
+    return stamp
+
+
+def publish(path: Path, text: str) -> None:
+    """Whole-file replace: a failed write leaves the previous file."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, newline="")
+    os.replace(tmp, path)
+
+
 def retry_base(path: Path, manifest: list) -> list[dict]:
     """The rows a retry overlays: the same decks as the prepared stage."""
     if not path.is_file():
@@ -505,7 +557,9 @@ def collect(a: argparse.Namespace) -> None:
     wanted = {r["unit"] for r in base if r["unit_status"] != "pass"}
     if a.retry and not wanted:
         raise SystemExit(f"gen_screen.py: {out} has no errored row to retry")
-    seed_rows = load_seeds(str(newest_seed_csv(SIM)))
+    reference, seed_rows = prepared_reference(manifest)
+    env_path = out.with_suffix(".environment.json")
+    original = original_stamp(env_path, reference) if a.retry else None
     rows, missing, refused, env = [], [], [], None
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
@@ -554,17 +608,23 @@ def collect(a: argparse.Namespace) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
     table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
-    with out.open("w", newline="") as fh:
-        fh.write(",".join(ROWS) + "\n")
-        csv.writer(fh, lineterminator="\n").writerows(table)
-    env_path = out.with_suffix(".environment.json")
+    buf = io.StringIO()
+    buf.write(",".join(ROWS) + "\n")
+    csv.writer(buf, lineterminator="\n").writerows(table)
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
     if a.retry:  # the original run's stamp stays; say which run replaced which rows
-        original = json.loads(env_path.read_text()) if env_path.is_file() else {}
-        original.setdefault("retries", []).append({**stamp, "units": [r["unit"] for r in rows]})
-        stamp = original
-    env_path.write_text(json.dumps(stamp, indent=2, sort_keys=True) + "\n")
+        # Provenance is published before the table, so a failure between the two
+        # leaves the errored rows in place to retry. An entry recorded against
+        # the table as it still is was never applied: drop it.
+        base_sha = hashlib.sha256(out.read_bytes()).hexdigest()
+        retries = [r for r in original.get("retries", []) if r.get("base_sha256") != base_sha]
+        retries.append({**stamp, "units": [r["unit"] for r in rows], "base_sha256": base_sha})
+        stamp = {**original, "retries": retries}
+    else:
+        stamp["seed_csv"] = reference
+    publish(env_path, json.dumps(stamp, indent=2, sort_keys=True) + "\n")
+    publish(out, buf.getvalue())
     bad = [r for r in rows if r["unit_status"] != "pass"]
     what = f"replaced {len(rows)} of {len(table)} rows in" if a.retry else f"wrote {len(rows)} rows ->"
     print(f"{what} {out} ({len(bad)} engine failures)")
@@ -610,6 +670,25 @@ def fingerprint(row: dict) -> tuple:
     return tuple(row.get(k) for k in READING)
 
 
+def is_valid(row: dict) -> bool:
+    """A reading that may enter a statistic: the bench verdict passed (it
+    carries no spec limit, so a miss passes) and the number is finite."""
+    return row["verdict"] == "pass" and math.isfinite(fnum(row, "psrr_dc_db"))
+
+
+def failure_kind(row: dict) -> str:
+    if row["verdict"] == "error":
+        return "timeout" if row.get("unit_status") == "timeout" else "engine error"
+    if row["verdict"] != "pass":
+        return f"bench failure ({row.get('verdict_problems') or 'unspecified'})"
+    return "no finite reading"
+
+
+def failures(rows: list[dict]) -> str:
+    kinds = [failure_kind(r) for r in rows if not is_valid(r)]
+    return ", ".join(f"{kinds.count(k)} {k}" for k in sorted(set(kinds))) or "none"
+
+
 def tally(rows: list[dict]) -> dict:
     return {v: sum(r["verdict"] == v for r in rows) for v in sorted({r["verdict"] for r in rows})}
 
@@ -639,15 +718,15 @@ def pert_nominal(cand: str) -> float:
 def pert_at(rows: list[dict], cand: str, corner: tuple, value: float) -> float:
     hit = [r for r in rows if r["candidate"] == cand and (r["corner"], r["temp_c"], r["vdd_v"]) == corner
            and abs(width_of(r["edits"]) - value) < 1e-6]
-    return fnum(hit[0], "psrr_dc_db") if hit else math_nan()
+    return fnum(hit[0], "psrr_dc_db") if hit and is_valid(hit[0]) else math_nan()
 
 
-def newest_record_csv(exp: Path) -> Path | None:
-    """The experiment's newest primary record CSV (the companion-filtered,
-    filename-ordered lookup the harness runners use, issue #739/#836)."""
-    cands = sorted(p for p in (exp / "records").glob("*.csv")
-                   if "-tc.csv" not in p.name and "-boxtc.csv" not in p.name and "-vs-schematic" not in p.name)
-    return cands[-1] if cands else None
+def pert_cell(rows: list[dict], cand: str, corner: tuple, value: float) -> str:
+    hit = [r for r in rows if r["candidate"] == cand and (r["corner"], r["temp_c"], r["vdd_v"]) == corner
+           and abs(width_of(r["edits"]) - value) < 1e-6]
+    if not hit:
+        return "n/a"
+    return f"{fnum(hit[0], 'psrr_dc_db'):.2f}" if is_valid(hit[0]) else failure_kind(hit[0]).split(" (")[0]
 
 
 def summary(a: argparse.Namespace) -> None:
@@ -662,34 +741,45 @@ def summary(a: argparse.Namespace) -> None:
             for corner, temp, vdd in SCREEN_CORNERS:
                 hit = [r for r in rows if r["candidate"] == cand and r["corner"] == corner
                        and r["temp_c"] == str(temp) and r["vdd_v"] == f"{vdd:.2f}"]
-                cells.append(f"{fnum(hit[0], 'psrr_dc_db'):.2f}" if hit else "n/a")
+                if not hit:
+                    cells.append("n/a")
+                elif is_valid(hit[0]):
+                    cells.append(f"{fnum(hit[0], 'psrr_dc_db'):.2f}")
+                elif math.isfinite(fnum(hit[0], "psrr_dc_db")) and hit[0]["verdict"] == "fail":
+                    cells.append(f"{fnum(hit[0], 'psrr_dc_db'):.2f} †")
+                else:
+                    cells.append(failure_kind(hit[0]))
             print(f"| `{cand}` | {CANDIDATES[cand] or 'as built'} | " + " | ".join(cells) + " |")
+        print(f"\n† not a valid reading (bench failure). Invalid stage-1 decks: {failures(rows)}")
         print(f"\nverdicts over all stage-1 decks: {tally(rows)}; amp-card check: "
               f"{sum(r['amp_cards_ok'] == '1' for r in rows)}/{len(rows)} decks clean")
     if (res / "grid.tsv").is_file():
         rows = read(res / "grid.tsv")
         print("\n## 45-point grids\n")
-        print("| candidate | points | at or below 60 dB | worst corner | worst PSRR @ DC (dB) | margin over 60 dB (dB) | verdicts |")
+        print("| candidate | points | at or below 60 dB | worst corner | worst PSRR @ DC (dB) | margin over 60 dB (dB) | invalid points |")
         print("|---|---:|---:|---|---:|---:|---|")
-        # An errored deck's partial numbers are not evidence: its row is
-        # counted, its reading is not.
-        graded = [r for r in rows if r["verdict"] != "error"]
+        # Only valid readings are graded; the other rows are counted by cause.
+        graded = [r for r in rows if is_valid(r)]
         for cand in dict.fromkeys(r["candidate"] for r in rows):
             mine = [r for r in graded if r["candidate"] == cand]
             allrows = [r for r in rows if r["candidate"] == cand]
-            worst = min(mine, key=lambda r: fnum(r, "psrr_dc_db"))
-            w = fnum(worst, "psrr_dc_db")
-            print(f"| `{cand}` | {len(allrows)} ({tally(allrows).get('error', 0)} errored) | "
+            if mine:
+                worst = min(mine, key=lambda r: fnum(r, "psrr_dc_db"))
+                w = fnum(worst, "psrr_dc_db")
+                cells = (f"`{worst['corner']}`/{worst['temp_c']} °C/{worst['vdd_v']} V | {w:.5f} | "
+                         f"{w - SPEC_LIMIT_DB:+.5f}")
+            else:
+                cells = "no valid reading | n/a | n/a"
+            print(f"| `{cand}` | {len(allrows)} | "
                   f"{sum(fnum(r, 'psrr_dc_db') <= SPEC_LIMIT_DB for r in mine)} of {len(mine)} graded | "
-                  f"`{worst['corner']}`/{worst['temp_c']} °C/{worst['vdd_v']} V | {w:.5f} | {w - SPEC_LIMIT_DB:+.5f} | "
-                  f"{tally(allrows)} |")
+                  f"{cells} | {failures(allrows)} |")
         print("\nPer-point DC PSRR (dB), worst five per candidate:\n")
         for cand in dict.fromkeys(r["candidate"] for r in rows):
             mine = sorted((r for r in graded if r["candidate"] == cand), key=lambda r: fnum(r, "psrr_dc_db"))
             print(f"- `{cand}`: " + "; ".join(f"`{r['corner']}`/{r['temp_c']} °C/{r['vdd_v']} V {fnum(r, 'psrr_dc_db'):.3f}"
                                             for r in mine[:5]))
-        baseline = newest_record_csv(PSRR)
-        if baseline:
+        baseline = CONTROL_RECORD
+        if baseline.is_file():
             with baseline.open(newline="") as fh:
                 ref = {(r["corner_label"], r["temp_c"], r["vdd_v"]): r for r in csv.DictReader(fh)}
             mine = {(r["corner"], r["temp_c"], r["vdd_v"]): r for r in graded if r["candidate"] == "asbuilt"}
@@ -705,7 +795,7 @@ def summary(a: argparse.Namespace) -> None:
         if not (res / f"{stage}.tsv").is_file():
             print(f"\n## {title}\n\nnot run: no results/{stage}.tsv\n")
     if (res / "pert.tsv").is_file():
-        rows = [r for r in read(res / "pert.tsv") if r["verdict"] != "error"]
+        rows = read(res / "pert.tsv")  # errored sweeps stay listed
         print("\n## Changed-size perturbation\n")
         print("PSRR @ DC (dB) at offsets of the finalist's one changed size from its nominal, in steps of "
               f"{pert_step(rows):g} %:\n")
@@ -714,12 +804,12 @@ def summary(a: argparse.Namespace) -> None:
         for cand in dict.fromkeys(r["candidate"] for r in rows):
             nominal = pert_nominal(cand)
             for corner in dict.fromkeys((r["corner"], r["temp_c"], r["vdd_v"]) for r in rows if r["candidate"] == cand):
-                cells = [f"{pert_at(rows, cand, corner, nominal * (1 + k / 100)):.2f}" for k in OFFSETS]
+                cells = [pert_cell(rows, cand, corner, nominal * (1 + k / 100)) for k in OFFSETS]
                 ch = CHANGED[cand]
                 print(f"| `{cand}` | {ch[0]} of {', '.join(ch[1])} | {nominal:g} | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | "
                       + " | ".join(cells) + " |")
         print("\nSpread per window around the nominal (all steps inside the window):\n")
-        print("| candidate | corner | window | steps | PSRR min–max (dB) | at or below 60 dB | verdicts |")
+        print("| candidate | corner | window | valid steps | PSRR min–max (dB) | at or below 60 dB | invalid steps |")
         print("|---|---|---:|---:|---|---:|---|")
         for cand in dict.fromkeys(r["candidate"] for r in rows):
             for corner in dict.fromkeys((r["corner"], r["temp_c"], r["vdd_v"]) for r in rows if r["candidate"] == cand):
@@ -727,9 +817,12 @@ def summary(a: argparse.Namespace) -> None:
                 nominal = pert_nominal(cand)
                 for window in WINDOWS:
                     inside = [r for r in mine if abs(width_of(r["edits"]) / nominal - 1) <= window / 100 + 1e-9]
-                    vals = [fnum(r, "psrr_dc_db") for r in inside]
-                    print(f"| `{cand}` | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | ±{window:g} % | {len(inside)} | "
-                          f"{min(vals):.2f}–{max(vals):.2f} | {sum(v <= SPEC_LIMIT_DB for v in vals)} | {tally(inside)} |")
+                    vals = [fnum(r, "psrr_dc_db") for r in inside if is_valid(r)]
+                    span = f"{min(vals):.2f}–{max(vals):.2f}" if vals else "no valid reading"
+                    short = "" if len(vals) == len(inside) else " (INCOMPLETE)"
+                    print(f"| `{cand}` | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | ±{window:g} % | "
+                          f"{len(vals)} of {len(inside)}{short} | {span} | "
+                          f"{sum(v <= SPEC_LIMIT_DB for v in vals)} | {failures(inside)} |")
     if (res / "mc.tsv").is_file():
         print("\n## Seeded mismatch draws\n")
         mc_summary(read(res / "mc.tsv"))
@@ -742,15 +835,17 @@ def mc_summary(rows: list[dict]) -> None:
     for r in rows:
         groups.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), []).append(r)
     for (cand, corner, temp, vdd), mine in groups.items():
-        draws = [r for r in mine if re.search(r"_d\d{3}$", r["unit"])]
-        graded = [r for r in draws if r["verdict"] != "error"]
+        draws = [r for r in mine if DRAW_ID.search(r["unit"])]
+        graded = [r for r in draws if is_valid(r)]
         vals = [fnum(r, "psrr_dc_db") for r in graded]
         print(f"### `{cand}` at `{corner}`/{temp} °C/{vdd} V\n")
         if draws:
             first = draws[0]
-            print(f"- draws: N = {len(vals)} graded of {len(draws)} ({len(draws) - len(vals)} errored), "
+            print(f"- draws: N = {len(vals)} graded of {len(draws)} (invalid: {failures(draws)}), "
                   f"seeds {first['seed']}–{draws[-1]['seed']} (`.options rndseed={first['seed']} + i`), "
                   f"sections `{first['hbt_section']}` / `{first['mos_section']}` / `{first['res_section']}`")
+        if draws and not vals:
+            print("- PSRR @ DC over the draws: no valid reading")
         if vals:
             q = statistics.quantiles(vals, n=100) if len(vals) > 1 else [vals[0]] * 99
             sd = f"{statistics.stdev(vals):.2f} dB" if len(vals) > 1 else "n/a"
@@ -758,21 +853,23 @@ def mc_summary(rows: list[dict]) -> None:
                   f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB, max {max(vals):.2f} dB, "
                   f"5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
             print(f"- draws at or below 60 dB: {sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}; "
-                  f"verdicts {tally(graded)}; max |fb_op − fb_ref| "
-                  f"{max(fnum(r, 'fb_delta_v') for r in graded):.4f} V")
+                  f"verdicts over all draws {tally(draws)}; max |fb_op − fb_ref| "
+                  f"{max((d for r in graded if math.isfinite(d := fnum(r, 'fb_delta_v'))), default=math.nan):.4f} V")
         # Parity and the negative control compare the graded readings, not
         # the streams: ngspice stamps each analysis with the wall clock.
         pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
-        if len(pair) == 2 and all(r["verdict"] != "error" for r in pair):
+        if len(pair) == 2 and all(is_valid(r) for r in pair):
             same = fingerprint(pair[0]) == fingerprint(pair[1])
             print(f"- parity: draw 0 under a second unit id reads {'identically' if same else 'DIFFERENTLY'}")
         else:
-            print("- parity: not established (draw 0 or its duplicate is missing or errored)")
-        neg = [r for r in mine if re.search(r"_neg\d{3}$|_plain$", r["unit"])]
-        ran = [r for r in neg if r["verdict"] != "error"]
+            print("- parity: not established (draw 0 or its duplicate is missing or invalid)")
+        neg = [r for r in mine if NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")]
+        ran = [r for r in neg if is_valid(r)]
         plain = [r for r in ran if r["unit"].endswith("_plain")]
         line = (f"- negative control: {len(ran)} graded of {len(neg)} decks against the plain sections, "
                 f"{len({fingerprint(r) for r in ran})} distinct readings (must be 1)")
+        if len(ran) < NEGCTRL_DRAWS + 1:
+            line += f"; INCOMPLETE, {NEGCTRL_DRAWS + 1} required (invalid: {failures(neg)})"
         if plain:
             line += f"; deterministic value here {fnum(plain[0], 'psrr_dc_db'):.5f} dB"
         print(line + "\n")
@@ -818,6 +915,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--span-pct", type=float, default=20.0, help="pert: half-range, %% of the nominal")
     p.add_argument("--n", type=int, default=200, help="mc: mismatch draws per corner")
     p.add_argument("--seed", type=int, default=20261225, help="mc: first `.options rndseed`")
+    p.add_argument("--seed-csv", default=None, help="startup record to seed from and grade against "
+                   "(default: the newest)")
     p.add_argument("--batch-pdk-root", default=os.environ.get("KLT_SIM_BATCH_PDK_ROOT", "/opt/pdk"))
     p.add_argument("--provision", default=os.path.expanduser(os.environ.get(
         "KLT_BATCH_PROVISION_SCRIPT", "~/GitHub/2am/infra/aws/batch-fleet-provision.sh")))
