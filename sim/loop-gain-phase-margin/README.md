@@ -523,6 +523,28 @@ characterization (a code × corner grid, not a PVT grid).
 the fleet (one `klt sim --backend batch` request per PVT point, because the
 `.nodeset` seed is per point).
 
+### Solve-invariance test (issue #970)
+
+The gate above cannot tell a corrupted solve from a real narrow feature of
+the circuit, and on the committed amplifier (XMN1-4 `40u l=4u`) it rejects
+`wcs`/125 °C/2.97 V for the second reason: that response has a transmission
+zero 54 dB deep at 15.6 MHz, so `ripple_db` reads 12.67 dB on the `dec 30`
+grid. [`invariance/`](invariance/README.md) is the study that shows this,
+with a companion tool, [`tools/solve_quality_invariance.py`](tools/solve_quality_invariance.py):
+it re-solves a rejected deck under KLU, without the 1e9 H `Lbreak`, and with
+sensing-only sources added, and calls the response **invariant** when all
+three agree with it over 1 Hz–200 MHz. The rejected solve is invariant (its
+margin, 11.2° at 11.74 MHz, moves by 0.007°; the closed loop rings at the
+same frequency and decays), while the #271 anchor is not (36.30° under
+SPARSE + Lbreak, 95.49° under every remedy). Two findings to read this
+README's older numbers by: the corruption is specific to SPARSE 1.3 on the
+1e9 H matrix, and a SPARSE + Lbreak sweep is not evidence above 200 MHz (the
+anchor's −21.59 dB "notch" at 584 MHz is that noise; the real notch there is
+−0.69 dB at 46.4 MHz). The tool does **not** change the gate: publishing a
+`rejected-invariant` margin is [DR-0018](../../spec/decision-records/0018-loop-gain-solve-invariance.md),
+proposed and awaiting operator ratification. Until then the point is
+inconclusive here, exactly as before.
+
 ### Why criterion #2 has a guard band (issue #146)
 
 This design's resonant gain notch (see "Multiple 0 dB crossings" above)
