@@ -496,6 +496,49 @@ class RunScript(unittest.TestCase):
             self.assertIn(f"* marked vref {winner}\n", (out / "readout_nominal_d0.spice").read_text())
 
 
+    def test_ngspice_cannot_see_files_in_the_destination_or_the_callers_cwd(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (td / name).write_text("")
+            out = td / "out"
+            out.mkdir()
+            shadow = "sg13g2_hbt_mod_mismatch.lib"
+            for d in (out, td):
+                (d / shadow).write_text("* a model file that must not reach the solve\n")
+            # A stand-in ngspice that lists its working directory into the log, then fails.
+            (td / "ngspice").write_text("#!/bin/sh\nls -A\nexit 1\n")
+            (td / "ngspice").chmod(0o755)
+            template = td / "tb.tmpl"
+            template.write_text(SYNTHETIC)
+            # Relative PDK and output paths must survive the change of directory.
+            env = {**os.environ, "PDK_ROOT": ".", "SG13G2_OSDI_DIR": ".", "NGSPICE": str(td / "ngspice")}
+            r = subprocess.run(["bash", str(HERE / "run_readout.sh"), "nominal", "0", "--template",
+                                str(template), "--seed-csv", str(SEED_CSV), "-o", "out"],
+                               cwd=td, env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual((out / "readout_nominal_d0.log").read_text().split(),
+                             ["readout_nominal_d0.spice"])
+            self.assertIn(f"pre_osdi {td.resolve()}/psp103.osdi", (out / "readout_nominal_d0.spice").read_text())
+
+    def test_refuses_an_osdi_path_with_whitespace_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            osdi = td / "IHP PDK"
+            osdi.mkdir()
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (osdi / name).write_text("")
+            env = {**os.environ, "PDK_ROOT": tmp, "SG13G2_OSDI_DIR": str(osdi), "NGSPICE": "false"}
+            r = subprocess.run(["bash", str(HERE / "run_readout.sh"), "nominal", "0", "-o", str(td / "out")],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 3, r.stderr)
+            self.assertIn("whitespace", r.stderr)
+            self.assertFalse((td / "out").exists())
+            with self.assertRaisesRegex(SystemExit, "whitespace"):
+                run_main(["render", "nominal", "--draw", "0", "-o", str(td / "deck.spice"),
+                          "--pdk-root", tmp, "--osdi-dir", str(osdi)])
+
+
 class CommittedResults(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

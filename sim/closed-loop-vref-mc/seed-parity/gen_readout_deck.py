@@ -302,6 +302,9 @@ def cmd_render(a: argparse.Namespace) -> None:
     pdk_root = a.pdk_root.rstrip("/")
     osdi_dir = (a.osdi_dir or os.environ.get("SG13G2_OSDI_DIR")
                 or f"{pdk_root}/{a.pdk}/libs.tech/ngspice/osdi").rstrip("/")
+    if re.search(r"\s", osdi_dir):
+        raise SystemExit(f"render: the OSDI directory {osdi_dir!r} holds whitespace, which ngspice's "
+                         "pre_osdi cannot load -- set SG13G2_OSDI_DIR or --osdi-dir to a path without it")
     seed_csv = Path(a.seed_csv or newest_seed_csv(REPO_ROOT / "sim"))
     msense_w = a.msense_w or read_msense_width(REPO_ROOT / STARTUP_NETLIST)
     dut_sha = a.dut_sha or dut_sha_of(seed_csv)

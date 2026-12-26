@@ -14,7 +14,8 @@
 # already hold any file of this point and draw, so a failed run can never be read beside an older
 # run's results; use another DIR for a retry or for another tree. The deck file is created
 # exclusively before anything is written, so of two concurrent calls only one gets the directory
-# (the other exits 4). DIR receives:
+# (the other exits 4). ngspice itself runs in a fresh temp dir holding only a copy of the deck,
+# so nothing else in DIR (or the caller's cwd) can shadow a PDK model file. DIR receives:
 #
 #   readout_<point>_d<draw>.spice            the deck that ran
 #   readout_<point>_d<draw>.log              ngspice's raw output
@@ -26,7 +27,8 @@
 #   python3 sim/closed-loop-vref-mc/seed-parity/gen_readout_deck.py compare A.readout.csv B.readout.csv
 #
 # Environment: PDK_ROOT (source sim/env.sh), with sim/tools/build-osdi.sh's OSDI models built;
-# ngspice on PATH (or NGSPICE=/path/to/ngspice). No klt, no fleet access.
+# ngspice on PATH (or NGSPICE=/path/to/ngspice). No klt, no fleet access. The OSDI directory's
+# path (SG13G2_OSDI_DIR) must hold no whitespace (exit 3).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -63,17 +65,26 @@ fi
 : "${PDK_ROOT:?set PDK_ROOT to an open_pdks-shaped IHP-Open-PDK install (source sim/env.sh)}"
 PDK="${PDK:-ihp-sg13g2}"
 OSDI_DIR="${SG13G2_OSDI_DIR:-${PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi}"
+# ngspice splits a pre_osdi argument at a space, so the deck cannot name such a path.
+if [[ "${OSDI_DIR}" =~ [[:space:]] ]]; then
+  echo "run_readout.sh: the OSDI directory '${OSDI_DIR}' holds whitespace, which ngspice's pre_osdi cannot load -- after sourcing sim/env.sh, set SG13G2_OSDI_DIR to a path to the same binaries without it (e.g. a symlink)" >&2
+  exit 3
+fi
 if [[ ! -f "${OSDI_DIR}/psp103.osdi" || ! -f "${OSDI_DIR}/r3_cmc.osdi" ]]; then
   echo "run_readout.sh: OSDI models missing in ${OSDI_DIR} -- run sim/tools/build-osdi.sh" >&2
   exit 3
 fi
 NGSPICE="${NGSPICE:-ngspice}"
+# ngspice runs from another directory, so the deck's paths must be absolute.
+PDK_ROOT="$(cd "${PDK_ROOT}" && pwd)"
+OSDI_DIR="$(cd "${OSDI_DIR}" && pwd)"
 
 if [[ -z "${OUTDIR}" ]]; then
   OUTDIR="$(mktemp -d -t sg13g2-readout-XXXXXX)"
   echo "run_readout.sh: output dir ${OUTDIR}"
 fi
 mkdir -p "${OUTDIR}"
+OUTDIR="$(cd "${OUTDIR}" && pwd)"
 STEM="readout_${POINT}_d${DRAW}"
 for f in "${OUTDIR}/${STEM}".{spice,log,readout.csv,provenance.json}; do
   if [[ -e "${f}" ]]; then
@@ -90,7 +101,13 @@ fi
 python3 "${HERE}/gen_readout_deck.py" render "${POINT}" --draw "${DRAW}" --pdk "${PDK}" \
   --pdk-root "${PDK_ROOT}" --osdi-dir "${OSDI_DIR}" ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \
   -o "${OUTDIR}/${STEM}.spice"
-( cd "${OUTDIR}" && "${NGSPICE}" -b "${STEM}.spice" > "${STEM}.log" 2>&1 ) \
+# ngspice looks in its working directory first for a library's bare-filename .include (and for
+# .spiceinit), so it runs where there is nothing but a copy of the deck: a file in DIR must not
+# stand in for a model library the sidecar hashed.
+RUNDIR="$(mktemp -d -t sg13g2-readout-run-XXXXXX)"
+trap 'rm -rf "${RUNDIR}"' EXIT
+cp "${OUTDIR}/${STEM}.spice" "${RUNDIR}/"
+( cd "${RUNDIR}" && "${NGSPICE}" -b "${STEM}.spice" > "${OUTDIR}/${STEM}.log" 2>&1 ) \
   || { echo "run_readout.sh: ngspice failed (see ${OUTDIR}/${STEM}.log)" >&2; exit 1; }
 python3 "${HERE}/gen_readout_deck.py" parse --deck "${OUTDIR}/${STEM}.spice" \
   --log "${OUTDIR}/${STEM}.log" --provenance "${OUTDIR}/${STEM}.provenance.json" \

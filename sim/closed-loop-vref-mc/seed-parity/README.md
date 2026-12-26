@@ -38,6 +38,11 @@ OSDI models, and `ngspice`; no `klt` and no fleet access. `-o` defaults to a new
 temp dir. The script refuses a directory that already holds a file of the same
 point and draw, so give each tree (and each retry) its own.
 
+The OSDI directory's path must hold no whitespace: ngspice splits a `pre_osdi`
+argument at a space, and the script exits 3. If the PDK install sits under such
+a path, after sourcing `sim/env.sh` point `SG13G2_OSDI_DIR` at the same binaries
+through a path without one (for example a symlink to the `osdi` directory).
+
 What one run leaves in `-o`:
 
 | file | content |
@@ -58,7 +63,10 @@ What one run leaves in `-o`:
   `print` lines, it appends an `echo` of a fresh run identifier,
   `set numdgt=17` and one `print @<device>[<param>]` per device. Nothing above that block is changed, so the random draws and the
   `.op` are the campaign's.
-- [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once. It exits 4 if the
+- [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once, in a fresh temp
+  directory holding only a copy of the deck: ngspice looks in its working
+  directory first for a library's bare-filename `.include`, so a same-named file
+  there would replace the hashed model. It exits 4 if the
   output directory already holds, or another run has reserved, a file of that
   point and draw. `render` stops if it cannot identify and read every model
   library the deck reaches, so `pdk.libs_sha256` is never partial.
