@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Self-test of gen_readout_deck.py (issue #967). Stdlib only: no simulator, no PDK.
+
+Guards the device table and instance naming against a synthetic deck, the
+read-out block's placement (campaign deck unchanged, block after the campaign's
+own prints), the host-invariant deck hash, the log parser's refusal of a missing
+or unexpected value, the compare verdicts, and -- for every read-out committed
+under results/ -- that it is still bound to the frozen template it names: the
+re-rendered campaign deck's tokenized sha256, the (device, parameter) sequence,
+the record row its `.op` values reproduce, the control's seed-invariance and the
+mismatch draws' seed-dependence.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import csv
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[1] / "harness"))
+import gen_readout_deck as g  # noqa: E402
+
+SEED_CSV = g.REPO_ROOT / "sim/closed-loop-startup/records/20261118-082945-3e600d97.csv"
+TEMPLATE_IN_TREE = "sim/closed-loop-vref-mc/testbench/tb_closed_loop_vref_mc.spice.tmpl"
+# deck tree -> the fleet draws record whose nominal/negctrl rows its read-outs reproduce
+RECORDS = {
+    "b03b10b7": "sim/closed-loop-vref-mc/records/20261121-194338-b03b10b7-draws.csv",
+    "1d814893": "sim/closed-loop-vref-mc/records/20261224-210624-ba3631ae-draws.csv",
+}
+PROBES = ("nominal_d0", "nominal_d1", "negctrl_d0", "negctrl_d1")
+OP_TO_RECORD = [("fb", "fb_v"), ("sns1", "sns1_v"), ("sns2", "sns2_v"),
+                ("vref", "vref_v"), ("det", "det_v"), ("i_mkfb", "i_mkfb_a")]
+
+SYNTHETIC = """* header
+* Generated for: point=@@POINT_LABEL@@ mode=@@MISMATCH_MODE@@
+* corner=@@CORNER_LABEL@@ temp=@@TEMP_C@@C vdd=@@VDD@@V draw=@@DRAW_INDEX@@
+* rndseed=@@SEED@@
+.options rndseed=@@SEED@@
+.nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
+XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
+XQ1 sns1 sns1 vss vss npn13G2 Nx=1
+XR2 sns2 cb2 sub! rppd w=2u l=82.7u m=1 b=0
+XRPU vdd det sub! rhigh w=1u l=1411.3u m=1 b=0
+XXTRIM tn0 cb3 sub! bandgap_trim
+RS0 tn0 t001 {1e-3 + 1e12*(floor(trim_code/1))} m=1
+.subckt bandgap_trim in out sub
+.param trim_code=128
+XRU1 in t001 sub rppd w=2u l=3.43u m=1 b=0
+RU2 t001 out sub 1e3
+.ends
+.control
+pre_osdi @@OSDI_DIR@@/psp103.osdi
+op
+print v(fb)
+print v(sns1)
+print v(sns2)
+print v(vref)
+print v(det)
+print i(Vmkfb)
+.endc
+.end
+"""
+RECORD_OP = ["2.491875e+00", "7.047874e-01", "7.065184e-01", "1.064120e+00", "8.503001e-03",
+             "9.559805e-14"]
+
+
+def synth_devices():
+    return [("mos", "n.xm1.nsg13_hv_pmos", ("w", "l", "delvto", "factuo")),
+            ("hbt", "q.xq1.qnpn13g2", ("area",)),
+            ("res", "n.xr2.nr1", ("nsmm_rsh", "nsmm_w", "nsmm_l")),
+            ("res", "n.xrpu.nr1", ("nsmm_rsh", "nsmm_w", "nsmm_l")),
+            ("res", "n.xxtrim.xru1.nr1", ("nsmm_rsh", "nsmm_w", "nsmm_l"))]
+
+
+def synth_log(drop=None):
+    lines = [f"v({n}) = {v}" for n, v in
+             [("fb", RECORD_OP[0]), ("sns1", RECORD_OP[1]), ("sns2", RECORD_OP[2]),
+              ("vref", RECORD_OP[3]), ("det", RECORD_OP[4])]]
+    lines.append(f"i(vmkfb) = {RECORD_OP[5]}")
+    rows = [f"@{d}[{p}] = 1.00000000000000000e+00" for _, d, ps in synth_devices() for p in ps]
+    return "\n".join(lines + [r for i, r in enumerate(rows) if i != drop]) + "\n"
+
+
+def fake_ctx():
+    row = {"fb_final_v": "2.5", "sns1_final_v": "0.7", "sns2_final_v": "0.7", "vref_final_v": "1.05"}
+    seeds = {(c, str(t), "3.30"): row for c, t in
+             (("typ", 27), ("bcs", -40), ("bcs", 125), ("wcs", -40), ("wcs", 125))}
+    return {"seeds": seeds, "seed_csv": "x.csv", "seed": g.SEED, "pdk": "ihp-sg13g2",
+            "pdk_root": "/pdk", "osdi_dir": "/pdk/osdi", "msense_w": "10u", "dut_sha": "core=1"}
+
+
+def render_frozen(tree: str, point: str, draw: int, **overrides) -> tuple[str, list]:
+    """The frozen tree's campaign deck for one draw, through the campaign's renderer."""
+    ctx = {**fake_ctx(), "seeds": g.load_seeds(SEED_CSV), **overrides}
+    deck = g.vm.render_deck((HERE / f"tb_closed_loop_vref_mc.{tree}.spice.tmpl").read_text(),
+                            ctx, point, draw)
+    return deck, g.mismatch_devices(deck)
+
+
+def run_main(argv: list[str]) -> int:
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return g.main(argv)
+
+
+def write_csv(path: Path, rows: list[list[str]]) -> str:
+    with path.open("w", newline="") as fh:
+        csv.writer(fh, lineterminator="\n").writerows(rows)
+    return str(path)
+
+
+class DeviceTable(unittest.TestCase):
+    def test_names_families_and_deck_order(self):
+        deck = g.vm.render_deck(SYNTHETIC, fake_ctx(), "nominal", 0)
+        self.assertEqual(g.mismatch_devices(deck), synth_devices())
+
+    def test_unknown_wrapper_is_refused(self):
+        deck = g.vm.render_deck(SYNTHETIC, fake_ctx(), "nominal", 0)
+        with self.assertRaises(SystemExit):
+            g.mismatch_devices(deck.replace("XXTRIM tn0 cb3 sub! bandgap_trim\n",
+                                            "XC1 tn0 cb3 capa c=1f\n"))
+
+    def test_unbalanced_subckt_is_refused(self):
+        with self.assertRaises(SystemExit):
+            g.mismatch_devices("XM1 a b c d sg13_hv_pmos w=1u l=1u\n.subckt x a b\n")
+
+    def test_frozen_templates_cover_every_mismatch_device(self):
+        for tree in RECORDS:
+            deck, devices = render_frozen(tree, "nominal", 0)
+            fams = [f for f, _, _ in devices]
+            self.assertEqual((fams.count("mos"), fams.count("hbt"), fams.count("res")), (17, 3, 258))
+            self.assertEqual(sum(len(p) for _, _, p in devices), 845)
+            names = [d for _, d, _ in devices]
+            for expected in ("q.xq2.qnpn13g2", "n.xxtrim.xru255.nr1", "n.xmkfb.nsg13_hv_nmos"):
+                self.assertIn(expected, names)
+
+    def test_frozen_templates_differ_only_in_the_amplifier_resize(self):
+        old = (HERE / "tb_closed_loop_vref_mc.b03b10b7.spice.tmpl").read_text().splitlines()
+        new = (HERE / "tb_closed_loop_vref_mc.1d814893.spice.tmpl").read_text().splitlines()
+        self.assertEqual(len(old), len(new))
+        changed = [(a, new[i]) for i, a in enumerate(old) if a != new[i]]
+        self.assertEqual([a.split()[0] for a, _ in changed], ["XMN1", "XMN2", "XMN3", "XMN4"])
+        self.assertTrue(all("w=10u l=1u" in a and "w=40u l=4u" in b for a, b in changed))
+
+    def test_frozen_templates_are_their_git_trees(self):
+        for tree in RECORDS:
+            spec = f"{tree}:{TEMPLATE_IN_TREE}"
+            try:
+                shown = subprocess.run(["git", "-C", str(g.REPO_ROOT), "show", spec],
+                                       capture_output=True, check=True).stdout
+            except (OSError, subprocess.CalledProcessError):
+                self.skipTest(f"{spec} is not in this checkout's history")
+            self.assertEqual(shown, (HERE / f"tb_closed_loop_vref_mc.{tree}.spice.tmpl").read_bytes())
+
+
+class ReadoutBlock(unittest.TestCase):
+    def test_block_sits_after_the_campaign_prints_and_leaves_the_deck_intact(self):
+        deck = g.vm.render_deck(SYNTHETIC, fake_ctx(), "nominal", 0)
+        devices = synth_devices()
+        out = g.append_readout(deck, devices)
+        i = out.index("\n" + g.READOUT_BEGIN + "\n") + 1
+        j = out.rfind("\n.endc") + 1
+        self.assertEqual(out[:i], deck[:deck.rfind("\n.endc") + 1])
+        self.assertEqual(out[j:], ".endc\n.end\n")
+        self.assertIn("print i(Vmkfb)\n", out[:i])
+        lines = out[i:j].splitlines()
+        self.assertEqual((lines[0], lines[4]), (g.READOUT_BEGIN, "set numdgt=17"))
+        self.assertEqual(len(lines), 5 + len(devices))
+        prints = lines[5:]
+        self.assertEqual(prints[2:4], ["print @n.xr2.nr1[nsmm_rsh] @n.xr2.nr1[nsmm_w] @n.xr2.nr1[nsmm_l]",
+                                        "print @n.xrpu.nr1[nsmm_rsh] @n.xrpu.nr1[nsmm_w] "
+                                        "@n.xrpu.nr1[nsmm_l]"])
+        self.assertEqual(prints[0], "print @n.xm1.nsg13_hv_pmos[w] @n.xm1.nsg13_hv_pmos[l] "
+                         "@n.xm1.nsg13_hv_pmos[delvto] @n.xm1.nsg13_hv_pmos[factuo]")
+        self.assertEqual(prints[1], "print @q.xq1.qnpn13g2[area]")
+        self.assertEqual(g.campaign_part(out), deck)
+
+    def test_block_is_removed_whatever_follows_the_control_block(self):
+        head, rest = SYNTHETIC.split(".subckt bandgap_trim", 1)
+        subckt, control = ".subckt bandgap_trim" + rest.split(".control", 1)[0], \
+            ".control" + rest.split(".control", 1)[1]
+        moved = g.vm.render_deck(head + control + subckt, fake_ctx(), "nominal", 0)
+        self.assertLess(moved.index("\n.endc"), moved.index("\n.subckt"))
+        self.assertEqual(g.campaign_part(g.append_readout(moved, synth_devices())), moved)
+        tampered = g.append_readout(moved, synth_devices()).replace("set numdgt=17", ".options gmin=1")
+        with self.assertRaises(SystemExit):
+            g.campaign_part(tampered)
+
+    def test_deck_without_control_block_is_refused(self):
+        with self.assertRaises(SystemExit):
+            g.append_readout("* no control here\n.end\n", synth_devices())
+        with self.assertRaises(SystemExit):
+            g.campaign_part("* no block here\n")
+
+    def test_tokenized_deck_hash_ignores_host_paths_and_dut_sha(self):
+        a = g.tokenize("lib /pdk/x/m.lib 1\nosdi /pdk/osdi/p.osdi\n *  core=1\n",
+                       "/pdk", "/pdk/osdi", "core=1")
+        b = g.tokenize("lib /Users/me/pdk/x/m.lib 1\nosdi /Users/me/pdk/osdi/p.osdi\n *  core=2\n",
+                       "/Users/me/pdk", "/Users/me/pdk/osdi", "core=2")
+        self.assertEqual(a, b)
+        self.assertEqual(a, "lib ${PDK_ROOT}/x/m.lib 1\nosdi ${OSDI_DIR}/p.osdi\n *  ${DUT_GIT_SHA}\n")
+        with self.assertRaises(SystemExit):
+            g.tokenize("x", "", "/o", "core=1")
+
+    def test_lib_chain_follows_indented_includes(self):
+        with tempfile.TemporaryDirectory() as td:
+            models = Path(td)
+            (models / "corner.lib").write_text(".LIB a\n  .include a_mod.lib\n.ENDL a\n"
+                                               ".LIB b\n.include b_mod.lib\n.ENDL b\n")
+            (models / "a_mod.lib").write_text(".include parm.lib\n")
+            (models / "b_mod.lib").write_text("x")
+            (models / "parm.lib").write_text("y")
+            (models / "unused.lib").write_text("z")
+            chain = g.lib_chain(models, f'.lib "{models}/corner.lib" a\n')
+        self.assertEqual(sorted(chain), ["a_mod.lib", "b_mod.lib", "corner.lib", "parm.lib"])
+
+
+class RenderParse(unittest.TestCase):
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.td = Path(self._td.name)
+        (self.td / "tb.spice.tmpl").write_text(SYNTHETIC)
+        self.deck, self.prov, self.csv = (self.td / n for n in ("d.spice", "d.json", "d.csv"))
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def render(self, pdk_root="/pdk", dut_sha="core=1"):
+        return run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck),
+                         "--provenance", str(self.prov), "--template", str(self.td / "tb.spice.tmpl"),
+                         "--seed-csv", str(SEED_CSV), "--pdk-root", pdk_root, "--dut-sha", dut_sha])
+
+    def parse(self, log_text, *extra):
+        log = self.td / "d.log"
+        log.write_text(log_text)
+        return run_main(["parse", "--deck", str(self.deck), "--log", str(log),
+                         "--provenance", str(self.prov), "--csv", str(self.csv),
+                         "--ngspice", str(self.td / "no-ngspice"), *extra])
+
+    def test_render_then_parse(self):
+        self.assertEqual(self.render(), 0)
+        meta = json.loads(self.prov.read_text())
+        self.assertEqual((meta["point"], meta["draw_index"], meta["seed"]), ("nominal", 0, 20260909))
+        self.assertEqual(meta["sections"], {"hbt": "hbt_typ_mismatch", "mos": "mos_tt_mismatch",
+                                            "res": "res_typ_mismatch"})
+        self.assertEqual((meta["deck"]["n_values"], meta["deck"]["tree"]), (14, None))
+        self.assertIn(".options rndseed=20260909\n", self.deck.read_text())
+        self.assertEqual(self.parse(synth_log()), 0)
+        with self.csv.open(newline="") as fh:
+            rows = list(csv.reader(fh))
+        self.assertEqual(rows[0], g.CSV_HEADER)
+        self.assertEqual([(r[0], r[1], r[2]) for r in rows[1:]],
+                         [(f, d, p) for f, d, ps in synth_devices() for p in ps])
+        meta = json.loads(self.prov.read_text())
+        self.assertEqual([meta["op"][k] for k, _ in OP_TO_RECORD], RECORD_OP)
+        self.assertEqual(meta["op"]["status"], "PASS")
+        self.assertEqual((meta["engine"]["version"], meta["platform"]["machine"]),
+                         (None, g.platform.machine()))
+
+    def test_parse_refuses_a_deck_from_another_draw(self):
+        self.render()
+        other = self.td / "other.spice"
+        self.assertEqual(run_main(["render", "nominal", "--draw", "1", "-o", str(other),
+                                   "--template", str(self.td / "tb.spice.tmpl"), "--seed-csv", str(SEED_CSV),
+                                   "--pdk-root", "/pdk"]), 0)
+        with self.assertRaises(SystemExit):
+            run_main(["parse", "--deck", str(other), "--log", str(self.td / "no.log"),
+                      "--provenance", str(self.prov), "--csv", str(self.csv)])
+        with self.assertRaises(SystemExit):
+            g.deck_header("* no header\n")
+
+    def test_parse_refuses_a_missing_or_unexpected_value(self):
+        self.render()
+        with self.assertRaises(SystemExit):
+            self.parse(synth_log(drop=4))
+        with self.assertRaises(SystemExit):
+            self.parse(synth_log() + "@n.bogus.nr1[nsmm_l] = 1.00000000000000000e+00\n")
+
+    def test_unsolved_draw_is_fail(self):
+        self.render()
+        self.assertEqual(self.parse(synth_log() + "Simulation interrupted\n"), 0)
+        self.assertEqual(json.loads(self.prov.read_text())["op"]["status"], "FAIL")
+
+    def test_deck_hash_is_the_same_from_another_host_layout(self):
+        self.render()
+        first = json.loads(self.prov.read_text())["deck"]["campaign_deck_sha256"]
+        self.render(pdk_root="/Users/me/pdk", dut_sha="core=2")
+        self.assertEqual(json.loads(self.prov.read_text())["deck"]["campaign_deck_sha256"], first)
+
+    def test_render_refusals(self):
+        with self.assertRaises(SystemExit):
+            run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck), "--template",
+                      str(self.td / "missing.tmpl"), "--seed-csv", str(SEED_CSV), "--pdk-root", "/pdk"])
+        with self.assertRaises(SystemExit):
+            run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck), "--template",
+                      str(self.td / "tb.spice.tmpl"), "--seed-csv", str(self.td / "missing.csv"),
+                      "--pdk-root", "/pdk"])
+        with self.assertRaises(SystemExit):
+            run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck), "--template",
+                      str(self.td / "tb.spice.tmpl"), "--seed-csv", str(SEED_CSV)])
+
+
+class Compare(unittest.TestCase):
+    ROWS = [["mos", "n.xm1.nsg13_hv_pmos", "delvto", "1.00000000000000000e-03"],
+            ["mos", "n.xm1.nsg13_hv_pmos", "w", "9.99999999999999998e-06"],
+            ["hbt", "q.xq1.qnpn13g2", "area", "1.10000000000000000e+00"],
+            ["res", "n.xr1.nr1", "nsmm_rsh", "0.00000000000000000e+00"]]
+
+    def setUp(self):
+        self._td = tempfile.TemporaryDirectory()
+        self.td = Path(self._td.name)
+
+    def tearDown(self):
+        self._td.cleanup()
+
+    def two(self, other: list[list[str]], header=("family", "device", "param", "value")):
+        a = write_csv(self.td / "a.csv", [list(header)] + self.ROWS)
+        b = write_csv(self.td / "b.csv", [list(header)] + other)
+        return g.compare(a, b, 1e-12, 10)
+
+    def test_same(self):
+        code, text = self.two([r[:] for r in self.ROWS])
+        self.assertEqual((code, text.splitlines()[-1]), (0, "verdict: SAME"))
+        self.assertIn("within rtol: 4/4   differing: 0", text)
+
+    def test_differ(self):
+        rows = [r[:] for r in self.ROWS]
+        rows[0][3] = "1.01000000000000000e-03"
+        rows[2][3] = "1.20000000000000000e+00"
+        code, text = self.two(rows)
+        self.assertEqual((code, text.splitlines()[-1]), (1, "verdict: DIFFER"))
+        self.assertIn("within rtol: 2/4   differing: 2", text)
+        self.assertIn("mos          2          1   1.000000e-05   9.900990e-03", text)
+        self.assertIn("hbt          1          1   1.000000e-01   8.333333e-02", text)
+        self.assertIn("n.xm1.nsg13_hv_pmos[delvto]: A=1.0000000000e-03 B=1.0100000000e-03 "
+                      "|A-B|=1.000e-05 rel=9.901e-03", text)
+        a = write_csv(self.td / "a.csv", [g.CSV_HEADER] + self.ROWS)
+        b = write_csv(self.td / "b.csv", [g.CSV_HEADER] + rows)
+        self.assertEqual(g.compare(a, b, 1e-3, 10)[0], 1)
+        self.assertEqual(g.compare(a, b, 0.1, 10)[0], 0)
+
+    def test_zero_against_zero_and_a_wider_tolerance(self):
+        rows = [r[:] for r in self.ROWS]
+        rows[3][3] = "-0.00000000000000000e+00"
+        code, text = self.two(rows)
+        self.assertEqual(code, 0)
+        self.assertEqual([line.split() for line in text.splitlines() if line.startswith("res ")],
+                         [["res", "1", "0", "0.000000e+00", "0.000000e+00"]])
+
+    def test_not_comparable(self):
+        code, text = self.two(self.ROWS[:-1])
+        self.assertEqual(code, 2)
+        self.assertIn("verdict: NOT COMPARABLE", text)
+        self.assertIn("1 only in A", text)
+
+    def test_refuses_a_non_readout_csv(self):
+        a = write_csv(self.td / "a.csv", [["x", "y"], ["1", "2"]])
+        with self.assertRaises(SystemExit):
+            g.compare(a, a, 1e-12, 10)
+        with self.assertRaises(SystemExit):
+            g.compare(write_csv(self.td / "b.csv", [g.CSV_HEADER] + self.ROWS + [self.ROWS[0][:]]),
+                      write_csv(self.td / "c.csv", [g.CSV_HEADER] + self.ROWS), 1e-12, 10)
+        with self.assertRaises(SystemExit):
+            g.compare(write_csv(self.td / "d.csv", [g.CSV_HEADER]),
+                      write_csv(self.td / "e.csv", [g.CSV_HEADER]), 1e-12, 10)
+
+
+class CommittedResults(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.results = HERE / "results"
+        cls.meta = {}
+        for tree in RECORDS:
+            for probe in PROBES:
+                path = cls.results / tree / f"readout_{probe}.provenance.json"
+                cls.meta[(tree, probe)] = json.loads(path.read_text())
+                cls.meta[(tree, probe)]["_csv"] = path.with_name(f"readout_{probe}.readout.csv")
+        cls.record_rows = {}
+        for tree, record in RECORDS.items():
+            with (g.REPO_ROOT / record).open(newline="") as fh:
+                for row in csv.DictReader(fh):
+                    cls.record_rows[(tree, row["point"], int(row["draw_index"]))] = row
+
+    def test_every_probe_of_both_trees_is_committed(self):
+        self.assertEqual(len(self.meta), 8)
+        for (tree, probe), meta in self.meta.items():
+            point, draw = probe.rsplit("_d", 1)
+            self.assertEqual((meta["point"], meta["draw_index"]), (point, int(draw)))
+            self.assertEqual(meta["seed"], g.SEED + int(draw))
+            self.assertEqual(meta["mismatch_mode"], "mismatch" if point == "nominal" else "negctrl")
+            self.assertEqual((meta["deck"]["tree"], meta["deck"]["n_values"]), (tree, 845))
+            self.assertEqual(meta["deck"]["n_devices"], {"mos": 17, "hbt": 3, "res": 258})
+
+    def test_still_bound_to_the_frozen_template(self):
+        for (tree, probe), meta in self.meta.items():
+            with self.subTest(tree=tree, probe=probe):
+                template = HERE / f"tb_closed_loop_vref_mc.{tree}.spice.tmpl"
+                self.assertEqual(meta["deck"]["template_sha256"], g.sha256_file(template))
+                self.assertEqual(meta["deck"]["seed_csv"], str(SEED_CSV.relative_to(g.REPO_ROOT)))
+                deck, devices = render_frozen(tree, meta["point"], meta["draw_index"],
+                                              pdk_root="/elsewhere/pdk", osdi_dir="/elsewhere/pdk/osdi",
+                                              dut_sha="core=other")
+                self.assertEqual(g.sha256_text(g.tokenize(deck, "/elsewhere/pdk", "/elsewhere/pdk/osdi",
+                                                         "core=other")),
+                                 meta["deck"]["campaign_deck_sha256"])
+                with meta["_csv"].open(newline="") as fh:
+                    rows = list(csv.reader(fh))
+                self.assertEqual(rows[0], g.CSV_HEADER)
+                self.assertEqual([(r[0], r[1], r[2]) for r in rows[1:]],
+                                 [(f, d, p) for f, d, ps in devices for p in ps])
+                self.assertEqual(len(rows) - 1, meta["deck"]["n_values"])
+
+    def test_op_values_reproduce_the_fleet_record(self):
+        for (tree, probe), meta in self.meta.items():
+            record = self.record_rows[(tree, meta["point"], meta["draw_index"])]
+            with self.subTest(tree=tree, probe=probe):
+                self.assertEqual([meta["op"][k] for k, _ in OP_TO_RECORD],
+                                 [record[v] for _, v in OP_TO_RECORD])
+                self.assertEqual((meta["op"]["status"], record["status"]), ("PASS", "PASS"))
+
+    def test_control_does_not_vary_with_the_seed(self):
+        for tree in RECORDS:
+            with self.subTest(tree=tree):
+                a = self.meta[(tree, "negctrl_d0")]["_csv"].read_bytes()
+                self.assertEqual(a, self.meta[(tree, "negctrl_d1")]["_csv"].read_bytes())
+                code, text = g.compare(str(self.meta[(tree, "negctrl_d0")]["_csv"]),
+                                       str(self.meta[(tree, "negctrl_d1")]["_csv"]), 1e-12, 10)
+                self.assertEqual((code, text.splitlines()[-1]), (0, "verdict: SAME"))
+                with self.meta[(tree, "negctrl_d0")]["_csv"].open(newline="") as fh:
+                    control = {(r["device"], r["param"]): r["value"] for r in csv.DictReader(fh)}
+                self.assertEqual({v for (d, p), v in control.items() if p == "delvto"},
+                                 {"0.00000000000000000e+00"})
+                for param in ("factuo", "area", "nsmm_rsh", "nsmm_w", "nsmm_l"):
+                    self.assertEqual({v for (d, p), v in control.items() if p == param},
+                                     {"1.00000000000000000e+00"})
+
+    def test_second_seed_moves_every_mismatch_value(self):
+        for tree in RECORDS:
+            with self.subTest(tree=tree):
+                code, text = g.compare(str(self.meta[(tree, "nominal_d0")]["_csv"]),
+                                       str(self.meta[(tree, "nominal_d1")]["_csv"]), 1e-12, 3)
+                self.assertEqual((code, text.splitlines()[-1]), (1, "verdict: DIFFER"))
+                self.assertIn("within rtol: 0/845   differing: 845", text)
+                code, text = g.compare(str(self.meta[(tree, "nominal_d0")]["_csv"]),
+                                       str(self.meta[(tree, "negctrl_d0")]["_csv"]), 1e-12, 3)
+                self.assertEqual((code, text.splitlines()[-1]), (1, "verdict: DIFFER"))
+                self.assertIn("within rtol: 0/845   differing: 845", text)
+
+    def test_the_resize_moves_only_xmn1_4(self):
+        a = str(self.meta[("b03b10b7", "nominal_d0")]["_csv"])
+        b = str(self.meta[("1d814893", "nominal_d0")]["_csv"])
+        code, text = g.compare(a, b, 1e-12, 20)
+        self.assertEqual(code, 1)
+        self.assertIn("within rtol: 829/845   differing: 16", text)
+        listed = [line.split()[0] for line in text.splitlines() if line.startswith("  n.")]
+        self.assertEqual(len(listed), 16)
+        self.assertEqual(sorted({name.split(".")[1] for name in listed}),
+                         ["xmn1", "xmn2", "xmn3", "xmn4"])
+        old = g.load_readout(a)
+        new = g.load_readout(b)
+        for i in (1, 2, 3, 4):
+            dev = f"n.xmn{i}.nsg13_hv_nmos"
+            self.assertAlmostEqual(new[(dev, "delvto")][1] / old[(dev, "delvto")][1], 0.25, places=9)
+            self.assertAlmostEqual(new[(dev, "factuo")][1] - 1, (old[(dev, "factuo")][1] - 1) / 4, places=12)
+            self.assertAlmostEqual(new[(dev, "w")][1] - 40e-6, old[(dev, "w")][1] - 10e-6, places=15)
+            self.assertAlmostEqual(new[(dev, "l")][1] - 4e-6, old[(dev, "l")][1] - 1e-6, places=15)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -766,7 +766,10 @@ whichever of those trackers owns them.
   this experiment. See that README's "Evidence volume" section for why its
   `records/` carries one extra `-draws.csv` file beyond the
   `<record-id>.md`/`.csv`/`netlist-snapshots/`/`corners/` shape every other
-  experiment here uses.
+  experiment here uses. Its [`seed-parity/`](closed-loop-vref-mc/seed-parity/README.md)
+  sub-study (issue #967) mints no record: single local `.op` probes that read
+  back the per-device mismatch values one seed produces, so that another
+  platform can be compared with the committed Linux x86_64 read-outs.
 - **[`closed-loop-vref-pvt-boxtc/`](closed-loop-vref-pvt-boxtc/README.md)**
   — the **box-method TC** measurement (issue #222) the two-key review of
   the TC row demanded: the same co-simulated closed-loop topology and a

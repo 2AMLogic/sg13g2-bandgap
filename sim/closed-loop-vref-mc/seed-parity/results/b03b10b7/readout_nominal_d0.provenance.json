@@ -1,0 +1,96 @@
+{
+  "schema": "sg13g2-bandgap/seed-parity-readout/1",
+  "point": "nominal",
+  "mismatch_mode": "mismatch",
+  "draw_index": 0,
+  "seed": 20260909,
+  "sections": {
+    "hbt": "hbt_typ_mismatch",
+    "mos": "mos_tt_mismatch",
+    "res": "res_typ_mismatch"
+  },
+  "temp_c": 27,
+  "vdd_v": "3.30",
+  "deck": {
+    "tree": "b03b10b7",
+    "rendered_by": "1d814893",
+    "template": "sim/closed-loop-vref-mc/seed-parity/tb_closed_loop_vref_mc.b03b10b7.spice.tmpl",
+    "template_sha256": "03a4d401c438e61b7657be97a269f5f85eb6b4a38127091054b7df7ba1860bf3",
+    "seed_csv": "sim/closed-loop-startup/records/20261118-082945-3e600d97.csv",
+    "seed_csv_sha256": "93be81cd9f0155961279991ddb4f5b00c035ae32a1d70bdf16591de2c2e67e8c",
+    "msense_w": "10u",
+    "campaign_deck_sha256": "f8d67c3d03648cf14d6db41a6876495a92d1c0e9b6ad71beeecb91d0396dfaa2",
+    "n_devices": {
+      "mos": 17,
+      "hbt": 3,
+      "res": 258
+    },
+    "n_values": 845
+  },
+  "pdk": {
+    "root": "/home/ubuntu/share/pdk",
+    "variant": "ihp-sg13g2",
+    "fetched_version": "0.3.0",
+    "pinned_release_tag": "v0.3.0",
+    "libs_sha256": {
+      "cornerHBT.lib": "bae3d705445de8d6b8de4aa798a0e3e5e7cab617d6495d9c56473bc5377de462",
+      "cornerMOShv.lib": "5a1f862dc304fdfe2fb9758b15d54809a688d83c3ce981dad2e8473b3e93481a",
+      "cornerRES.lib": "2c18502104146804444a567abfe7d00520752bf75426809f9d79f40198fe9c1e",
+      "resistors_mod.lib": "c2329110bcb66894936e942d4cb73fc5eb9188c5230e1bebf18f60d9b00c5c7f",
+      "resistors_mod_mismatch.lib": "f0aa7d90b6489112ed256aaf4cb0a11b9ab17ebe0c3ce092f4f8c5ecb1fd1e15",
+      "resistors_stat.lib": "183eb9192bf711db991b8df87e031bab2ca5e559c73393edc756fa02a2720d40",
+      "sg13g2_hbt_mod.lib": "ae9288f885dd30fab24b07ed1e7e02e69eac9154022a0a6da576985183b0bd79",
+      "sg13g2_hbt_mod_mismatch.lib": "1e493f25150b25b64985acd3f1e7ed2eb2e6ca4b712adf45b2de2ce2ba1a0eb2",
+      "sg13g2_hbt_stat.lib": "80d1893eb06a3417d05400335d8e58c8309b9c80061ca96ceff8f8fd68c9a7db",
+      "sg13g2_moshv_mismatch.lib": "2e9612bdb8252c281f422511039dc9b3ea983892aec89f8ef3361592e68fed09",
+      "sg13g2_moshv_mod.lib": "d4b348b494998d7057bdde6fb111c60153d8b86175fafcfc6de461737e7a644b",
+      "sg13g2_moshv_mod_mismatch.lib": "be170c9619bed19215f7f7b55141e0869344874e3fcf7f30b2d2aa37659b1a0e",
+      "sg13g2_moshv_parm.lib": "eea5bbed39184cb1e2654ae29425a9ed6ee2f2341d6cb76c472591c75237bd35",
+      "sg13g2_moshv_stat.lib": "cd30f22637e41fdbbaba506ebe0f17746b8438027e4651a7a87b241a39d68903",
+      "sg13g2_svaricaphv_mod.lib": "1462f67e80da7f5fa6f6b51efb0eb0e4dc7ef2da28d8bfde95a19ce2a780580a",
+      "sg13g2_svaricaphv_mod_mismatch.lib": "16da7669ee7e963645a604f64770d2f8d871fa8483c34e3dddaa9fcf01c51f50"
+    }
+  },
+  "osdi": {
+    "dir": "/home/ubuntu/share/pdk/ihp-sg13g2/libs.tech/ngspice/osdi",
+    "models": {
+      "psp103.osdi": {
+        "sha256": "2e4299c4683997e26469410dc1ab36b02ced924b1ac0972d6c4eae360e1fc796",
+        "osdi_version": "0.4"
+      },
+      "psp103_nqs.osdi": {
+        "sha256": "839b164483205601c09032951f6c41d3580f15e506dc40a7202950d3afbdfc7d",
+        "osdi_version": "0.4"
+      },
+      "mosvar.osdi": {
+        "sha256": "25e64a374ab523dbfeb7ffed75dcb8b086ee10f06120a9074bd68b92d7b0fb41",
+        "osdi_version": "0.4"
+      },
+      "r3_cmc.osdi": {
+        "sha256": "4fead17bc2e9cbfe3df6f106e9dbd6f2cdcd48c002af9c56c2ca0b0712fce350",
+        "osdi_version": "0.4"
+      }
+    }
+  },
+  "timestamp": "2026-12-26T01:52:56+00:00",
+  "engine": {
+    "name": "ngspice",
+    "version": "ngspice-47",
+    "banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Fri Nov 13 23:19:32 UTC 2026\n******"
+  },
+  "platform": {
+    "system": "Linux",
+    "release": "7.0.0-1018-aws",
+    "machine": "x86_64",
+    "node": "loom-crew-2"
+  },
+  "op": {
+    "fb": "2.501422e+00",
+    "sns1": "7.023673e-01",
+    "sns2": "6.992463e-01",
+    "vref": "1.031189e+00",
+    "det": "8.766137e-03",
+    "i_mkfb": "9.663417e-14",
+    "status": "PASS"
+  }
+}

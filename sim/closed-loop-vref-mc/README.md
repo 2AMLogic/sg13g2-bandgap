@@ -214,16 +214,18 @@ pre-trim record.** The probe's values differ from that record's draws 0-2
 (1.051133 / 1.020032 / 1.084036 V). The two are not like-for-like: that record
 ran the pre-trim core, whereas the template now carries the 255-unit trim
 ladder, which adds devices to the netlist and so changes which mismatch values
-the same seed assigns to which device; and a same-deck local `ngspice` run is
-impossible on this dispatch host (its ngspice rejects the v0.4 OSDI models).
+the same seed assigns to which device; and the dispatch host that ran #403
+could not run the same deck locally (its ngspice rejected the v0.4 OSDI
+models; some dispatch hosts load them, see the next section).
 So the refresh is a statistically equivalent re-draw, not a replay of the old
 draws; for that comparison, equality of the seed rule, not of the values, is
 what is established.
 
-### Seed parity across platforms (issue #440)
+### Seed parity across platforms (issue #440; per-device read-out in #967)
 
 **Seeds reproduce only on the same platform, as far as tested.** A local run
-of the trim-bearing deck does not reproduce the fleet's mismatch draws.
+of the trim-bearing deck on macOS arm64 did not reproduce the fleet's mismatch
+draws; local runs on Linux x86_64 do.
 
 The local values are copied from the 2026-12-25 review note on #440 and have
 not been re-run since: macOS arm64, ngspice 47, klt 0.10.10, tree `b03b10b7`.
@@ -247,6 +249,25 @@ draws say nothing about whether the two platforms' distributions agree.
 
 These values belong to tree `b03b10b7`, before the amplifier resize (PR #948),
 so do not compare them with the `20261224-210624-ba3631ae` record.
+
+**Which platforms have reproduced the fleet draws.** Each line below is local
+single-`.op` probes of the rendered campaign deck, compared with the record's
+row for the same (tree, point, draw) at the records' 7 significant digits.
+
+| platform | tree `b03b10b7` (`20261121-194338-b03b10b7`) | tree `1d814893` (`20261224-210624-ba3631ae`) |
+|---|---|---|
+| Linux x86_64, ngspice 47 | **reproduced** on two dispatch hosts: `loom-crew-4`, nominal draws 0-2 (curator probe, 2026-12-25, recorded on #967; PDK and OSDI revisions not checked); `loom-crew-2`, nominal draws 0-1 and control draws 0-1, all six printed values (2026-12-26, PDK 0.3.0, OSDI 0.4) | **reproduced** on `loom-crew-2`: nominal draws 0-1 and control draws 0-1, all six printed values (2026-12-26, PDK 0.3.0, OSDI 0.4) |
+| macOS arm64, ngspice 47 | **not reproduced**: the three mismatch draws above differ by tens of mV, the control matches (one run, not re-run) | not run |
+| any other platform, PDK build or OSDI build | not tested | not tested |
+
+**The cause is still unknown**: no two platforms have been compared below
+`v(vref)`. [`seed-parity/`](seed-parity/README.md) holds the Linux x86_64 side
+of that comparison: the 845 per-device mismatch values (MOS, HBT and resistor)
+that nominal draw 0, nominal draw 1 and the control produce for both trees,
+with ngspice version, PDK revision, OSDI hashes and deck tree stated, and a
+single-`.op` procedure (`seed-parity/run_readout.sh POINT DRAW`) that produces
+the same read-out on another platform without access to the fleet, plus what a
+comparison would and would not show. Nothing there settles the cause.
 
 ### Trim-bearing DUT refresh (issue #403)
 

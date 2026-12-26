@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# sg13g2-bandgap -- per-device mismatch read-out for ONE closed-loop-vref-mc draw (issue #967).
+#
+#   sim/closed-loop-vref-mc/seed-parity/run_readout.sh POINT DRAW [--template TMPL] [--deck-tree REV]
+#                                                         [--seed-csv CSV] [-o DIR]
+#
+# POINT is one of nominal|negctrl|bcs_n40|bcs_125|wcs_n40|wcs_125 and DRAW a campaign draw index
+# (seed 20260909 + DRAW, run_klt_sim.sh's rule). The deck is that draw's campaign deck -- rendered
+# by the campaign's own vref_mc_klt.render_deck; --template picks another tree's template, such as
+# the two frozen copies in this directory, and --deck-tree names that tree in the provenance --
+# with a read-out block appended (gen_readout_deck.py).
+# ngspice -b then runs ONCE, locally: a single `.op` probe, which is all a dispatch host allows,
+# and this script has no loop and no batch path. DIR (default: a new temp dir, printed) receives:
+#
+#   readout_<point>_d<draw>.spice            the deck that ran
+#   readout_<point>_d<draw>.log              ngspice's raw output
+#   readout_<point>_d<draw>.readout.csv      one row per (device, parameter), values as printed
+#   readout_<point>_d<draw>.provenance.json  deck, PDK, OSDI, engine, platform and the six .op values
+#
+# One RESULT line summarises the run. Compare two read-outs (exit 0 same, 1 differ, 2 not
+# comparable) with:
+#   python3 sim/closed-loop-vref-mc/seed-parity/gen_readout_deck.py compare A.readout.csv B.readout.csv
+#
+# Environment: PDK_ROOT (source sim/env.sh), with sim/tools/build-osdi.sh's OSDI models built;
+# ngspice on PATH (or NGSPICE=/path/to/ngspice). No klt, no fleet access.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${HERE}/../../.." && pwd)"
+USAGE='usage: run_readout.sh POINT DRAW [--template TMPL] [--deck-tree REV] [--seed-csv CSV] [-o DIR]'
+POINT="${1:?${USAGE}}"
+DRAW="${2:?${USAGE}}"
+shift 2
+
+OUTDIR=""
+GEN_ARGS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --template|--deck-tree|--seed-csv)
+      GEN_ARGS+=("$1" "${2:?run_readout.sh: $1 needs a value}")
+      shift 2
+      ;;
+    -o)
+      OUTDIR="${2:?run_readout.sh: -o needs a directory}"
+      shift 2
+      ;;
+    *)
+      echo "run_readout.sh: unknown argument '$1'" >&2
+      exit 2
+      ;;
+  esac
+done
+[[ "${DRAW}" =~ ^[0-9]+$ ]] || { echo "run_readout.sh: DRAW must be an integer >= 0 (got '${DRAW}')" >&2; exit 2; }
+
+if [[ -z "${PDK_ROOT:-}" ]]; then
+  # shellcheck source=../../env.sh
+  source "${REPO_ROOT}/sim/env.sh" >/dev/null
+fi
+: "${PDK_ROOT:?set PDK_ROOT to an open_pdks-shaped IHP-Open-PDK install (source sim/env.sh)}"
+PDK="${PDK:-ihp-sg13g2}"
+OSDI_DIR="${SG13G2_OSDI_DIR:-${PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi}"
+if [[ ! -f "${OSDI_DIR}/psp103.osdi" || ! -f "${OSDI_DIR}/r3_cmc.osdi" ]]; then
+  echo "run_readout.sh: OSDI models missing in ${OSDI_DIR} -- run sim/tools/build-osdi.sh" >&2
+  exit 3
+fi
+NGSPICE="${NGSPICE:-ngspice}"
+
+if [[ -z "${OUTDIR}" ]]; then
+  OUTDIR="$(mktemp -d -t sg13g2-readout-XXXXXX)"
+  echo "run_readout.sh: output dir ${OUTDIR}"
+fi
+mkdir -p "${OUTDIR}"
+STEM="readout_${POINT}_d${DRAW}"
+
+python3 "${HERE}/gen_readout_deck.py" render "${POINT}" --draw "${DRAW}" --pdk "${PDK}" \
+  --pdk-root "${PDK_ROOT}" --osdi-dir "${OSDI_DIR}" ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \
+  -o "${OUTDIR}/${STEM}.spice"
+( cd "${OUTDIR}" && "${NGSPICE}" -b "${STEM}.spice" > "${STEM}.log" 2>&1 ) \
+  || { echo "run_readout.sh: ngspice failed (see ${OUTDIR}/${STEM}.log)" >&2; exit 1; }
+python3 "${HERE}/gen_readout_deck.py" parse --deck "${OUTDIR}/${STEM}.spice" \
+  --log "${OUTDIR}/${STEM}.log" --provenance "${OUTDIR}/${STEM}.provenance.json" \
+  --csv "${OUTDIR}/${STEM}.readout.csv" --ngspice "${NGSPICE}"
