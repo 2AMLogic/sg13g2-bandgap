@@ -151,6 +151,12 @@ jobs:
         # read-outs under seed-parity/results/ to their frozen templates and records.
         run: python3 sim/closed-loop-vref-mc/seed-parity/test_gen_readout_deck.py
 
+      - name: closed-loop-psrr sizing-screen generator self-test
+        # Issue #971: guards gen_screen.py -- amp cards off the netlist only in
+        # their named sizes, deck grammar and ids, the committed decks,
+        # requests and per-deck results (no simulation, no PDK).
+        run: python3 sim/closed-loop-psrr/screen/test_gen_screen.py
+
       - name: Install pinned loom-daemon for the Guide suites
         # Issue #797: the receipt suite's guard-hook assertions (Guide Steps 3
         # and 5) call loom-daemon; without it 2 of 109 fail. Pinned release,
