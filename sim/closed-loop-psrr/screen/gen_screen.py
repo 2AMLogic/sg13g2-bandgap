@@ -17,12 +17,12 @@ module writes, each run on the batch fleet (never a local `ngspice -b` loop):
           first 10 seeds plus one unseeded deck against the plain sections,
           which carry no agauss(): all eleven must read the same).
 
-A deck is the live bench body
-(sim/closed-loop-psrr/testbench/closed_loop_psrr.body.spice.tmpl) rendered as
+A deck is the bench body
+(inputs/, a copy pinned when the screen ran, as are the netlists) rendered as
 run_klt_sim.sh renders it -- same @@ tokens, node seeds from
 sim/closed-loop-startup's newest committed record with the 125 C row baked
 exactly as sim/harness/gen_pex_batch_requests.py bakes it for the grid, the
-XMSENSE width read from the live startup netlist -- with ONLY the named amp
+XMSENSE width read from the pinned startup netlist -- with ONLY the named amp
 cards rewritten, plus the wrap the corner path adds for this bench: the
 request template's four `.meas` cards, the AC analysis, the three corner
 `.lib` cards, the temperature and `.end`. `collect` grades each unit with
@@ -47,8 +47,8 @@ writes one request out of the grid's errored units and the pert and mc lists;
 `collect grid --retry --run combined` overlays the re-run units on the errored
 rows of the existing results/grid.tsv, keeping every other row.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
-acceptance criterion 4 (each rendered deck's amp cards differ from
-design/netlist/bandgap_amp.spice only in the named sizes) over a prepared work
+acceptance criterion 4 (each rendered deck's amplifier differs from the pinned
+inputs/bandgap_amp.spice only in the named sizes) over a prepared work
 dir, or over committed decks whose names are deck ids.
 """
 
@@ -69,7 +69,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 PSRR = HERE.parent
 SIM = PSRR.parent
-REPO = SIM.parent
 sys.path.insert(0, str(SIM / "harness"))
 from enrich_ac_report import enrich  # noqa: E402
 from gen_pex_batch_requests import seed_row  # noqa: E402
@@ -77,9 +76,18 @@ from klt_corner_bundle import CORNER_LIBS, CORNER_SECTIONS  # noqa: E402
 from seed_deck import (  # noqa: E402
     SEED_FIELDS, fill_deck, load_seeds, newest_seed_csv, read_msense_width)
 
-TEMPLATE = PSRR / "testbench" / "closed_loop_psrr.body.spice.tmpl"
-AMP_NETLIST = REPO / "design" / "netlist" / "bandgap_amp.spice"
-STARTUP_NETLIST = REPO / "design" / "netlist" / "bandgap_startup.spice"
+#: This study's baseline, pinned: copies of the bench body and the two netlists
+#: as they were when the screen ran. #638 edits the live ones; the committed
+#: decks must still regenerate and check against these.
+INPUTS = HERE / "inputs"
+TEMPLATE = INPUTS / "closed_loop_psrr.body.spice.tmpl"
+AMP_NETLIST = INPUTS / "bandgap_amp.spice"
+STARTUP_NETLIST = INPUTS / "bandgap_startup.spice"
+#: Where the bench body's amplifier block starts and ends, and the closed
+#: loop's names for the amplifier's ports.
+AMP_BLOCK = ("* DUT -- design/netlist/bandgap_amp.spice", "* DUT -- design/netlist/bandgap_startup.spice")
+AMP_NODE_MAP = {"in_p": "sns2", "in_n": "sns1", "out": "fb"}
+AMP_INTERNAL_NODES = {"tail", "d1", "d2", "pn"}
 #: The as-built record the control is compared with: the one the screen cites,
 #: not the newest, so a later record (#638's) does not move the comparison.
 CONTROL_RECORD = PSRR / "records" / "20261224-193044-632df2cd.csv"
@@ -200,59 +208,64 @@ def apply_edits(text: str, edits: dict[tuple[str, str], str]) -> str:
     return "".join(out)
 
 
-def amp_cards(text: str) -> dict[str, tuple[str, dict[str, str]]]:
-    """{instance: (model, params)} for the amplifier's cards in a deck or
-    netlist. Nodes are dropped: the closed loop rewires them (in_p <- sns2,
-    in_n <- sns1, out -> fb)."""
-    cards: dict[str, tuple[str, dict[str, str]]] = {}
-    for raw in text.splitlines():
-        line = " ".join(raw.split())
-        if not line or line.startswith("*"):
-            continue
-        tok = line.split(" ")
-        if tok[0] not in AMP_DEVICES:
-            continue
-        if tok[0] in cards:
-            raise SystemExit(f"gen_screen.py: {tok[0]} appears twice")
-        model = [t for t in tok[1:] if t.startswith("sg13_hv_")]
-        if len(model) != 1:
-            raise SystemExit(f"gen_screen.py: {tok[0]} card names {len(model)} sg13_hv models")
-        params = dict(t.split("=", 1) for t in tok[1:] if "=" in t)
-        cards[tok[0]] = (model[0], params)
-    return cards
+def cards_of(lines: list[str]) -> list[list[str]]:
+    """Tokens of each element line (comments, blanks and dot cards skipped)."""
+    return [ln.split() for ln in lines if ln.strip() and ln.strip()[0] not in "*."]
+
+
+def parse_card(tok: list[str]) -> tuple[list[str], list[str], dict[str, str]]:
+    """(nodes, model and any other bare words after them, params)."""
+    at = next((i for i, t in enumerate(tok) if t.startswith("sg13_hv_")), len(tok))
+    rest = tok[at:]
+    return (tok[1:at], [t for t in rest if "=" not in t],
+            dict(t.split("=", 1) for t in rest if "=" in t))
 
 
 def amp_card_problems(deck_text: str, edits: dict[tuple[str, str], str],
                       netlist_text: str | None = None) -> list[str]:
-    """Acceptance criterion 4: the deck's amp cards differ from
-    design/netlist/bandgap_amp.spice only in the named sizes. Compares the
-    model and every size parameter of each of the nine instances. Nodes and
-    the mismatch `.lib` sections are not the cards' and are not compared."""
-    dut = amp_cards(netlist_text if netlist_text is not None else AMP_NETLIST.read_text())
-    seen = amp_cards(deck_text)
-    problems = []
-    for inst in AMP_DEVICES:
-        if inst not in dut:
-            problems.append(f"{inst} not in design/netlist/bandgap_amp.spice")
-        elif inst not in seen:
+    """Acceptance criterion 4: the deck's amplifier is the pinned
+    bandgap_amp.spice but for the named sizes. The deck's amplifier block must
+    hold exactly the netlist's instances, each with the same terminals (ports
+    renamed per AMP_NODE_MAP), model and parameters; nothing outside the block
+    may carry an amplifier name or touch an amplifier internal node. The
+    mismatch `.lib` sections are not the cards' and are not compared."""
+    netlist = netlist_text if netlist_text is not None else AMP_NETLIST.read_text()
+    dut = {t[0]: parse_card(t) for t in cards_of(netlist.splitlines())}
+    lines = deck_text.splitlines()
+    marks = [[i for i, ln in enumerate(lines) if ln.startswith(m)] for m in AMP_BLOCK]
+    if any(len(m) != 1 for m in marks) or marks[0][0] > marks[1][0]:
+        return ["the deck has no single amplifier block"]
+    start, end = marks[0][0], marks[1][0]
+    problems, seen = [], {}
+    for tok in cards_of(lines[start:end]):
+        if tok[0] not in dut:
+            problems.append(f"unexpected instance {tok[0]} in the amplifier block")
+        elif tok[0] in seen:
+            problems.append(f"{tok[0]} appears twice")
+        seen[tok[0]] = parse_card(tok)
+    for tok in cards_of(lines[:start] + lines[end:]):
+        if tok[0].upper() in {n.upper() for n in dut} or AMP_INTERNAL_NODES & set(tok[1:]):
+            problems.append(f"{tok[0]} outside the amplifier block uses an amplifier name or node")
+    problems += [f"edit {inst}.{key} names no netlist instance" for inst, key in edits if inst not in dut]
+    for inst, (nodes, model, params) in dut.items():
+        if inst not in seen:
             problems.append(f"{inst} absent from the deck")
-        else:
-            model, params = dut[inst]
-            dmodel, dparams = seen[inst]
-            if model != dmodel:
-                problems.append(f"{inst} model {dmodel} != {model}")
-            for key in sorted(set(params) | set(dparams)):
-                want, got = params.get(key), dparams.get(key)
-                edit = edits.get((inst, key))
-                if edit is not None:
-                    if got != edit:
-                        problems.append(f"{inst} {key}={got} != named edit {edit}")
-                elif got != want:
-                    problems.append(f"{inst} {key}={got} differs from the netlist's {want} "
-                                    "and is not a named change")
-    extra = sorted(set(seen) - set(AMP_DEVICES))
-    if extra:
-        problems.append(f"unexpected amp instances {extra}")
+            continue
+        dnodes, dmodel, dparams = seen[inst]
+        want_nodes = [AMP_NODE_MAP.get(n, n) for n in nodes]
+        if dnodes != want_nodes:
+            problems.append(f"{inst} terminals {dnodes} != {want_nodes}")
+        if model != dmodel:
+            problems.append(f"{inst} model {dmodel} != {model}")
+        for key in sorted(set(params) | set(dparams)):
+            want, got = params.get(key), dparams.get(key)
+            edit = edits.get((inst, key))
+            if edit is not None:
+                if got != edit:
+                    problems.append(f"{inst} {key}={got} != named edit {edit}")
+            elif got != want:
+                problems.append(f"{inst} {key}={got} differs from the netlist's {want} "
+                                "and is not a named change")
     return problems
 
 
@@ -405,6 +418,8 @@ def prepare(a: argparse.Namespace) -> None:
     ctx = batch_context(a.batch_pdk_root, a.seed_csv)
     reference = seed_identity(Path(ctx["seed_csv"]))
     units = stage_units(a)
+    for u in units:  # refuse before any fleet time is spent
+        fb_reference(ctx["seeds"], u["corner"], u["temp"], u["vdd"])
     manifest, groups = [], {}
     for u in units:
         rel = f"decks/{u['id']}.spice"
@@ -459,6 +474,20 @@ _GRADED = ("psrr_dc_db", "psrr_dc_lin", "psrr_1khz_db", "psrr_100khz_db", "psrr_
            "det_op_v", "i_vmkfb_a", "fb_seed_v")
 
 
+def fb_reference(seed_rows: dict, corner: str, temp: int, vdd: float) -> float:
+    """The startup record's fb voltage at exactly this PVT point. Without it
+    the enricher falls back to a much wider tolerance, so none is an error."""
+    ref = seed_rows.get((corner, f"{temp:g}", f"{vdd:g}")) or seed_rows.get((corner, f"{temp:g}", f"{vdd:.2f}"))
+    try:
+        value = float(ref["fb_final_v"]) if ref else math.nan
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise SystemExit(f"gen_screen.py: the startup record has no usable fb reference at "
+                         f"{corner}/{temp}C/{vdd:.2f}V -- nothing written")
+    return value
+
+
 def grade(log_text: str, log: Path, deck: Path, spec: dict, seed_rows: dict) -> dict:
     """One unit through enrich_ac_report.enrich: the record path's dB
     conversions, op-match verdict and closed-loop verdict, unchanged."""
@@ -471,13 +500,12 @@ def grade(log_text: str, log: Path, deck: Path, spec: dict, seed_rows: dict) -> 
     corner = {"corner_id": f"{spec['corner']}/{vdd:.2f}V/{spec['temp']}C", "process": spec["corner"],
               "temperature_c": spec["temp"], "status": "pass", "measurements": meas,
               "artifacts": {"log": str(log), "deck": str(deck)}}
+    fb_ref = fb_reference(seed_rows, spec["corner"], spec["temp"], vdd)
     enriched = enrich({"corners": [corner]}, "psrr", seed_rows)["corners"][0]
     values = {m["name"]: m.get("value") for m in enriched.get("measurements", [])}
     out = {k: values.get(k) for k in _GRADED}
-    ref = seed_rows.get((spec["corner"], f"{spec['temp']:g}", f"{vdd:g}")) \
-        or seed_rows.get((spec["corner"], f"{spec['temp']:g}", f"{vdd:.2f}"))
-    out["fb_ref_v"] = float(ref["fb_final_v"]) if ref else None
-    if out["fb_op_v"] is not None and out["fb_ref_v"] is not None:
+    out["fb_ref_v"] = fb_ref
+    if out["fb_op_v"] is not None:
         out["fb_delta_v"] = abs(out["fb_op_v"] - out["fb_ref_v"])
     out["verdict"] = enriched["status"]
     out["verdict_problems"] = ";".join(d.get("message", "") for d in enriched.get("diagnostics", []))
@@ -523,12 +551,30 @@ def original_stamp(env_path: Path, reference: dict) -> dict:
         stamp = json.loads(env_path.read_text())
     except (OSError, ValueError) as exc:
         raise SystemExit(f"gen_screen.py: --retry needs the original run's {env_path}: {exc} -- nothing written")
-    if not (isinstance(stamp, dict) and stamp.get("remote") and isinstance(stamp.get("retries", []), list)):
+    if not (isinstance(stamp, dict) and isinstance(stamp.get("remote"), dict) and stamp["remote"].get("job_id")
+            and isinstance(stamp.get("retries", []), list)):
         raise SystemExit(f"gen_screen.py: {env_path} does not identify the original run -- nothing written")
     if stamp.get("seed_csv", reference) != reference:
         raise SystemExit(f"gen_screen.py: the original rows were graded against {stamp['seed_csv']}, not "
                          f"{reference}; prepare with --seed-csv -- nothing written")
     return stamp
+
+
+def run_identity(work: Path, label: str, rep: dict) -> str:
+    """The fleet job id of a report that really is request-<label>.json's run:
+    it names a job and holds exactly that request's units."""
+    remote = (rep.get("environment") or {}).get("remote")
+    job = remote.get("job_id") if isinstance(remote, dict) else None
+    if not job:
+        raise SystemExit(f"gen_screen.py: the {label} report names no fleet job -- nothing written")
+    path = work / f"request-{label}.json"
+    if not path.is_file():
+        raise SystemExit(f"gen_screen.py: no {path.name} under {work} to match the report to -- nothing written")
+    asked = {d["id"] for d in json.loads(path.read_text())["decks"]}
+    if {u["id"] for u in rep.get("units", [])} != asked:
+        raise SystemExit(f"gen_screen.py: the report of job {job} is not a run of {path.name} "
+                         "-- nothing written")
+    return job
 
 
 def publish(path: Path, text: str) -> None:
@@ -565,7 +611,11 @@ def collect(a: argparse.Namespace) -> None:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
         if not specs:
             continue
-        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), a.run or entry["stem"])
+        label = a.run or entry["stem"]
+        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
+        job = run_identity(work, label, rep)
+        if a.retry and job == original["remote"]["job_id"]:
+            raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried -- nothing written")
         env = env or rep.get("environment")
         by_id = {u["id"]: u for u in rep.get("units", [])}
         for spec in specs:
@@ -609,8 +659,9 @@ def collect(a: argparse.Namespace) -> None:
     cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
     table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
     buf = io.StringIO()
-    buf.write(",".join(ROWS) + "\n")
-    csv.writer(buf, lineterminator="\n").writerows(table)
+    writer = csv.writer(buf, delimiter="\t", lineterminator="\n")
+    writer.writerow(ROWS)
+    writer.writerows(table)
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
     if a.retry:  # the original run's stamp stays; say which run replaced which rows
@@ -648,7 +699,7 @@ def combine(a: argparse.Namespace) -> None:
 
 def read(path: Path) -> list[dict]:
     with path.open(newline="") as fh:
-        return list(csv.DictReader(fh))
+        return list(csv.DictReader(fh, delimiter="\t"))
 
 
 def fnum(row: dict, key: str) -> float:

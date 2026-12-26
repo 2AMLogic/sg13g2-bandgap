@@ -241,6 +241,20 @@ class Stages(unittest.TestCase):
                             for d in req["decks"]))
 
 
+class AmpCards(unittest.TestCase):
+    def test_rewired_and_extra_devices_are_reported(self):
+        good = deck()
+        self.assertEqual(g.amp_card_problems(good, {}), [])
+        xmp4 = next(ln for ln in good.splitlines() if ln.startswith("XMP4 "))
+        extra = xmp4.replace("XMP4", "XMP5")
+        for name, bad in (("gate to vdd", good.replace(xmp4, xmp4.replace(" fb pn ", " fb vdd "))),
+                          ("parallel device in the block", good.replace(xmp4, f"{xmp4}\n{extra}")),
+                          ("parallel device after it", good.replace(".end\n", f"{extra}\n.end\n"))):
+            with self.subTest(name):
+                self.assertNotEqual(bad, good)
+                self.assertTrue(g.amp_card_problems(bad, {}))
+
+
 class Grading(unittest.TestCase):
     LOG = ("Circuit: *\nv(fb) = {fb}\nv(sns1) = 5.853180e-01\nv(sns2) = 5.846720e-01\n"
            "v(vref) = 1.040610e+00\nv(det) = 1.820502e-02\ni(vmkfb) = 1.829953e-10\n"
@@ -302,8 +316,7 @@ class Committed(unittest.TestCase):
                 self.assertTrue(all(d["deck"] == f"decks/{d['id']}.spice" for d in req["decks"]))
 
     def test_pert_request_covers_each_finalist_s_worst_grid_corner(self):
-        with (HERE / "results" / "grid.tsv").open(newline="") as fh:
-            grid = [r for r in csv.DictReader(fh) if r["verdict"] == "pass"]
+        grid = [r for r in g.read(HERE / "results" / "grid.tsv") if r["verdict"] == "pass"]
         for name in ("pert", "combined"):
             ids = {d["id"] for d in json.loads((HERE / "requests" / f"request-{name}.json").read_text())["decks"]}
             for cand in g.FINALISTS:
@@ -322,8 +335,7 @@ class Committed(unittest.TestCase):
             if not path.is_file():
                 continue
             with self.subTest(stage=stage):
-                with path.open(newline="") as fh:
-                    rows = list(csv.DictReader(fh))
+                rows = g.read(path)
                 self.assertEqual(list(rows[0]), list(g.ROWS))
                 self.assertEqual(len({r["unit"] for r in rows}), len(rows))
                 self.assertTrue(all(r["stage"] == stage for r in rows))
@@ -342,8 +354,7 @@ class Committed(unittest.TestCase):
                     if g.is_valid(r):
                         self.assertAlmostEqual(float(r["psrr_dc_db"]),
                                                -20 * math.log10(float(r["psrr_dc_lin"])), delta=5e-5)
-        with (res / "grid.tsv").open(newline="") as fh:
-            grid = list(csv.DictReader(fh))
+        grid = g.read(res / "grid.tsv")
         # the as-built control is the cited record wherever it graded
         with g.CONTROL_RECORD.open(newline="") as fh:
             ref = {(r["corner_label"], r["temp_c"], r["vdd_v"]): r for r in csv.DictReader(fh)}
@@ -353,8 +364,7 @@ class Committed(unittest.TestCase):
                 self.assertAlmostEqual(float(r["psrr_dc_db"]), float(q["psrr_dc_db"]), delta=5e-6, msg=r["unit"])
                 self.assertEqual(float(r["psrr_dc_lin"]), float(q["psrr_dc_lin"]), r["unit"])
         if (res / "mc.tsv").is_file():
-            with (res / "mc.tsv").open(newline="") as fh:
-                mc = list(csv.DictReader(fh))
+            mc = g.read(res / "mc.tsv")
             for point in sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc}):
                 mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point]
                 draws = [r for r in mine if g.DRAW_ID.search(r["unit"])]
@@ -372,10 +382,9 @@ class Committed(unittest.TestCase):
                 if len(read) > 1:
                     self.assertGreater(len({g.fingerprint(r) for r in read}), len(read) // 2, point)
         if (res / "pert.tsv").is_file():
-            with (res / "pert.tsv").open(newline="") as fh:
-                for r in csv.DictReader(fh):
-                    nominal = g.pert_nominal(r["candidate"])
-                    self.assertLessEqual(abs(g.width_of(r["edits"]) / nominal - 1), 0.2 + 1e-9, r["unit"])
+            for r in g.read(res / "pert.tsv"):
+                nominal = g.pert_nominal(r["candidate"])
+                self.assertLessEqual(abs(g.width_of(r["edits"]) / nominal - 1), 0.2 + 1e-9, r["unit"])
 
     def test_summary_prints(self):
         out = io.StringIO()
@@ -441,7 +450,7 @@ class Collect(unittest.TestCase):
         lost = [units[1]["id"]]
         self.report("grid", units, lambda uid: "timeout" if uid in lost else "pass")
         out = self.collect("grid")
-        self.report("combined", [u for u in units if u["id"] in lost])
+        self.combined([u for u in units if u["id"] in lost])
         return out, lost
 
     def test_retry_without_the_original_provenance_writes_nothing(self):
@@ -470,8 +479,13 @@ class Collect(unittest.TestCase):
         self.assertEqual(out.read_bytes(), table)
         self.collect("grid", "--run", "combined", "--retry")
         env = json.loads(out.with_suffix(".environment.json").read_text())
-        self.assertEqual(env["remote"], "grid")
+        self.assertEqual(env["remote"], {"job_id": "job-grid"})
         self.assertEqual([r["units"] for r in env["retries"]], [lost])
+
+    def combined(self, units):
+        """The retry request and its report."""
+        (self.td / "request-combined.json").write_text(json.dumps({"decks": [{"id": u["id"]} for u in units]}))
+        self.report("combined", units)
 
     def report(self, run, units, status=lambda uid: "pass"):
         out = self.td / "artifacts" / run
@@ -479,7 +493,7 @@ class Collect(unittest.TestCase):
         (out / "stdout.bin").write_text(Grading.LOG.format(fb="2.926545e+00"))
         rows = [{"id": u["id"], "stdout": "stdout.bin", "deck_sha256": u["deck_sha256"],
                  "status": status(u["id"])} for u in units]
-        (out / "report.json").write_text(json.dumps({"units": rows, "environment": {"remote": run}}))
+        (out / "report.json").write_text(json.dumps({"units": rows, "environment": {"remote": {"job_id": f"job-{run}"}}}))
 
     def collect(self, stage, *extra):
         out = self.td / f"{stage}.tsv"
@@ -518,7 +532,7 @@ class Collect(unittest.TestCase):
         self.report("grid", units, lambda uid: "timeout" if uid in lost else "pass")
         out = self.collect("grid")
         before = g.read(out)
-        self.report("combined", [u for u in units if u["id"] in lost])
+        self.combined([u for u in units if u["id"] in lost])
         with self.assertRaisesRegex(SystemExit, "never came back"):  # a retry report alone
             self.collect("grid", "--run", "combined")
         self.collect("grid", "--run", "combined", "--retry")
@@ -530,15 +544,41 @@ class Collect(unittest.TestCase):
             else:
                 self.assertEqual(new, old)
         env = json.loads(out.with_suffix(".environment.json").read_text())
-        self.assertEqual(env["remote"], "grid")
-        self.assertEqual([(r["remote"], r["units"]) for r in env["retries"]], [("combined", lost)])
+        self.assertEqual(env["remote"], {"job_id": "job-grid"})
+        self.assertEqual([(r["remote"]["job_id"], r["units"]) for r in env["retries"]], [("job-combined", lost)])
+
+    def test_retry_needs_a_report_of_the_named_run_with_a_job(self):
+        out, lost = self.errored_grid()
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        retry = ("grid", "--run", "combined", "--retry")
+        path = self.td / "artifacts" / "combined" / "report.json"
+        good = json.loads(path.read_text())
+        original = json.loads((self.td / "artifacts" / "grid" / "report.json").read_text())
+        for message, report in (("is not a run of", original),
+                                ("names no fleet job", {**good, "environment": {}}),
+                                ("produced the rows", {**good, "environment": original["environment"]})):
+            with self.subTest(message=message):
+                path.write_text(json.dumps(report))
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.collect(*retry)
+                self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_missing_reference_point_is_refused(self):
+        units = self.prepare("screen", "--candidates", "asbuilt")
+        self.report("screen", units)
+        rows = {k: v for k, v in g.load_seeds(str(SEED_CSV)).items() if k != ("bcs", "125", "3.63")}
+        with unittest.mock.patch.object(g, "load_seeds", lambda path: rows):
+            with self.assertRaisesRegex(SystemExit, "no usable fb reference"):
+                self.collect("screen")
+        self.assertFalse((self.td / "screen.tsv").exists())
 
 
 class Summary(unittest.TestCase):
     def summarize(self, stage, rows):
         with tempfile.TemporaryDirectory() as td:
             with (Path(td) / f"{stage}.tsv").open("w", newline="") as fh:
-                w = csv.DictWriter(fh, g.ROWS, restval="")
+                w = csv.DictWriter(fh, g.ROWS, restval="", delimiter="\t")
                 w.writeheader()
                 w.writerows(rows)
             out = io.StringIO()
