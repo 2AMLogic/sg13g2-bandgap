@@ -15,16 +15,20 @@ Three steps, so the simulator is launched once, by run_readout.sh, never here:
         The campaign deck for that draw, rendered by the campaign's own
         `vref_mc_klt.render_deck` (byte-for-byte what the fleet ran for the
         same tree and paths), plus a read-out block appended inside its
-        `.control` after the campaign's six `print` lines: `set numdgt=17` and
-        one `print @<device>[<param>] ...` per mismatch-bearing instance.
-        Nothing above the block is touched, so the draw and the `.op` are the
-        campaign's. Also starts DECK's provenance JSON (deck, PDK, OSDI).
+        `.control` after the campaign's six `print` lines: an `echo` of a fresh
+        run identifier, `set numdgt=17` and one `print @<device>[<param>] ...`
+        per mismatch-bearing instance. Nothing above the block is touched, so
+        the draw and the `.op` are the campaign's. Also starts DECK's
+        provenance JSON (deck, run identifier, PDK, OSDI).
     parse --deck DECK --log LOG
-        The ngspice log to one CSV row per (device, parameter), values as
+        Refused unless DECK is byte for byte the deck the provenance JSON
+        describes and LOG carries that render's run identifier. Then:
+        the ngspice log to one CSV row per (device, parameter), values as
         printed, plus the campaign's own six `.op` values and PASS/FAIL;
         completes the provenance JSON (engine, platform).
     compare A.csv B.csv
-        Two read-outs joined on (device, parameter).
+        Two read-outs joined on (device, parameter). Exit 0 same, 1 differ,
+        2 not the same devices, 3 invalid input.
 
 Which parameters: WRAPPERS below, taken from the PDK's own `*_mismatch`
 libraries. The plain sections carry the same parameters as constants, so the
@@ -44,6 +48,7 @@ import platform
 import re
 import subprocess
 import sys
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,6 +63,9 @@ STARTUP_NETLIST = "design/netlist/bandgap_startup.spice"
 SEED = 20260909  # run_klt_sim.sh's KLT_SIM_SEED default; a draw's seed is SEED + draw_index
 SCHEMA = "sg13g2-bandgap/seed-parity-readout/1"
 CSV_HEADER = ["family", "device", "param", "value"]
+EXIT_BAD_INPUT = 3  # compare: an input that is not a readable read-out CSV (1 means "values differ")
+RUN_ID_ECHO = "echo readout_run_id "  # ngspice prints "readout_run_id <id>" into that run's log
+RUN_ID_RE = re.compile(r"^readout_run_id ([0-9a-f]{32})\s*$", re.M)
 
 # PDK wrapper subckt -> (inner instance, family, mismatch parameters). Sources:
 # sg13g2_moshv_mod_mismatch.lib (Nsg13_hv_*: w, l, delvto, factuo),
@@ -143,21 +151,23 @@ def mismatch_devices(deck: str) -> list[tuple[str, str, tuple[str, ...]]]:
     return out
 
 
-def readout_block(devices: list[tuple[str, str, tuple[str, ...]]]) -> list[str]:
+def readout_block(devices: list[tuple[str, str, tuple[str, ...]]], run_id: str) -> list[str]:
     lines = [READOUT_BEGIN,
              "* Everything above is the campaign deck, unchanged. The commands below only print",
              "* the instance parameters the parse-time agauss()/gauss() draws landed on; numdgt is",
              "* set here, after the campaign's own prints, so those keep their recorded form.",
+             "* The echo ties this run's log to this deck.",
+             RUN_ID_ECHO + run_id,
              "set numdgt=17"]
     lines += ["print " + " ".join(f"@{device}[{p}]" for p in params) for _f, device, params in devices]
     return lines
 
 
-def append_readout(deck: str, devices: list[tuple[str, str, tuple[str, ...]]]) -> str:
+def append_readout(deck: str, devices: list[tuple[str, str, tuple[str, ...]]], run_id: str) -> str:
     if deck.count("\n.control") != 1 or deck.count("\n.endc") != 1:
         raise SystemExit("read-out: the campaign deck must carry exactly one .control/.endc pair")
     i = deck.rfind("\n.endc") + 1
-    return deck[:i] + "\n".join(readout_block(devices)) + "\n" + deck[i:]
+    return deck[:i] + "\n".join(readout_block(devices, run_id)) + "\n" + deck[i:]
 
 
 def campaign_part(readout_deck: str) -> str:
@@ -169,18 +179,19 @@ def campaign_part(readout_deck: str) -> str:
     i = readout_deck.index(marker) + 1
     j = readout_deck.rfind("\n.endc") + 1
     for line in readout_deck[i:j].splitlines():
-        if not line.startswith(("*", "set numdgt=", "print @")):
+        if not line.startswith(("*", RUN_ID_ECHO, "set numdgt=", "print @")):
             raise SystemExit(f"read-out: unexpected line inside the read-out block: {line!r}")
     return readout_deck[:i] + readout_deck[j:]
 
 
-def tokenize(deck: str, pdk_root: str, osdi_dir: str, dut_sha: str) -> str:
-    """Host paths and the DUT-sha comment replaced by tokens: the same
-    template, seed record and widths render the same bytes on every platform."""
-    if not (pdk_root and osdi_dir and dut_sha):
-        raise SystemExit("read-out: tokenizing needs pdk_root, osdi_dir and dut_sha")
-    return (deck.replace(osdi_dir, "${OSDI_DIR}").replace(pdk_root, "${PDK_ROOT}")
-            .replace(dut_sha, "${DUT_GIT_SHA}"))
+def canonical_deck_sha256(template: str, ctx: dict, point: str, draw: int) -> str:
+    """sha256 of the campaign deck rendered with fixed placeholders where the
+    template takes a host path or the DUT-sha comment: the same template, seed
+    record and widths hash the same on every platform. Substituting at the
+    template's own tokens leaves the deck's literal text alone, whatever the
+    install path happens to spell."""
+    canonical = {**ctx, "pdk_root": "${PDK_ROOT}", "osdi_dir": "${OSDI_DIR}", "dut_sha": "${DUT_GIT_SHA}"}
+    return sha256_text(vm.render_deck(template, canonical, point, draw))
 
 
 # ------------------------------------------------------------- provenance
@@ -293,12 +304,15 @@ def cmd_render(a: argparse.Namespace) -> None:
            "pdk_root": pdk_root, "osdi_dir": osdi_dir, "msense_w": msense_w, "dut_sha": dut_sha}
     deck = vm.render_deck(template.read_text(), ctx, a.point, a.draw)
     devices = mismatch_devices(deck)
-    Path(a.output).write_text(append_readout(deck, devices))
+    run_id = uuid.uuid4().hex
+    readout_deck = append_readout(deck, devices, run_id)
+    Path(a.output).write_text(readout_deck)
 
     fetched = Path(pdk_root) / a.pdk / ".fetched-version"
     pinned = json.loads((REPO_ROOT / "sim/pdk.json").read_text()).get("release_tag")
     meta = {
         "schema": SCHEMA,
+        "run_id": run_id,
         "point": a.point,
         "mismatch_mode": vm.MODE_OF[a.point],
         "draw_index": a.draw,
@@ -315,7 +329,8 @@ def cmd_render(a: argparse.Namespace) -> None:
             "seed_csv": relpath(seed_csv),
             "seed_csv_sha256": sha256_file(seed_csv),
             "msense_w": msense_w,
-            "campaign_deck_sha256": sha256_text(tokenize(deck, pdk_root, osdi_dir, dut_sha)),
+            "campaign_deck_sha256": canonical_deck_sha256(template.read_text(), ctx, a.point, a.draw),
+            "readout_deck_sha256": sha256_text(readout_deck),
             "n_devices": {f: sum(1 for fam, _, _ in devices if fam == f) for f in ("mos", "hbt", "res")},
             "n_values": sum(len(p) for _, _, p in devices),
         },
@@ -361,12 +376,17 @@ def read_text(path: str, what: str) -> str:
 def cmd_parse(a: argparse.Namespace) -> None:
     deck_text = read_text(a.deck, "deck")
     meta = json.loads(read_text(a.provenance, "provenance"))
+    if sha256_text(deck_text) != meta.get("deck", {}).get("readout_deck_sha256"):
+        raise SystemExit(f"read-out: {a.deck} is not the deck {a.provenance} describes")
     campaign = campaign_part(deck_text)
     header = deck_header(campaign)
     stated = (meta["point"], meta["mismatch_mode"], meta["draw_index"], meta["seed"])
     if header != stated:
         raise SystemExit(f"read-out: deck {a.deck} is {header} but {a.provenance} describes {stated}")
     log = read_text(a.log, "log")
+    if RUN_ID_RE.findall(log) != [meta.get("run_id")]:
+        raise SystemExit(f"read-out: {a.log} is not the log of the run {a.provenance} describes "
+                         f"(run identifier {meta.get('run_id')} expected exactly once)")
     devices = mismatch_devices(campaign)
     expected = [(d, p) for _, d, params in devices for p in params]
     found = [(m.group(1), m.group(2)) for m in ROW_RE.finditer(log)]
@@ -377,17 +397,16 @@ def cmd_parse(a: argparse.Namespace) -> None:
                         f"{len(missing)} missing (first {missing[:3]}), "
                         f"{len(extra)} unexpected ({extra[:3]})")
     values = {(m.group(1), m.group(2)): m.group(3) for m in ROW_RE.finditer(log)}
-    with Path(a.csv).open("w", newline="") as fh:
-        w = csv.writer(fh, lineterminator="\n")
-        w.writerow(CSV_HEADER)
-        w.writerows([fam, d, p, values[(d, p)]] for fam, d, params in devices for p in params)
-
     banner = engine_banner(a.ngspice)
     meta["timestamp"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     meta["engine"] = {"name": "ngspice", "version": engine_version(banner), "banner": banner}
     meta["platform"] = {"system": platform.system(), "release": platform.release(),
                         "machine": platform.machine(), "node": platform.node()}
     meta["op"] = op_values(log, meta["point"], meta["draw_index"])
+    with Path(a.csv).open("w", newline="") as fh:
+        w = csv.writer(fh, lineterminator="\n")
+        w.writerow(CSV_HEADER)
+        w.writerows([fam, d, p, values[(d, p)]] for fam, d, params in devices for p in params)
     Path(a.provenance).write_text(json.dumps(meta, indent=2) + "\n")
     print(f"RESULT point={meta['point']} draw={meta['draw_index']} seed={meta['seed']} "
           f"status={meta['op']['status']} vref_v={meta['op']['vref']} "
@@ -415,7 +434,8 @@ def load_readout(path: str) -> dict[tuple[str, str], tuple[str, float]]:
 
 
 def compare(a_path: str, b_path: str, rtol: float, show: int) -> tuple[int, str]:
-    """(exit code, report): 0 same within rtol, 1 values differ, 2 not comparable."""
+    """(exit code, report): 0 same within rtol, 1 values differ, 2 not comparable.
+    Invalid input raises; main() turns that into EXIT_BAD_INPUT."""
     a, b = load_readout(a_path), load_readout(b_path)
     only_a, only_b = sorted(set(a) - set(b)), sorted(set(b) - set(a))
     lines = [f"compare: A={a_path} B={b_path} rtol={rtol:g}",
@@ -492,7 +512,11 @@ def main(argv: list[str] | None = None) -> int:
 
     a = ap.parse_args(argv)
     if a.cmd == "compare":
-        code, text = compare(a.a, a.b, a.rtol, a.show)
+        try:
+            code, text = compare(a.a, a.b, a.rtol, a.show)
+        except (SystemExit, OSError, ValueError, TypeError, csv.Error) as exc:
+            print(f"compare: invalid input: {exc}", file=sys.stderr)
+            return EXIT_BAD_INPUT
         print(text)
         return code
     a.fn(a)

@@ -10,7 +10,9 @@
 # the two frozen copies in this directory, and --deck-tree names that tree in the provenance --
 # with a read-out block appended (gen_readout_deck.py).
 # ngspice -b then runs ONCE, locally: a single `.op` probe, which is all a dispatch host allows,
-# and this script has no loop and no batch path. DIR (default: a new temp dir, printed) receives:
+# and this script has no loop and no batch path. DIR (default: a new temp dir, printed) must not
+# already hold any file of this point and draw, so a failed run can never be read beside an older
+# run's results; use another DIR for a retry or for another tree. DIR receives:
 #
 #   readout_<point>_d<draw>.spice            the deck that ran
 #   readout_<point>_d<draw>.log              ngspice's raw output
@@ -18,7 +20,7 @@
 #   readout_<point>_d<draw>.provenance.json  deck, PDK, OSDI, engine, platform and the six .op values
 #
 # One RESULT line summarises the run. Compare two read-outs (exit 0 same, 1 differ, 2 not
-# comparable) with:
+# comparable, 3 invalid input) with:
 #   python3 sim/closed-loop-vref-mc/seed-parity/gen_readout_deck.py compare A.readout.csv B.readout.csv
 #
 # Environment: PDK_ROOT (source sim/env.sh), with sim/tools/build-osdi.sh's OSDI models built;
@@ -71,6 +73,12 @@ if [[ -z "${OUTDIR}" ]]; then
 fi
 mkdir -p "${OUTDIR}"
 STEM="readout_${POINT}_d${DRAW}"
+for f in "${OUTDIR}/${STEM}".{spice,log,readout.csv,provenance.json}; do
+  if [[ -e "${f}" ]]; then
+    echo "run_readout.sh: ${f} already exists -- pass -o with a directory that holds no ${STEM}.* file" >&2
+    exit 4
+  fi
+done
 
 python3 "${HERE}/gen_readout_deck.py" render "${POINT}" --draw "${DRAW}" --pdk "${PDK}" \
   --pdk-root "${PDK_ROOT}" --osdi-dir "${OSDI_DIR}" ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \

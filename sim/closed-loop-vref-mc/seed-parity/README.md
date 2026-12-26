@@ -24,18 +24,19 @@ S=sim/closed-loop-vref-mc/seed-parity
 
 # Tree b03b10b7, nominal draw 0 (seed 20260909): the draw the macOS run read differently.
 $S/run_readout.sh nominal 0 --template $S/tb_closed_loop_vref_mc.b03b10b7.spice.tmpl \
-    --deck-tree b03b10b7 -o /tmp/readout
+    --deck-tree b03b10b7 -o /tmp/readout/b03b10b7
 # RESULT point=nominal draw=0 seed=20260909 status=PASS vref_v=1.031189e+00 deck_sha256=f8d67c3d0364 ...
 
 python3 $S/gen_readout_deck.py compare \
-    $R/b03b10b7/readout_nominal_d0.readout.csv /tmp/readout/readout_nominal_d0.readout.csv
+    $R/b03b10b7/readout_nominal_d0.readout.csv /tmp/readout/b03b10b7/readout_nominal_d0.readout.csv
 ```
 
 Repeat for `nominal 1` and `negctrl 0`/`negctrl 1`, and for the current deck tree
 with `tb_closed_loop_vref_mc.1d814893.spice.tmpl` and `--deck-tree 1d814893`.
 The procedure needs a checkout, an IHP-Open-PDK `ihp-sg13g2` install with the
 OSDI models, and `ngspice`; no `klt` and no fleet access. `-o` defaults to a new
-temp dir.
+temp dir. The script refuses a directory that already holds a file of the same
+point and draw, so give each tree (and each retry) its own.
 
 What one run leaves in `-o`:
 
@@ -54,17 +55,19 @@ What one run leaves in `-o`:
   ([`../../closed-loop-startup/records/20261118-082945-3e600d97.csv`](../../closed-loop-startup/records/20261118-082945-3e600d97.csv)),
   the same `XMSENSE` width and the same `seed = 20260909 + draw_index` rule as
   the fleet decks. Into the deck's `.control` block, after the campaign's six
-  `print` lines, it appends `set numdgt=17` and one `print @<device>[<param>]`
-  per device. Nothing above that block is changed, so the random draws and the
+  `print` lines, it appends an `echo` of a fresh run identifier,
+  `set numdgt=17` and one `print @<device>[<param>]` per device. Nothing above that block is changed, so the random draws and the
   `.op` are the campaign's.
 - [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once.
 - `gen_readout_deck.py parse` turns the log into the CSV (refusing any missing or
-  unexpected value, and a deck from another draw than the provenance describes)
+  unexpected value, a deck that is not the one the provenance describes, and a
+  log without that render's run identifier)
   and the campaign's six printed values plus its PASS/FAIL verdict, by the draws
   CSV's own rules (`vref_mc_klt.parse_draw`, `closed_loop_ok`).
 - `gen_readout_deck.py compare` joins two read-outs on (device, parameter):
   exit 0 same within `--rtol` (default 1e-12, relative), 1 values differ,
-  2 the decks do not carry the same devices.
+  2 the decks do not carry the same devices, 3 an input is not a readable
+  read-out CSV.
 
 ### What is read
 
@@ -106,6 +109,11 @@ draw, deck and time.
 | deck tree `b03b10b7` | the template of the #440 table, before the amplifier resize: [`tb_closed_loop_vref_mc.b03b10b7.spice.tmpl`](tb_closed_loop_vref_mc.b03b10b7.spice.tmpl), byte-identical to `git show b03b10b7:sim/closed-loop-vref-mc/testbench/tb_closed_loop_vref_mc.spice.tmpl` (sha256 `03a4d401…`) |
 | deck tree `1d814893` | the live template when this was run: [`tb_closed_loop_vref_mc.1d814893.spice.tmpl`](tb_closed_loop_vref_mc.1d814893.spice.tmpl) (sha256 `f16b8568…`); identical at `ba3631ae` and `1d814893`, so it is the template of fleet record `20261224-210624-ba3631ae` |
 | rendering | harness at `1d814893` for both trees |
+
+The eight committed runs used an earlier form of this tool. Their
+`deck.campaign_deck_sha256` values equal the current form's (the self-test
+re-derives them), but they carry no `run_id` or `readout_deck_sha256`: their
+logs were not tied to their decks by an identifier.
 
 The two frozen copies are kept here so the committed read-outs stay defined
 against the templates they were made from; the live template has already moved
@@ -171,11 +179,15 @@ width and length the resize quadrupled (16x in `w·l`); their `delvto` and
 1. Run the procedure above for `nominal 0` on the deck tree you want to
    compare with. Check `deck_sha256` in the RESULT line against the committed
    JSON's `deck.campaign_deck_sha256` (first 12 digits are printed). The hash
-   is taken with the PDK and OSDI paths replaced by tokens, so it is the same
-   on any host; if it differs, the template, the seed record or `XMSENSE`'s
+   is taken over the deck rendered with placeholders for the PDK and OSDI
+   paths, so it is the same on any host; if it differs, the template, the seed record or `XMSENSE`'s
    width differs and the values are not comparable yet.
 2. Compare `vref_v` in the RESULT line with the fleet record's row.
-3. Run `compare` against the committed CSV.
+3. Compare `pdk.libs_sha256` in your provenance JSON with the committed one.
+   The deck hash does not cover the model libraries, and they shape these
+   values: a different mismatch coefficient gives a different value from the
+   same random number.
+4. Run `compare` against the committed CSV.
 
 Reading the outcome:
 
@@ -183,13 +195,13 @@ Reading the outcome:
 - **The values are equal but `vref_v` differs**: the draws agree; the same
   values solve differently, so the difference is in the models, the OSDI
   binaries or the solver, not in the random stream.
-- **The values differ**: the platform draws different random values. Which
-  ones differ is the next clue: if the first value of the CSV already differs,
-  the stream itself differs; if a run of leading values agrees and a later one
-  does not, the stream agreed up to that device and a different number of
-  random numbers was consumed before it. The CSV is in deck order, which is
-  not necessarily the simulator's evaluation order, so the second reading is a
-  hint, not a proof.
+- **The values differ**: the effective instance parameters differ. With equal
+  model-library hashes, the random numbers reaching those expressions, or their
+  evaluation, are the next suspects; with different hashes the libraries alone
+  can explain it. The read-out records parameters, not the random numbers
+  behind them, so it cannot by itself show that the stream differs. Which rows
+  differ is a clue (the first row, or only rows from some device on), but the
+  CSV is in deck order, not necessarily the simulator's evaluation order.
 
 Two more things the read-out would not show: a platform that agrees on these
 845 instance parameters but differs inside a compiled OSDI model, and one whose

@@ -6,7 +6,7 @@ read-out block's placement (campaign deck unchanged, block after the campaign's
 own prints), the host-invariant deck hash, the log parser's refusal of a missing
 or unexpected value, the compare verdicts, and -- for every read-out committed
 under results/ -- that it is still bound to the frozen template it names: the
-re-rendered campaign deck's tokenized sha256, the (device, parameter) sequence,
+re-rendered campaign deck's host-invariant sha256, the (device, parameter) sequence,
 the record row its `.op` values reproduce, the control's seed-invariance and the
 mismatch draws' seed-dependence.
 """
@@ -17,17 +17,20 @@ import contextlib
 import csv
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "harness"))
 import gen_readout_deck as g  # noqa: E402
 
+RUN_ID = "0123456789abcdef" * 2
 SEED_CSV = g.REPO_ROOT / "sim/closed-loop-startup/records/20261118-082945-3e600d97.csv"
 TEMPLATE_IN_TREE = "sim/closed-loop-vref-mc/testbench/tb_closed_loop_vref_mc.spice.tmpl"
 # deck tree -> the fleet draws record whose nominal/negctrl rows its read-outs reproduce
@@ -164,16 +167,17 @@ class ReadoutBlock(unittest.TestCase):
     def test_block_sits_after_the_campaign_prints_and_leaves_the_deck_intact(self):
         deck = g.vm.render_deck(SYNTHETIC, fake_ctx(), "nominal", 0)
         devices = synth_devices()
-        out = g.append_readout(deck, devices)
+        out = g.append_readout(deck, devices, RUN_ID)
         i = out.index("\n" + g.READOUT_BEGIN + "\n") + 1
         j = out.rfind("\n.endc") + 1
         self.assertEqual(out[:i], deck[:deck.rfind("\n.endc") + 1])
         self.assertEqual(out[j:], ".endc\n.end\n")
         self.assertIn("print i(Vmkfb)\n", out[:i])
         lines = out[i:j].splitlines()
-        self.assertEqual((lines[0], lines[4]), (g.READOUT_BEGIN, "set numdgt=17"))
-        self.assertEqual(len(lines), 5 + len(devices))
-        prints = lines[5:]
+        self.assertEqual((lines[0], lines[5], lines[6]),
+                         (g.READOUT_BEGIN, "echo readout_run_id " + RUN_ID, "set numdgt=17"))
+        self.assertEqual(len(lines), 7 + len(devices))
+        prints = lines[7:]
         self.assertEqual(prints[2:4], ["print @n.xr2.nr1[nsmm_rsh] @n.xr2.nr1[nsmm_w] @n.xr2.nr1[nsmm_l]",
                                         "print @n.xrpu.nr1[nsmm_rsh] @n.xrpu.nr1[nsmm_w] "
                                         "@n.xrpu.nr1[nsmm_l]"])
@@ -188,26 +192,26 @@ class ReadoutBlock(unittest.TestCase):
             ".control" + rest.split(".control", 1)[1]
         moved = g.vm.render_deck(head + control + subckt, fake_ctx(), "nominal", 0)
         self.assertLess(moved.index("\n.endc"), moved.index("\n.subckt"))
-        self.assertEqual(g.campaign_part(g.append_readout(moved, synth_devices())), moved)
-        tampered = g.append_readout(moved, synth_devices()).replace("set numdgt=17", ".options gmin=1")
+        self.assertEqual(g.campaign_part(g.append_readout(moved, synth_devices(), RUN_ID)), moved)
+        tampered = g.append_readout(moved, synth_devices(), RUN_ID).replace("set numdgt=17", ".options gmin=1")
         with self.assertRaises(SystemExit):
             g.campaign_part(tampered)
 
     def test_deck_without_control_block_is_refused(self):
         with self.assertRaises(SystemExit):
-            g.append_readout("* no control here\n.end\n", synth_devices())
+            g.append_readout("* no control here\n.end\n", synth_devices(), RUN_ID)
         with self.assertRaises(SystemExit):
             g.campaign_part("* no block here\n")
 
-    def test_tokenized_deck_hash_ignores_host_paths_and_dut_sha(self):
-        a = g.tokenize("lib /pdk/x/m.lib 1\nosdi /pdk/osdi/p.osdi\n *  core=1\n",
-                       "/pdk", "/pdk/osdi", "core=1")
-        b = g.tokenize("lib /Users/me/pdk/x/m.lib 1\nosdi /Users/me/pdk/osdi/p.osdi\n *  core=2\n",
-                       "/Users/me/pdk", "/Users/me/pdk/osdi", "core=2")
-        self.assertEqual(a, b)
-        self.assertEqual(a, "lib ${PDK_ROOT}/x/m.lib 1\nosdi ${OSDI_DIR}/p.osdi\n *  ${DUT_GIT_SHA}\n")
-        with self.assertRaises(SystemExit):
-            g.tokenize("x", "", "/o", "core=1")
+    def test_canonical_deck_hash_ignores_host_paths_and_dut_sha(self):
+        for tree in RECORDS:
+            template = (HERE / f"tb_closed_loop_vref_mc.{tree}.spice.tmpl").read_text()
+            ctx = {**fake_ctx(), "seeds": g.load_seeds(SEED_CSV)}
+            hashes = {g.canonical_deck_sha256(template, {**ctx, "pdk_root": root,
+                                                         "osdi_dir": f"{root}/osdi", "dut_sha": sha},
+                                              "nominal", 0)
+                      for root, sha in (("/opt/pdk", "core=1"), ("/pdk", "core=2"), ("/", "x"))}
+            self.assertEqual(len(hashes), 1)
 
     def test_lib_chain_follows_indented_includes(self):
         with tempfile.TemporaryDirectory() as td:
@@ -237,7 +241,9 @@ class RenderParse(unittest.TestCase):
                          "--provenance", str(self.prov), "--template", str(self.td / "tb.spice.tmpl"),
                          "--seed-csv", str(SEED_CSV), "--pdk-root", pdk_root, "--dut-sha", dut_sha])
 
-    def parse(self, log_text, *extra):
+    def parse(self, log_text, *extra, run_id=None):
+        run_id = run_id or json.loads(self.prov.read_text())["run_id"]
+        log_text = f"readout_run_id {run_id}\n" + log_text
         log = self.td / "d.log"
         log.write_text(log_text)
         return run_main(["parse", "--deck", str(self.deck), "--log", str(log),
@@ -289,10 +295,35 @@ class RenderParse(unittest.TestCase):
         self.assertEqual(json.loads(self.prov.read_text())["op"]["status"], "FAIL")
 
     def test_deck_hash_is_the_same_from_another_host_layout(self):
+        # "/pdk" also occurs inside the template's literal "sim/pdk.json" comment.
+        (self.td / "tb.spice.tmpl").write_text("* see sim/pdk.json\n" + SYNTHETIC)
+        hashes = set()
+        for root in ("/opt/pdk", "/pdk", "/Users/me/pdk"):
+            self.render(pdk_root=root, dut_sha=f"core={root}")
+            hashes.add(json.loads(self.prov.read_text())["deck"]["campaign_deck_sha256"])
+        self.assertEqual(len(hashes), 1)
+
+    def test_parse_refuses_another_runs_deck_or_log(self):
         self.render()
-        first = json.loads(self.prov.read_text())["deck"]["campaign_deck_sha256"]
-        self.render(pdk_root="/Users/me/pdk", dut_sha="core=2")
-        self.assertEqual(json.loads(self.prov.read_text())["deck"]["campaign_deck_sha256"], first)
+        first_deck, first_prov = self.deck.read_text(), self.prov.read_text()
+        first_id = json.loads(first_prov)["run_id"]
+        # Same point, draw, seed and devices from another template: only the content differs.
+        (self.td / "tb.spice.tmpl").write_text(SYNTHETIC.replace("w=10u l=1u", "w=40u l=4u"))
+        self.render()
+        second_id = json.loads(self.prov.read_text())["run_id"]
+        self.assertNotEqual(first_id, second_id)
+        self.prov.write_text(first_prov)  # the newer deck beside the older sidecar
+        with self.assertRaisesRegex(SystemExit, "is not the deck"):
+            self.parse(synth_log())
+        self.deck.write_text(first_deck)  # matching deck and sidecar, the other run's log
+        for log_id in (second_id, "f" * 32):
+            with self.assertRaisesRegex(SystemExit, "is not the log"):
+                self.parse(synth_log(), run_id=log_id)
+        with self.assertRaisesRegex(SystemExit, "is not the log"):
+            self.parse(f"readout_run_id {second_id}\n" + synth_log())  # two identifiers
+        self.assertFalse(self.csv.exists())
+        self.assertEqual(self.prov.read_text(), first_prov)
+        self.assertEqual(self.parse(synth_log()), 0)
 
     def test_render_refusals(self):
         with self.assertRaises(SystemExit):
@@ -302,7 +333,8 @@ class RenderParse(unittest.TestCase):
             run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck), "--template",
                       str(self.td / "tb.spice.tmpl"), "--seed-csv", str(self.td / "missing.csv"),
                       "--pdk-root", "/pdk"])
-        with self.assertRaises(SystemExit):
+        with mock.patch.dict(os.environ), self.assertRaises(SystemExit):
+            os.environ.pop("PDK_ROOT", None)
             run_main(["render", "nominal", "--draw", "0", "-o", str(self.deck), "--template",
                       str(self.td / "tb.spice.tmpl"), "--seed-csv", str(SEED_CSV)])
 
@@ -372,6 +404,38 @@ class Compare(unittest.TestCase):
                       write_csv(self.td / "e.csv", [g.CSV_HEADER]), 1e-12, 10)
 
 
+    def test_cli_exit_status_separates_invalid_input_from_a_difference(self):
+        good = write_csv(self.td / "a.csv", [g.CSV_HEADER] + self.ROWS)
+        other = [r[:] for r in self.ROWS]
+        other[0][3] = "2.0"
+        cases = {"differ": ([g.CSV_HEADER] + other, 1),
+                 "header": ([["x", "y"], ["1", "2"]], 3),
+                 "value": ([g.CSV_HEADER, ["mos", "d", "w", "abc"]], 3),
+                 "short row": ([g.CSV_HEADER, ["mos", "d"]], 3),
+                 "empty": ([g.CSV_HEADER], 3)}
+        for name, (rows, code) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(run_main(["compare", good, write_csv(self.td / "b.csv", rows)]), code)
+        self.assertEqual(run_main(["compare", good, str(self.td / "missing.csv")]), 3)
+
+
+class RunScript(unittest.TestCase):
+    def test_refuses_a_destination_holding_an_earlier_run(self):
+        with tempfile.TemporaryDirectory() as td:
+            out = Path(td) / "out"
+            out.mkdir()
+            old = out / "readout_nominal_d0.readout.csv"
+            old.write_text("older run\n")
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (Path(td) / name).write_text("")
+            env = {**os.environ, "PDK_ROOT": td, "SG13G2_OSDI_DIR": td, "NGSPICE": "false"}
+            r = subprocess.run(["bash", str(HERE / "run_readout.sh"), "nominal", "0", "-o", str(out)],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 4, r.stderr)
+            self.assertEqual([p.name for p in out.iterdir()], [old.name])
+            self.assertEqual(old.read_text(), "older run\n")
+
+
 class CommittedResults(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -404,11 +468,10 @@ class CommittedResults(unittest.TestCase):
                 template = HERE / f"tb_closed_loop_vref_mc.{tree}.spice.tmpl"
                 self.assertEqual(meta["deck"]["template_sha256"], g.sha256_file(template))
                 self.assertEqual(meta["deck"]["seed_csv"], str(SEED_CSV.relative_to(g.REPO_ROOT)))
-                deck, devices = render_frozen(tree, meta["point"], meta["draw_index"],
-                                              pdk_root="/elsewhere/pdk", osdi_dir="/elsewhere/pdk/osdi",
-                                              dut_sha="core=other")
-                self.assertEqual(g.sha256_text(g.tokenize(deck, "/elsewhere/pdk", "/elsewhere/pdk/osdi",
-                                                         "core=other")),
+                _, devices = render_frozen(tree, meta["point"], meta["draw_index"])
+                ctx = {**fake_ctx(), "seeds": g.load_seeds(SEED_CSV)}
+                self.assertEqual(g.canonical_deck_sha256(template.read_text(), ctx, meta["point"],
+                                                         meta["draw_index"]),
                                  meta["deck"]["campaign_deck_sha256"])
                 with meta["_csv"].open(newline="") as fh:
                     rows = list(csv.reader(fh))
