@@ -136,9 +136,10 @@ rest of that record's procedure stands unchanged.
    worsens against the merge base (12 → 10 errors, devices 261 → 262, nets
    249 → 251); the #907 entries self-expire and are deleted.
 5. **Every affected report is re-minted in this PR**, per record 0016's
-   procedure: all eight cells' DRC and LVS, the eight extractions, the two
-   ERC reports, both PDK-runset LVS reports, the signoff verdict of record
-   and the item-8 report it cites. Measured deltas beyond the tables above:
+   procedure: all eight cells' DRC and LVS, the nine extractions (the
+   SG13G2 PEX pairs, the three SG13CMOS5L leaf extracts and its top's plain
+   and parasitic extracts), the two ERC reports, both PDK-runset LVS
+   reports, the signoff verdict of record and the item-8 report it cites. Measured deltas beyond the tables above:
    - `bandgap_top`'s PDK-runset LVS keeps its 808 findings and drops from
      808 to 552 error-severity: the newer comparer reclassifies the 256
      `pin.unmatched` findings as warnings and renames `device.property`
@@ -193,8 +194,13 @@ rest of that record's procedure stands unchanged.
 
 ## Consequences
 
-- Every committed layout report's `provenance.klt_version` reads `0.10.9`;
-  `jq -r .provenance.klt_version` over them is the check.
+- Every committed layout report (29 of them) reads
+  `provenance.klt_version` `0.10.9`; `grep -rho '"klt_version": "[^"]*"'
+  layout/ | sort | uniq -c` is the check.
+- The signoff verdict has to be re-graded on a clean, committed tree: the
+  grader marks a citation `input_verified` only for an artifact it can
+  re-hash from committed bytes, so a grade taken while the new item-8 report
+  is still untracked differs from CI's by exactly that flag.
 - `layout/evidence-freshness-waivers.json` and
   `layout/report-regression-waivers.json` are both empty for the first time
   since #907: the core/startup PEX pairs are minted against the current GDS,
