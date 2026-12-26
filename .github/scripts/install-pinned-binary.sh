@@ -56,7 +56,10 @@ bin_dir=$(dirname -- "$dest")
 mkdir -p -- "$bin_dir"
 bin_dir=$(cd -- "$bin_dir" && pwd -P)
 dest=$bin_dir/$(basename -- "$dest")
-part=$dest.part
+[ ! -d "$dest" ] || die "DEST $dest is a directory; it must name the file to install"
+# One staging file per invocation, beside DEST so the final rename is atomic:
+# overlapping installs never share (or remove) each other's download.
+part=$(mktemp -- "$dest.part.XXXXXX")
 trap 'rm -f -- "$part"' EXIT
 
 attempt=1
@@ -80,11 +83,12 @@ got=${got%% *}
 [ "$got" = "$want" ] || die "sha256 mismatch for $url: pinned $want, downloaded $got"
 echo "$dest: sha256 OK"
 
-chmod +x -- "$part"
+# mktemp creates the file 0600; the installed binary gets the usual 0755.
+chmod 755 -- "$part"
 rc=0
 "$part" --version || rc=$?
 [ "$rc" -eq 0 ] || die "verified binary $dest: --version exited $rc; $dest left unchanged"
-mv -f -- "$part" "$dest"
+mv -fT -- "$part" "$dest" || die "could not install the verified binary as $dest"
 
 if [ -n "${GITHUB_PATH:-}" ]; then
   echo "$bin_dir" >> "$GITHUB_PATH"

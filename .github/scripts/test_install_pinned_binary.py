@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 INSTALLER = Path(__file__).resolve().parent / "install-pinned-binary.sh"
@@ -251,7 +252,7 @@ def main() -> int:
         expect("the install fails", rc == 1, f"rc={rc}\n{out}")
         expect("the previous binary is still in place, executable and unchanged",
                sb.installed(FIXTURE))
-        expect("no staging file is left behind", not Path(f"{sb.dest}.part").exists())
+        expect("no staging file is left behind", list(sb.bin.iterdir()) == [sb.dest])
         expect("$GITHUB_PATH is untouched", sb.path_untouched())
 
         print("case 5c: a bare DEST filename is run from the current directory, not PATH")
@@ -272,6 +273,63 @@ def main() -> int:
         expect("the absolute install directory is appended to $GITHUB_PATH",
                sb.path_file.read_text(encoding="utf-8")
                == f"/pre/existing\n{sb.bin.parent.resolve()}\n")
+
+        print("case 5d: two overlapping installs to one DEST")
+        sb = Sandbox(root / "overlap")
+        port = refused_port()
+        server = Endpoint(port, FIXTURE)
+        url = f"http://127.0.0.1:{port}/loom-daemon"
+        nested: list[tuple[int, str]] = []
+        # The first install's binary check runs a whole second install, so the
+        # two overlap while the first still holds its staged file.
+        outer = b"""#!/bin/sh
+if [ -z "$INSTALL_TEST_NESTED" ]; then
+  : > "$INSTALL_TEST_MARKER"
+  while [ ! -e "$INSTALL_TEST_MARKER.done" ]; do sleep 0.05; done
+fi
+echo "fixture-binary 1.0.0"
+"""
+        server.payload = outer
+        pin = hashlib.sha256(outer).hexdigest()
+
+        def second() -> None:
+            deadline = time.monotonic() + WAIT
+            while not sb.marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            env = dict(os.environ, INSTALL_TEST_NESTED="1", GITHUB_PATH=str(sb.path_file),
+                       no_proxy="127.0.0.1", NO_PROXY="127.0.0.1")
+            proc = subprocess.run([str(INSTALLER), url, pin, str(sb.dest)], env=env, text=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=WAIT)
+            nested.append((proc.returncode, proc.stdout))
+            Path(f"{sb.marker}.done").touch()
+
+        other = threading.Thread(target=second, daemon=True)
+        other.start()
+        rc, out = sb.install(url, pin)
+        other.join(timeout=WAIT)
+        server.shutdown()
+        server.server_close()
+        expect("the first install succeeds", rc == 0, f"rc={rc}\n{out}")
+        expect("the overlapping install succeeds",
+               [code for code, _ in nested] == [0], f"{nested}")
+        expect("the verified binary is installed executable and byte-identical",
+               sb.installed(outer))
+        expect("no staging file is left behind", list(sb.bin.iterdir()) == [sb.dest])
+
+        print("case 5e: DEST is an existing directory")
+        sb = Sandbox(root / "dest-dir")
+        sb.dest.mkdir(parents=True)
+        port = refused_port()
+        server = Endpoint(port, FIXTURE)
+        rc, out = sb.install(f"http://127.0.0.1:{port}/loom-daemon", PIN)
+        server.shutdown()
+        server.server_close()
+        expect("the install fails, naming the directory",
+               rc == 1 and "is a directory" in out, f"rc={rc}\n{out}")
+        expect("nothing is put inside or beside it",
+               list(sb.bin.iterdir()) == [sb.dest] and not list(sb.dest.iterdir()))
+        expect("the binary is never run", sb.ran_with() is None)
+        expect("$GITHUB_PATH is untouched", sb.path_untouched())
 
         print("case 6: no $GITHUB_PATH is set (a local run)")
         sb, rc, out, _ = run("no-path", FIXTURE, PIN, serving="up_front", path_file=False)
