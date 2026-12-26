@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import json
 import math
 import sys
@@ -54,7 +53,7 @@ import klt_corner_bundle as bundle  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
 from enrich_pvt_report import _meas_map, recount_report, write_enriched_report  # noqa: E402
 from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row  # noqa: E402
-from submission_identity import sidecar_path  # noqa: E402
+from submission_identity import require_submitted_as_bound, sha256_file  # noqa: E402
 
 #: The submission binding's file in the work dir, and its key in the report.
 BINDING_FILE = "offset-binding.json"
@@ -180,20 +179,16 @@ def prepare(a: argparse.Namespace) -> None:
     print(f"prepared {len(rows)} requests / {len(expected_points())} points")
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def write_binding(work: Path, a: argparse.Namespace) -> None:
     """Fix, at preparation time, the identity of what the record will cite."""
     seed_csv = Path(a.seed_csv)
     shards = {}
     for label, temp, vdd in POINTS:
         sid = shard_id(label, vdd, temp)
-        shards[sid] = {"request_sha256": _sha256(work / f"request-{sid}.json"),
-                       "body_sha256": _sha256(work / f"body-{sid}.spice")}
+        shards[sid] = {"request_sha256": sha256_file(work / f"request-{sid}.json"),
+                       "body_sha256": sha256_file(work / f"body-{sid}.spice")}
     binding = {"seed_name": seed_csv.name, "seed_record": seed_csv.stem,
-               "seed_sha256": _sha256(seed_csv), "msense_w": a.msense_w, "shards": shards}
+               "seed_sha256": sha256_file(seed_csv), "msense_w": a.msense_w, "shards": shards}
     (work / BINDING_FILE).write_text(json.dumps(binding, indent=2) + "\n")
 
 
@@ -204,29 +199,14 @@ def load_binding(work: Path) -> dict:
     return json.loads(path.read_text())
 
 
-def require_submitted_as_bound(work: Path, sid: str, report_name: str, binding: dict) -> None:
-    """The shard's submission identity (#332) must name the bound request, body
-    and seed record."""
-    want = binding["shards"].get(sid)
-    side = sidecar_path(work / report_name)
-    if want is None or not side.is_file():
-        raise SystemExit(f"offset_klt: {sid}: no bound submission identity ({side.name})")
-    ident = json.loads(side.read_text())
-    got = (ident.get("request_sha256"), (ident.get("closure") or {}).get(f"body-{sid}.spice"),
-           (ident.get("extras") or {}).get(binding["seed_name"]))
-    if got != (want["request_sha256"], want["body_sha256"], binding["seed_sha256"]):
-        raise SystemExit(
-            f"offset_klt: {sid}: the submitted request/body/seed are not the ones "
-            f"{BINDING_FILE} binds -- the work directory was re-prepared after submission")
-
-
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
     binding = load_binding(work)
     paths: list[str] = []
     for line in Path(a.manifest).read_text().splitlines():
         sid, label, vdd, temp, _req, rep, _art, _body, fixed, _decks, tags = line.split("\t")
-        require_submitted_as_bound(work, sid, rep, binding)
+        require_submitted_as_bound(work / rep, sid, f"body-{sid}.spice", binding,
+                                   tool="offset_klt", binding_file=BINDING_FILE)
         report = json.loads((work / fixed).read_text())
         if tags.split(",") != [tag for _, tag in VOS]:
             raise SystemExit(f"{a.manifest}: shard {sid} does not sweep this bench's Vos tags")
