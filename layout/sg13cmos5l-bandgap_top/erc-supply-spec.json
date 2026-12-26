@@ -8,7 +8,7 @@
     "Run it against the committed top-level assembly GDS:",
     "",
     "    klt erc layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds \\",
-    "      layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --format json",
+    "      layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --deck sg13cmos5l --format json",
     "",
     "The stream has exactly one top cell (sg13cmos5l_bandgap_top), so --top is",
     "not needed. Commit the JSON output as erc_report.json next to this spec.",

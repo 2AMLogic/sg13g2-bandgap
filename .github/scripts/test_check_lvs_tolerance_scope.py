@@ -25,14 +25,22 @@ def tolerated(reference: str, name: str = "l_um", cls: str = "rppd") -> dict:
     }
 
 
-def problems(findings: list[dict], rel: str = TOP, tolerance: float = 0.002) -> list[str]:
+def problems(
+    findings: list[dict],
+    rel: str = TOP,
+    tolerance: float = 0.002,
+    **overrides: object,
+) -> list[str]:
+    data = {
+        "parameter_tolerance": tolerance,
+        "mismatches": findings,
+        "category_counts": {"device.parameter_tolerated": len(findings)} if findings else {},
+        **overrides,
+    }
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / rel
         path.parent.mkdir(parents=True)
-        path.write_text(
-            json.dumps({"parameter_tolerance": tolerance, "mismatches": findings}),
-            encoding="utf-8",
-        )
+        path.write_text(json.dumps(data), encoding="utf-8")
         report = Report()
         check(Path(tmp), report)
         return report.problems
@@ -59,6 +67,25 @@ class ToleranceScope(unittest.TestCase):
 
     def test_tolerance_on_an_unlisted_cell_is_rejected(self) -> None:
         self.assertEqual(len(problems([], rel="layout/bandgap_amp/lvs_report.json")), 1)
+
+    def test_compact_report_is_rejected(self) -> None:
+        # `klt lvs --omit-mismatches`: totals survive, the detail does not.
+        found = problems(
+            [],
+            mismatches_omitted=True,
+            category_counts={"device.parameter_tolerated": 8},
+        )
+        self.assertEqual(len(found), 1)
+        self.assertIn("total of 8", found[0])
+
+    def test_partial_detail_is_rejected(self) -> None:
+        counts = {"device.parameter_tolerated": 2}
+        self.assertEqual(
+            len(problems([tolerated("X1_R1")], category_counts=counts)), 1
+        )
+
+    def test_missing_category_counts_is_rejected(self) -> None:
+        self.assertEqual(len(problems([], category_counts=None)), 1)
 
 
 if __name__ == "__main__":

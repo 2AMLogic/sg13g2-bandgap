@@ -3697,8 +3697,17 @@ Reproduce (from the repo root):
 
 ```
 klt erc layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds \
-  layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --format json
+  layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --deck sg13cmos5l --format json
 ```
+
+`--deck sg13cmos5l` is required (record 0018): without it `klt` 0.10.9
+cannot measure the isolation layers and reports `erc.supply_short` as
+`inapplicable` (`substrate_isolation_undecidable`). With it,
+`erc.supply_short` and `erc.supply_short.substrate` are both checked, with no
+findings and no inapplicable connectivity check. The deck also stops
+conducting through the poly-resistor bodies, so `gates[]` net names differ
+from earlier reports (`e2,in_p,sns2` is now `in_p,sns2`; `det,vdd` is now
+`det`). The history below describes the deck-less runs.
 
 Committed verdict (`erc_report.json`, re-run by issue #243 against a newer
 `klt 0.6.0`/`klayout 0.30.10` after that issue's `e2`-routing fix changed
@@ -3851,16 +3860,10 @@ unexpressible-tap disclosure (klayout-tools#2240, #2234, #2264's
 #225 to omit `ties[]` is gone — verified here by the byte-identical
 `gates[]`/nets findings above.
 
-One gate island in the report deserves a note so it is not misread as a
-short: `gates[]` contains an island whose expanded name is `det,vdd`. That
-is correct by design at this model's layer granularity — `XRPU vdd det`
-(the startup pull-up) is drawn as an `rhigh` poly resistor whose body is
-`GatPoly`, so the ERC wire model (no device recognition, per its Phase 1a
-posture) correctly sees the rail, the resistor body, and the `det` gates
-as one connected region. Electrically it is a 1.4 mm resistive poly run,
-not a short; the general false-short shape is already filed upstream as
-klayout-tools#2183 and the device-body carve-out (klayout-tools#2205)
-will express it properly on an upgraded `klt`.
+The deck-less reports named one gate island `det,vdd`: without device
+recognition, the `rhigh` body of `XRPU vdd det` (the startup pull-up) joined
+the rail to the `det` gates as `GatPoly` wire. With `--deck sg13cmos5l` the
+resistor body is no longer conducted through, and the island reads `det`.
 
 ## SG13CMOS5L layer numbers
 

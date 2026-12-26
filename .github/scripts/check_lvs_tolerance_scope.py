@@ -14,7 +14,10 @@ enforces the scope on the committed reports:
 - every such finding must name a folded resistor listed below, and only its
   `r` / `l_um` (never `w_um`);
 - a report may carry a tolerance only if its cell is listed below, and never a
-  wider one than `MAX_TOLERANCE`.
+  wider one than `MAX_TOLERANCE`;
+- the scope can only be judged from the detail entries, so a report must carry
+  one for every tolerated finding its `category_counts` totals. A compact
+  report (`klt lvs --omit-mismatches`) with a tolerance is rejected.
 
 Stdlib only: no PDK, no `klt`.
 """
@@ -55,9 +58,20 @@ def check(root: Path, report: Report) -> None:
                 if m.get("category") == "device.parameter_tolerated"
             ]
             tolerance = data.get("parameter_tolerance")
+            omitted = data.get("mismatches_omitted")
+            counts = data.get("category_counts")
+            total = None if counts is None else counts.get("device.parameter_tolerated", 0)
         except (OSError, ValueError, AttributeError) as exc:
             report.problem(f"{rel}: unreadable report ({exc})")
             continue
+
+        needs_detail = tolerance is not None or bool(total)
+        if needs_detail and (omitted or total != len(findings)):
+            report.problem(
+                f"{rel}: cannot verify tolerance scope: {len(findings)} "
+                f"device.parameter_tolerated detail entries for a reported total of {total}"
+                + (" (mismatches omitted)" if omitted else "")
+            )
 
         allowed = FOLDED_RESISTORS.get(rel, set())
         if tolerance is not None:

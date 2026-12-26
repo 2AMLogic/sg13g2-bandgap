@@ -50,7 +50,7 @@ requests, 2026-12-26. SG13G2 first; every count is
 | `sg13cmos5l-bandgap_amp` | `clean`/0 → `clean`/0 | `mismatch` 7/8 → 7/8 | unchanged |
 | `sg13cmos5l-bandgap_core` | `clean`/0 → `clean`/0 | `mismatch` 23/25 → 23/25 | unchanged |
 | `sg13cmos5l-bandgap_startup` | `clean`/0 → `clean`/0 | `mismatch` 15/18 → 15/18 | unchanged |
-| `sg13cmos5l-bandgap_top` | `clean`/0 → `clean`/0 | `mismatch` 14/16 → 14/16; runset 21/21 → 21/21; ERC `violations` (10 `erc.missing_tie`) → same | unchanged |
+| `sg13cmos5l-bandgap_top` | `clean`/0 → `clean`/0 | `mismatch` 14/16 → 14/16; runset 21/21 → 21/21; ERC `violations` (10 `erc.missing_tie`) → same, now run with `--deck sg13cmos5l` so `erc.supply_short` (and `.substrate`) is checked | unchanged |
 
 Every extraction keeps its device counts. `bandgap_amp.pex.spice` re-mints
 byte-identical; the other three SG13G2 netlists move only on the folded
@@ -120,7 +120,8 @@ rest of that record's procedure stands unchanged.
    `klt lvs` applies `parameter_tolerance` to the whole compare, so the
    scope is enforced by `.github/scripts/check_lvs_tolerance_scope.py`: a
    tolerated parameter on anything but a folded resistor's `r`/`l_um` fails
-   CI. Negative control: a scratch reference with straight unit `RU128` at
+   CI. So does a report whose detail entries do not account for every
+   tolerated finding in `category_counts` (`--omit-mismatches`). Negative control: a scratch reference with straight unit `RU128` at
    3.435 µm against the drawn 3.430 µm keeps `bandgap_top` at 4 errors
    under the tolerance, and the checker rejects its report.
 2. **`bandgap_startup`'s `rhigh` compare is scoped to `R`, `L`, `W`**, the
