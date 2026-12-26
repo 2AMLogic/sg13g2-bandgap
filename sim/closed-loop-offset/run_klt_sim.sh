@@ -57,6 +57,7 @@ klt_sim_newest_seed_csv || exit $?
 klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
 IDENT_ARGS+=(--extra "${OFFSET_PY}" --extra "${SEED_CSV}" --declare "msense_w=${MSENSE_W}"
   --extra "${HARNESS_DIR}/enrich_pvt_report.py"
+  --extra "${HARNESS_DIR}/submission_identity.py"
   --extra "${REPO_ROOT}/design/netlist/bandgap_core.spice"
   --extra "${REPO_ROOT}/design/netlist/bandgap_amp.spice"
   --extra "${REPO_ROOT}/design/netlist/bandgap_startup.spice")
