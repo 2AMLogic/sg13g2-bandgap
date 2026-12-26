@@ -75,6 +75,16 @@ comparison holds on the merge base too). The committed body template is
 held to the same cards by `sim/harness/test_offset_klt.py`, and the sanity
 gate anchors on the resized amplifier's own typ/27C/3.30V `vref`.
 
+**Known limit of this record's netlist snapshots.** Their `.lib` cards are
+`${PDK_ROOT}`-relative, but their `pre_osdi` cards name the fleet runner's
+`/opt/pdk/ihp-sg13g2/...`. To load one with a PDK installed elsewhere,
+point those cards at your own root. The harness now repoints them
+(`fixup_batch_report.py --runner-osdi-root`), so later records do not carry
+the runner path. This record was minted before that fix, and before the
+runner bound its seed citation to the submitted batch; its nine snapshots'
+`.nodeset` values were checked against the cited record
+`20261118-082945-3e600d97` and match.
+
 **Seeds and which amplifier they came from.** The `.nodeset` values are
 `../closed-loop-startup/`'s newest record `20261118-082945-3e600d97`, which
 simulated the PRE-RESIZE amplifier (it predates `1a13e216`). They are an
