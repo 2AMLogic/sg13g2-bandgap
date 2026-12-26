@@ -813,7 +813,7 @@
         "kind": "generic",
         "check_status": "pass",
         "content_hash": "sha256:a2055a7ceb66948bb788a557b3ffc990429a0f0d6aef1a83bfa5ab2c7875bd0e",
-        "input_verified": false,
+        "input_verified": true,
         "exit_status": 0,
         "attestation": {
           "tool_produced": false
