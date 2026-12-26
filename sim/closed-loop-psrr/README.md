@@ -405,5 +405,22 @@ fleet record it produced is
 its Claim and Netlist-provenance fields. Applying it to `design/` is
 tracked in [#638](https://github.com/2AMLogic/sg13g2-bandgap/issues/638).
 
+## Sizing screen on the resized amplifier (issue #971)
+
+[`screen/`](screen/) is the screen that selects the amplifier change #638
+applies: 31 candidates at three binding corners, a 45-point grid for each
+finalist and for the as-built control, and the stepped-size and seeded
+mismatch checks the issue asks for — every deck a `klt sim` deck-list
+request on the batch fleet, rendered from this bench's own body with only
+the named amp cards rewritten and graded with this bench's own enricher.
+The as-built control reproduces `records/20261224-193044-632df2cd` at every
+printed digit, so the screen's grids are this bench's grid. Headline:
+`XMP3`/`XMP4` w 10 µm → 5 µm and `XMTAIL` w 10 µm → 20 µm both clear every
+graded point with about +6.6 dB to spare (worst `bcs`/125 °C/2.97 V);
+the recommendation is provisional until the mismatch check lands. The grids
+live under `screen/`, not `records/`: a proposal record there would become
+the experiment's newest and fail the D2 freshness check against
+`design/netlist/bandgap_amp.spice`. See [`screen/README.md`](screen/README.md).
+
 See `sim/README.md` for the append-only `records/`/`corners/`/
 `netlist-snapshots/` convention every experiment in this tree follows.

@@ -1,0 +1,78 @@
+{
+  "engine": "47",
+  "klt": "0.10.0",
+  "remote": {
+    "capacity": "spot",
+    "client_collected_at": "2026-12-25T22:42:59.593328Z",
+    "client_klt_version": "0.10.12.dev16+g9ff9a5764e1a",
+    "client_launched_at": null,
+    "client_status_terminal_at": "2026-12-25T22:42:55.824952Z",
+    "client_submitted_at": null,
+    "concurrency": "1",
+    "elapsed_seconds": 103,
+    "exit_code": "0",
+    "image_profile": "sim",
+    "instance_type": "c7i.4xlarge",
+    "job_id": "klt-sim-606658956b34",
+    "lifecycle": "spot",
+    "models_lib_comparison": {
+      "reason": "runner_hash_unavailable",
+      "status": "not_comparable"
+    },
+    "physical_cores": "8",
+    "provider": "aws-batch-fleet",
+    "region": "us-east-1",
+    "runner_compatibility": "match",
+    "runner_klt_version": "0.10.0",
+    "runner_model_inputs": null,
+    "runner_request_features": {
+      "missing": [],
+      "required": [
+        "decks"
+      ],
+      "status": "supported"
+    },
+    "spot": true,
+    "state": "done",
+    "worker_environment": {
+      "capture": "ok",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8488C",
+      "diagnostics": [
+        "pdk stamp unreadable: FileNotFoundError"
+      ],
+      "image_manifest": null,
+      "model_inputs": null,
+      "model_inputs_closure": null,
+      "ngspice_init": null,
+      "omp_num_threads": null,
+      "pdk": {
+        "install": {
+          "sha256": "8427eaebcedbd3eddcd085dd07494bc86557e73e7e3efb8aac12d1ae02e34708",
+          "synced": null,
+          "version": "0.3.0",
+          "via": null
+        },
+        "models_staged": false,
+        "root": "/opt/pdk",
+        "stamp_scheme": "store-version-sha256",
+        "stamp_scope": "executed",
+        "stamp_sha256": "550613537fc488f3b372af74a4001879f012c8465b816f1b85c6d3446b2cfb49",
+        "stamp_text": "store:0.3.0",
+        "store_layout": "flat",
+        "variant": "ihp-sg13g2"
+      },
+      "pdk_stamp_comparison": {
+        "reason": "client_stamp_unavailable",
+        "status": "not_comparable"
+      },
+      "simulator": {
+        "binary_source": "PATH",
+        "requested_binary": "ngspice",
+        "selected_path": "/usr/local/bin/ngspice",
+        "version_banner": "******\n** ngspice-47 : Circuit level simulation program\n** Compiled with KLU Direct Linear Solver\n** The U. C. Berkeley CAD Group\n** Copyright 1985-1994, Regents of the University of California.\n** Copyright 2001-2026, The ngspice team.\n** Please get your ngspice manual from https://ngspice.sourceforge.io/docs.html\n** Please file your bug-reports at http://ngspice.sourceforge.net/bugrep.html\n** Creation Date: Mon Dec  7 11:16:27 UTC 2026\n******\n",
+        "version_probe": "ok"
+      },
+      "threads_per_worker": null
+    }
+  }
+}
