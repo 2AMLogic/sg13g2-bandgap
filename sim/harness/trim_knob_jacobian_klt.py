@@ -349,6 +349,7 @@ def merge(a: argparse.Namespace) -> None:
         seeds.add((seed["name"], seed["sha256"]))
         report = json.loads((work / fixed).read_text())
         for corner in report.get("corners", []):
+            bundle.require_dispatched_process(corner, label, fixed)
             knob = knob_of(family, corner.get("params") or {})
             new = f"{label}_{knob}"
             # the supply axis is the corner's own (corners.supply_v): only the
@@ -559,9 +560,9 @@ def _group_rows(rows: list[dict], label: str, vdd: str) -> list[dict]:
             and r["corner_label"][len(label) + 1:] in KNOB_POINTS and r["vdd_v"] == vdd]
 
 
-def _pass_points(rows: list[dict]) -> set[tuple[str, int]]:
+def _pass_points(rows: list[dict]) -> set[tuple[str, float]]:
     """The unique (knob, temperature) points one group's rows hold as PASS."""
-    return {(split_label(r["corner_label"])[1], int(float(r["temp_c"])))
+    return {(split_label(r["corner_label"])[1], float(r["temp_c"]))
             for r in rows if r["status"] == "PASS"}
 
 
@@ -581,12 +582,12 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
         dlevel(k) = L(k) - L(base)   ddrift(k) = Dh(k) - Dh(base)
         ratio(k)  = ddrift(k) / dlevel(k)          <- offset-to-drift conversion
     """
-    v: dict[tuple[str, int], float] = {}
-    q: dict[tuple[str, int], float] = {}
+    v: dict[tuple[str, float], float] = {}
+    q: dict[tuple[str, float], float] = {}
     for r in rows:
         if r["status"] == "PASS":
             _p, knob = split_label(r["corner_label"])
-            t = int(float(r["temp_c"]))
+            t = float(r["temp_c"])
             v[(knob, t)] = float(r["vref_v"])
             q[(knob, t)] = float(r["vbeq3_v"])
     if not _group_complete(rows):

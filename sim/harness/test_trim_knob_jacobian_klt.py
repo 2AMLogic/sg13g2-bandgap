@@ -398,6 +398,16 @@ class MergeTests(unittest.TestCase):
             self.merge(self.write_shards(skip=skip))
         self.assertFalse((self.work / "merged.json").exists())
 
+    def test_a_shard_from_another_process_is_refused(self):
+        def mutate(label, family, corners):
+            if label == "wcs" and family == "main":
+                for c in corners:
+                    c["process"] = "hbt_typ"
+                    c["corner_id"] = "hbt_typ" + c["corner_id"][c["corner_id"].find("/"):]
+        with self.assertRaisesRegex(SystemExit, "not the dispatched hbt_wcs"):
+            self.merge(self.write_shards(mutate=mutate))
+        self.assertFalse((self.work / "merged.json").exists())
+
     def test_echo_naming_no_knob_is_refused(self):
         def mutate(label, family, corners):
             if label == "bcs" and family == "main":
@@ -610,6 +620,15 @@ class JacobianTests(unittest.TestCase):
         row = next(r for r in got if r["corner_label"] == "typ" and r["vdd_v"] == "2.97")
         self.assertEqual(row["group_status"], "FAIL")
         self.assertEqual((row["n_pass"], row["n_grid"]), ("0", "0"))
+
+    def test_an_off_grid_temperature_does_not_stand_in_for_a_grid_one(self):
+        rows = self.synthetic_rows()
+        for r in rows:
+            if r["corner_label"] == "typ_d_2" and r["temp_c"] == "125" and r["vdd_v"] == "3.30":
+                r["temp_c"] = "125.5"
+        row = next(r for r in self.run_jacobian(rows) if r["corner_label"] == "typ" and r["vdd_v"] == "3.30")
+        self.assertEqual(row["group_status"], "FAIL")
+        self.assertEqual([row[c] for c in kj.JACOBIAN_HEADER[5:]], ["0"] * 29)
 
     def test_failed_point_counts_against_the_group(self):
         rows = self.synthetic_rows()
@@ -1039,6 +1058,18 @@ class RunnerTests(unittest.TestCase):
             self.assertTrue(done.exists())
             self.assertEqual(self.run_batch_that_stops_partway(Path(d), hold_lock=False), 7)
             self.assertFalse(done.exists(), "--record must find nothing after a partial retry")
+
+    def test_fixup_relocates_the_osdi_cards(self):
+        self.assertIn('--runner-osdi-root "${BATCH_OSDI_ROOT}"', RUNNER.read_text())
+
+    def test_a_relative_work_dir_is_made_absolute(self):
+        preamble = RUNNER.parents[1] / "harness" / "klt_sim_preamble.sh"
+        with tempfile.TemporaryDirectory() as d:
+            got = subprocess.run(
+                ["bash", "-c", f"source '{preamble}'; KLT_SIM_WORK=work klt_sim_work_dir --record; "
+                               'printf %s "${WORK}"'],
+                cwd=d, capture_output=True, text=True, check=True).stdout
+            self.assertEqual(got.splitlines()[-1], str(Path(d).resolve() / "work"))
 
     def test_legacy_runner_and_template_are_gone(self):
         self.assertFalse((EXP_DIR / "run_knob_jacobian.sh").exists())

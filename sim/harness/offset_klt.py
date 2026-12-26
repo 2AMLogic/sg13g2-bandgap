@@ -220,16 +220,6 @@ def require_submitted_as_bound(work: Path, sid: str, report_name: str, binding: 
             f"{BINDING_FILE} binds -- the work directory was re-prepared after submission")
 
 
-def require_dispatched_process(corner: dict, label: str, source: str) -> None:
-    """The worker's own process and corner-id prefix, before either is rewritten."""
-    hbt = bundle.CORNER_SECTIONS[label][0]
-    cid = corner.get("corner_id") or ""
-    if corner.get("process") != hbt or cid.split("/", 1)[0] != hbt:
-        raise SystemExit(
-            f"{source}: corner {cid!r} reports process {corner.get('process')!r}, not the "
-            f"dispatched {hbt}")
-
-
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
     binding = load_binding(work)
@@ -241,7 +231,7 @@ def merge(a: argparse.Namespace) -> None:
         if tags.split(",") != [tag for _, tag in VOS]:
             raise SystemExit(f"{a.manifest}: shard {sid} does not sweep this bench's Vos tags")
         for corner in report.get("corners", []):
-            require_dispatched_process(corner, label, fixed)
+            bundle.require_dispatched_process(corner, label, fixed)
             vos = (corner.get("params") or {}).get("vos")
             if vos is None:
                 raise SystemExit(f"{fixed}: corner {corner.get('corner_id')!r} carries no "

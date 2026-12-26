@@ -150,6 +150,7 @@ kj_batch() {
   while IFS=$'\t' read -r _sid _label _family _req rep _art _body fixed decks _knobs; do
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"
   done < "${WORK}/manifest.tsv"
 
