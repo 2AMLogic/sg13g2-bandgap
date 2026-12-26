@@ -19,7 +19,10 @@
 # the fleet. The DUT is the schematic, carried in the body template.
 #
 # SANITY GATE. One local typ/27C/3.30V corner must land on the newest committed
-# record's value (iq_avg_a 2.80682e-05 A +/- 0.1%).
+# record's value (iq_avg_a 2.70939e-05 A +/- 0.1%). Re-stamped in issue #957 on
+# the resized amplifier (XMN1-XM4 w=40u l=4u): the pre-resize cards through this
+# same wrapper reproduce the old 2.80682e-05 A exactly, and the resized cards
+# read 2.70939e-05 A (-3.47 %).
 #
 # Resumable: a per-variant report that passed AND carries a matching submission
 # identity (#332) is not re-submitted.
@@ -31,21 +34,16 @@ VDDS=(2.97 3.30 3.63)
 source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_runner.sh"
 source "${HARNESS_DIR}/supply_bench_runner.sh"
 
-# XMSENSE's width from the live startup netlist, as every closed-loop bench does.
-# shellcheck source=../lib/msense_width.sh
-source "${SIM_DIR}/lib/msense_width.sh"
-( cd "${REPO_ROOT}" && read_msense_width "design/netlist/bandgap_startup.spice" \
-    && printf '%s' "${MSENSE_W}" > "${WORK}/msense_w.txt" )
-MSENSE_W="$(<"${WORK}/msense_w.txt")"
-BODY_TEMPLATE="${WORK}/body.spice.tmpl"
-sed "s|@@MSENSE_W@@|${MSENSE_W}|g" "${EXP_DIR}/testbench/${STEM}.body.spice.tmpl" > "${BODY_TEMPLATE}"
-IDENT_ARGS+=(--extra "${REPO_ROOT}/design/netlist/bandgap_startup.spice"
-  --extra "${REPO_ROOT}/design/netlist/bandgap_core.spice"
-  --extra "${REPO_ROOT}/design/netlist/bandgap_amp.spice"
-  --extra "${HARNESS_DIR}/enrich_supply_bench_report.py")
+# The schematic DUT: XMSENSE's width, the width-rendered WORK body
+# template and the three netlists, plus this bench's enricher, in the
+# submission identity (issue #650).
+pex_schematic_dut_setup "${HARNESS_DIR}/enrich_supply_bench_report.py"
 
 ENRICH_BENCH="iq"
-# Sanity anchors: the newest committed record's typ/27C/3.30V row (20261001-092257-4fe07ea).
-ANCHORS=("iq_avg_a=2.80682e-05:2.8e-8" "fb_v=2.49682:0.005")
+# Sanity anchors: the newest committed record's typ/27C/3.30V row. Re-stamped
+# in issue #957 on the resized amplifier (XMN1-XM4 w=40u l=4u); through
+# 20261127-000000-b092b294 they were 2.80682e-05 / 2.49682 (w=10u l=1u).
+# Values only: neither tolerance is widened.
+ANCHORS=("iq_avg_a=2.70939e-05:2.8e-8" "fb_v=2.49638:0.005")
 
 supply_bench_main

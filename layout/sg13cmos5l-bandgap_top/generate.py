@@ -17,7 +17,10 @@ Run from the repo root::
 Output is byte-for-byte deterministic (GDSII header timestamps disabled via
 ``SaveLayoutOptions.gds2_write_timestamps = False``), so re-running leaves
 ``git diff`` empty (as long as the three leaf GDS files it reads are
-themselves unchanged).
+themselves unchanged). Since issue #588 the run also writes
+``leaf_inputs.json`` beside the GDS -- the sha256 of each leaf GDS read,
+re-derived by CI's freshness checker, so a top that no longer matches its
+own committed leaves cannot land green.
 
 Connectivity, one-to-one against ``design/sg13cmos5l/netlist/
 bandgap_top.spice``'s own ``.subckt bandgap_top vdd vss vref`` line::
@@ -42,15 +45,15 @@ The three leaf cells are placed in **two horizontal rows** (translation
 only, no mirroring) with every inter-cell bus living in the routing channel
 between them::
 
-    row B (top, y = 78.8 .. 132.3)
+    row B (top, y = 78.8 .. 132.18)
         amp     (-7, 78.76)-(77, 121.7)
           | 22.8 um gap |
-        startup (99.8, 78.8)-(184.4, 132.3)
+        startup (99.8, 78.8)-(188.4, 132.18)
 
     routing channel (y = 65 .. 75) -- five Metal1 buses, no leaf geometry
 
     row A (bottom, y = -3.21 .. 61.7)
-        core    (-10, -3.21)-(220.07, 61.7)
+        core    (-10, -3.21)-(220.55, 61.7)
 
 **Issue #173 re-packed a single left-to-right row** (``core`` | 30 um gap |
 ``amp`` | 30 um gap | ``startup``, all at ``dy=0``) after folding the two
@@ -168,6 +171,23 @@ single-terminal net; the ``vdd``/``vss`` ports likewise no longer extend
 their own buses leftward to ``x=-40``/``-45`` but are labelled on a real,
 physically-connected point of the bus they already have.
 
+Port names, on two layers (issue #937)
+--------------------------------------
+
+The three external ports are named by :meth:`Builder.port_label`, which
+writes the same text at the same point on ``Metal1.pin`` (8, 2) -- where
+every other net name in this layout sits, the layer ``klt``'s curated
+``sg13cmos5l`` deck reads -- and on ``Metal1.text`` (8, 25), the layer the
+PDK's own KLayout LVS runset reads (``metal1_text = labels(8, 25)`` in
+``ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/rule_decks/
+layers_definitions.lvs``) and the one its strict-port compare needs a top
+cell's ports on. Named on 8/2 alone the runset extracts this top with zero
+pins and fails an otherwise-correct compare with ``port.name_mismatch`` on
+every port (klayout-tools#9438). No geometry moves: the 8/25 entries are
+three texts on ``Metal1`` the assembly already draws, and
+:func:`_assert_top_ports` fails the generator unless that is exactly what
+the top cell carries.
+
 Verified, not just laid out (see ``layout/README.md`` "Cell:
 ``sg13cmos5l-bandgap_top``" for the full account): ``klt extract``'s own
 net list confirms each of the six shared nets above merges into exactly
@@ -183,10 +203,16 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import klayout.db as kdb  # noqa: E402
-from _klayout_builder_base import _assert_column_pitch, _shift  # noqa: E402
+from _klayout_builder_base import (  # noqa: E402
+    _assert_column_pitch,
+    _shift,
+    write_leaf_inputs_sidecar,
+)
 from common_sg13cmos5l import (  # noqa: E402
     L_GATPOLY,
     L_METAL1,
+    L_METAL1_PIN,
+    L_METAL1_TEXT,
     Builder,
     poly_tab,
     route_h,
@@ -263,7 +289,7 @@ ROW_B_APPROACH_DROP_UM = 3.0
 # edge, neither of which the fold touched.
 _CORE_PORTS_LOCAL = {
     "vdd": (-5.0, 60.64, 185.0, 60.9),
-    "vss": (214.39, -2.99, 219.85, 2.99),
+    "vss": (214.87, -2.99, 220.33, 2.99),
     "fb": (-8.38, 59.9, -7.98, 60.1),
     "sns1": (-10.0, 49.75, -9.5, 50.25),
     "sns2": (219.5, 56.75, 220.0, 57.25),
@@ -278,14 +304,16 @@ _AMP_PORTS_LOCAL = {
 }
 # Issue #173: every ``startup`` port moved. ``vdd`` is ``RPU``'s own end-A
 # terminal, which folding turned from the left end of a 1.4 mm bar into the
-# bottom-left terminal of a 45 x 44 um block; the other three moved with the
-# MSENSE/MKFB cluster, which shifted 1340 um left to sit just past the
-# folded block's right edge instead of under the old bar's far end.
+# bottom-left terminal of a ~49 x 44 um block; the other three moved with the
+# MSENSE/MKFB cluster, which shifted left to sit just past the folded block's
+# right edge instead of under the old bar's far end. Issue #573: the cluster
+# shifted again (+4.0 um) when the fold gap itself went on the 5 nm
+# manufacturing grid and RPU's drawn block widened 44.772 -> 48.74 um.
 _STARTUP_PORTS_LOCAL = {
     "vdd": (-0.2, 7.5, 1.2, 8.0),
-    "vss": (50.0, -0.65, 81.0, -0.39),
-    "sns1": (47.75, -1.2, 48.25, -0.7),
-    "fb": (83.9, 5.75, 84.4, 6.25),
+    "vss": (54.0, -0.65, 85.0, -0.39),
+    "sns1": (51.75, -1.2, 52.25, -0.7),
+    "fb": (87.9, 5.75, 88.4, 6.25),
 }
 
 
@@ -379,8 +407,11 @@ def build() -> Builder:
 #: local ``x=0..1411.3``, i.e. **almost the entire cell**, so both
 #: ``sns1``'s and ``vss``'s natural riser columns fell inside it and each
 #: needed a ``Metal1`` bridge across the ``(6.8, 9.2)`` band the bar
-#: occupied. Folded, the body occupies local ``x=-0.2..44.97`` only, and
-#: both of those columns (local 48.0 and 65.0) sit clear of it -- so the
+#: occupied. Folded, the body occupies local ``x=-0.2..48.94`` only (issue
+#: #573's grid-constrained fold widened it from the 1 nm-step fold's
+#: ``-0.2..44.972``), and both of the natural columns -- ``sns1``'s at
+#: local 52.0 (it moved +4.0 with the leaf's own sns1 tab) and ``vss``'s at
+#: 65.0 -- sit clear of it -- so the
 #: bridges are gone rather than merely retuned. The one riser that *would*
 #: now land inside the folded block is ``vdd``'s (``RPU``'s own end-A
 #: terminal is the block's bottom-left corner, and a straight climb from it
@@ -392,7 +423,7 @@ def build() -> Builder:
 #: than by rediscovering the same short. Verified against the regenerated
 #: leaf GDS, not asserted: `klt extract` on this assembly reports the same
 #: net set as the pre-fold one.
-STARTUP_RPU_BODY_X_LOCAL = (-0.2, 44.972)
+STARTUP_RPU_BODY_X_LOCAL = (-0.2, 48.94)
 
 
 def _riser(
@@ -447,10 +478,14 @@ def _route_bus_net(
     y_bus: float,
     risers: list[tuple[float, float, tuple[float, float] | None]],
     port_x: float | None = None,
-) -> None:
+) -> tuple[float, float] | None:
     """Draw one net's Metal1 bus plus every one of its risers' landing
     columns, and (if ``port_x`` is given) label it there -- bandgap_top's own
-    external port for this net.
+    external port for this net, named on both net-name layers the layout is
+    read through (``Metal1.pin`` 8/2 for the curated deck, ``Metal1.text``
+    8/25 for the PDK's own LVS runset; :meth:`Builder.port_label`). Returns
+    the point the port was named at, for :func:`_assert_top_ports`, or
+    ``None`` for an internal net.
 
     ``port_x`` still widens the bus if it falls outside every riser's own
     column, but since issue #177 both callers that pass one pass a column the
@@ -466,8 +501,11 @@ def _route_bus_net(
     route_h(b, L_METAL1, y_bus, x_lo, x_hi, width=BUS_HEIGHT)
     for x, y_near, bridge in risers:
         _riser(b, x, y_near, y_bus, bridge=bridge)
-    if port_x is not None:
-        b.net_label(net, port_x + 0.25, y_bus)
+    if port_x is None:
+        return None
+    point = (port_x + 0.25, y_bus)
+    b.port_label(net, *point)
+    return point
 
 
 def _row_b_drop(b: Builder, x: float, y_pad_edge: float) -> float:
@@ -486,7 +524,9 @@ def _row_b_drop(b: Builder, x: float, y_pad_edge: float) -> float:
     return y_drop
 
 
-def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vdd(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vdd``: core, amp, startup, and bandgap_top's own external port.
 
     ``core`` (row A) rises out of its own top-edge vdd pad; ``amp`` and
@@ -525,7 +565,7 @@ def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_startup, startup_pad[0], x_startup, width=TRUNK_W)
 
     columns += [("vdd", x_core), ("vdd", x_amp), ("vdd", x_startup)]
-    _route_bus_net(
+    ports["vdd"] = _route_bus_net(
         b,
         "vdd",
         Y_BUS_VDD,
@@ -534,7 +574,9 @@ def _route_vdd(b: Builder, columns: list[tuple[str, float]]) -> None:
     )
 
 
-def _route_vss(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vss(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vss``: core, amp, startup, and bandgap_top's own external port.
 
     ``core``'s own vss pad (Q3's collector ring) sits at that cell's own
@@ -543,7 +585,8 @@ def _route_vss(b: Builder, columns: list[tuple[str, float]]) -> None:
     cells' bottom edges, already facing the channel, and only need
     :func:`_row_b_drop` to get their transition over field."""
     core_pad = CORE["vss"]
-    x_core = 222.0  # 1.78 um right of core's own bbox right edge (220.07)
+    x_core = 222.0  # 1.45 um right of core's own bbox right edge (220.55 --
+    # issue #573 moved the pad +0.48 with R1's grid-constrained fold)
     route_h(b, L_METAL1, 0.0, core_pad[2], x_core, width=TRUNK_W)
 
     amp_pad = AMP["vss"]
@@ -551,14 +594,15 @@ def _route_vss(b: Builder, columns: list[tuple[str, float]]) -> None:
     y_amp = _row_b_drop(b, x_amp, amp_pad[1])
 
     startup_pad = STARTUP["vss"]
-    # Local x=65, between MSENSE (50..60) and MKFB (77.5..82.5) and -- since
-    # #173 folded it -- entirely clear of RPU's own GatPoly body
+    # Local x=65, within the leaf's own vss rail span (54..85, moved +4.0
+    # with the MOS cluster in issue #573) and -- since #173 folded it --
+    # entirely clear of RPU's own GatPoly body
     # (STARTUP_RPU_BODY_X_LOCAL), so no Metal1 bridge is needed.
     x_startup = STARTUP_DX + 65.0
     y_startup = _row_b_drop(b, x_startup, startup_pad[1])
 
     columns += [("vss", x_core), ("vss", x_amp), ("vss", x_startup)]
-    _route_bus_net(
+    ports["vss"] = _route_bus_net(
         b,
         "vss",
         Y_BUS_VSS,
@@ -589,7 +633,10 @@ def _route_fb(b: Builder, columns: list[tuple[str, float]]) -> None:
 
     startup_pad = STARTUP["fb"]
     y_startup = (startup_pad[1] + startup_pad[3]) / 2  # local 6.0
-    x_startup = STARTUP_DX + 87.0  # open corridor right of startup's right edge
+    x_startup = STARTUP_DX + 91.0  # open corridor right of startup's right
+    # edge (local 88.4 -- issue #573 moved the fb port, and this column with
+    # it, +4.0 um; it stays 2.6 um clear of the cell and, one row further
+    # right, of the leaf's own det tab at local 87.5)
     route_h(b, L_METAL1, y_startup, startup_pad[2], x_startup, width=TRUNK_W)
 
     columns += [("fb", x_core), ("fb", x_amp), ("fb", x_startup)]
@@ -614,12 +661,13 @@ def _route_sns1(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_amp, amp_pad[2], x_amp, width=TRUNK_W)
 
     startup_pad = STARTUP["sns1"]
-    x_startup = (startup_pad[0] + startup_pad[2]) / 2  # local 48 -- the leaf
-    # cell's own sns1 poly tab sits at this exact x (X_SNS1_TAB=48 local), so
+    x_startup = (startup_pad[0] + startup_pad[2]) / 2  # local 52 -- the leaf
+    # cell's own sns1 poly tab sits at this exact x (X_SNS1_TAB=52 local,
+    # moved +4.0 with the MOS cluster in issue #573), so
     # this riser lands directly under that cell's own existing sns1 tap --
     # same net, intentional, not a coincidence. Issue #173: this column used
     # to fall *inside* RPU's own 1.4 mm GatPoly body and needed a Metal1
-    # bridge across it; the folded body ends at local x=44.97, so the column
+    # bridge across it; the folded body ends at local x=48.94, so the column
     # is clear and the bridge is gone.
     y_startup = _row_b_drop(b, x_startup, startup_pad[1])
 
@@ -667,7 +715,9 @@ def _route_sns2(b: Builder, columns: list[tuple[str, float]]) -> None:
     )
 
 
-def _route_vref(b: Builder, columns: list[tuple[str, float]]) -> None:
+def _route_vref(
+    b: Builder, columns: list[tuple[str, float]], ports: dict[str, tuple[float, float]]
+) -> None:
     """``vref``: core only, brought out to bandgap_top's own external port.
 
     ``core``'s own vref pad faces right (local y=40), so the leg runs out
@@ -689,24 +739,79 @@ def _route_vref(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_pad, core_pad[2], x_drop, width=TRUNK_W)
     columns.append(("vref", x_drop))
     _riser(b, x_drop, y_pad, Y_PORT_VREF)
-    b.net_label("vref", x_drop, Y_PORT_VREF)
+    point = (x_drop, Y_PORT_VREF)
+    b.port_label("vref", *point)
+    ports["vref"] = point
+
+
+def _assert_top_ports(b: Builder, ports: dict[str, tuple[float, float]]) -> None:
+    """Fail the generator unless the top cell's own texts on ``Metal1.text``
+    (8, 25) are exactly the three external ports -- the same strings, at the
+    same database-unit points, as the top cell's own ``Metal1.pin`` (8, 2)
+    texts, and each on a ``Metal1.drawing`` shape of the flattened assembly
+    (issue #937).
+
+    The machine-checked half of this module's "Port names, on two layers"
+    section: :meth:`Builder.port_label` writes both layers at one point by
+    construction, but nothing else stops a later caller from naming an
+    internal net on 8/25 too -- which the PDK runset would read as a fourth
+    top-level port and its strict-port compare would then fail against
+    ``.subckt bandgap_top vdd vss vref`` -- or from moving a port text off
+    the metal that carries its net. ``ports`` is what :func:`_route` placed:
+    ``{net: (x, y)}`` in microns."""
+    top = b.cell
+    want = sorted((net, b._u(x), b._u(y)) for net, (x, y) in ports.items())
+    idx_pin, idx_text, idx_metal1 = (
+        b.layout.layer(*pair) for pair in (L_METAL1_PIN, L_METAL1_TEXT, L_METAL1)
+    )
+
+    def texts(idx: int) -> list[tuple[str, int, int]]:
+        return sorted((s.text.string, s.text.x, s.text.y) for s in top.shapes(idx).each())
+
+    on_text = texts(idx_text)
+    if on_text != want:
+        raise AssertionError(
+            f"top-cell Metal1.text (8, 25) texts {on_text} are not exactly the "
+            f"external ports {want} -- the PDK LVS runset reads this layer as the "
+            "top cell's ports (see _assert_top_ports)"
+        )
+    on_pin = texts(idx_pin)
+    if on_pin != want:
+        raise AssertionError(
+            f"top-cell Metal1.pin (8, 2) texts {on_pin} do not mirror the "
+            f"Metal1.text (8, 25) ports {want} (see _assert_top_ports)"
+        )
+    metal1 = kdb.Region(top.begin_shapes_rec(idx_metal1))
+    off_metal = kdb.Texts(top.begin_shapes_rec(idx_text)).not_interacting(metal1)
+    if off_metal.count():
+        raise AssertionError(
+            f"{off_metal.count()} top-cell Metal1.text (8, 25) port text(s) sit on "
+            "no Metal1.drawing shape, so they name no net (see _assert_top_ports)"
+        )
 
 
 def _route(b: Builder) -> None:
     """Wire every schematic net, then check the one part of the two-row
     routing invariant that is not structural -- see this module's docstring
-    ("The routing invariant, re-derived") and :func:`_assert_column_pitch`."""
+    ("The routing invariant, re-derived") and :func:`_assert_column_pitch`
+    -- and that the top cell's 8/25 texts are exactly its three ports."""
     columns: list[tuple[str, float]] = []
-    _route_vdd(b, columns)
-    _route_vss(b, columns)
+    ports: dict[str, tuple[float, float]] = {}
+    _route_vdd(b, columns, ports)
+    _route_vss(b, columns, ports)
     _route_fb(b, columns)
     _route_sns1(b, columns)
     _route_sns2(b, columns)
-    _route_vref(b, columns)
+    _route_vref(b, columns, ports)
     _assert_column_pitch(columns, MIN_COLUMN_PITCH_UM, "GatPoly")
+    _assert_top_ports(b, ports)
 
 
 if __name__ == "__main__":
     builder = build()
     builder.write(OUTPUT)
+    # Issue #588: bind the committed top to the exact leaf GDS bytes it just
+    # embedded, so CI can catch an edited leaf plus a subset regeneration.
+    sidecar = write_leaf_inputs_sidecar(OUTPUT, [CORE_GDS, AMP_GDS, STARTUP_GDS])
     print(f"wrote {OUTPUT}: bbox={builder.cell.dbbox()}")
+    print(f"wrote {sidecar}")

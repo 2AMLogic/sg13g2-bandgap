@@ -1,0 +1,90 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- `klt sim` request template for closed-loop-offset (issue #88; moved onto the harness by issue #972, split from #946).",
+    "One .op per (PVT point, Vos). The offset rides `corners.params.vos` (a top-level .param in the body; klayout-tools #3035), so the three Vos rows of a PVT point are three corner units of ONE request with distinct corner ids. The grid is three PAIRED PVT points, not a cross product -- typ/27 C/3.30 V, wcs/-40 C/2.97 V, bcs/125 C/3.63 V -- so the runner image's one-process-per-request channel (klayout-tools#2668) makes it three requests, each instantiated by sim/harness/offset_klt.py with this point's process section, supply (corners.supply_v on the Vvdd rail) and temperature. The .nodeset seeds are baked into the per-point body variant (they differ per point).",
+    "Measurements are `expr` figures (an operating point has no .meas search). loop_err_v is formed inside the engine from the two node vectors, not by subtracting two printed values (sim/harness/README.md, 'What the disposition does not cover'), and vos_op_v reads the applied offset back off the Vos source so a point whose `vos` param did not take cannot pass silently.",
+    "PASS CRITERIA are the legacy bench's, unchanged (sim/closed-loop-offset/README.md 'Pass/fail criteria'), now graded by `klt sim` itself: the op converges (status pass), |v(sns2) - v(sns1_amp)| <= 0.02 V (loop_err_v limits.max), and 0.3 V <= vref <= vdd (vref_op_v limits, the ceiling supply-relative). Deliberately NOT 'op landed near its Vos=0 seed': an offset probe is supposed to move the operating point.",
+    "PRECISION: an `expr` prints at ngspice's default 6 significant figures; `set numdgt=12` (options.ngspice_init) lifts the print ceiling for `expr` values (klt sim docs, 'Measurement output precision'), so this record's cells carry the 7 digits the superseded .op-print-scraped record 20261001-085731-e5507b2 carries, rather than 6, and dVref/dVos is formed from operands quantised at ~1 uV, not ~10 uV. It changes what ngspice prints, not the solve. klt flags an init file on the batch backend as `batch_ngspice_init_unverified`; whether it took effect is read off the returned tokens (12 decimals, not 6)."
+  ],
+  "engine": "ngspice",
+  "netlist": "@@BODY@@",
+  "netlist_source": "schematic",
+  "models": {
+    "lib": "@@CORNER_BUNDLE@@"
+  },
+  "corners": {
+    "process": [
+      "typ"
+    ],
+    "supply_v": {
+      "Vvdd": [
+        3.30
+      ]
+    },
+    "temperature_c": [
+      27
+    ],
+    "params": {
+      "vos": [
+        0,
+        0.005,
+        -0.005
+      ]
+    }
+  },
+  "analysis": {
+    "kind": "op",
+    "args": ""
+  },
+  "measurements": [
+    {
+      "name": "fb_op_v",
+      "expr": "v(fb)",
+      "unit": "V"
+    },
+    {
+      "name": "sns1_op_v",
+      "expr": "v(sns1)",
+      "unit": "V"
+    },
+    {
+      "name": "sns1_amp_op_v",
+      "expr": "v(sns1_amp)",
+      "unit": "V"
+    },
+    {
+      "name": "sns2_op_v",
+      "expr": "v(sns2)",
+      "unit": "V"
+    },
+    {
+      "name": "vref_op_v",
+      "expr": "v(vref)",
+      "unit": "V",
+      "limits": {
+        "min": 0.3,
+        "max": {"frac_of": "Vvdd", "fraction": 1}
+      }
+    },
+    {
+      "name": "loop_err_v",
+      "expr": "abs(v(sns2) - v(sns1_amp))",
+      "unit": "V",
+      "limits": {
+        "max": 0.02
+      }
+    },
+    {
+      "name": "vos_op_v",
+      "expr": "v(sns1_amp) - v(sns1)",
+      "unit": "V"
+    }
+  ],
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true,
+    "ngspice_init": [
+      "set numdgt=12"
+    ]
+  }
+}

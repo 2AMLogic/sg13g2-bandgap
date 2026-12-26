@@ -6,11 +6,18 @@ a ratified spec"). PR #128's EE-key review (the still-open spec-ratification
 PR, #125) found that while `closed-loop-startup`, `closed-loop-vref-pvt` and
 `closed-loop-iq` all prove the assembled block self-starts and settles across
 the full PVT grid, **no committed testbench in this tree reports an explicit
-time-to-release figure** to compare directly against the draft
-"Startup: self-starting, < 1 ms" spec row (`spec/porting-plan.md` §6, still
-unratified — #125) — every prior testbench only checks the release criteria
+time-to-release figure** to compare directly against the
+"Startup: self-starting, < 1 ms" spec row (since ratified,
+`spec/decision-records/0007`) — every prior testbench only checks the release
+criteria
 at one or two fixed checkpoints (`t=20us`/`t=2ms`), never asks "how fast".
-This experiment is that missing measurement.
+This experiment is that missing measurement — and since issue #629 it is the
+Startup row's T1 item-5 citation: the request carries the mkfb release
+criterion at the spec's own 1 ms deadline as a limit on `i_mkfb_1000u_a`
+(±50 nA, `spec_row startup`), so the run's own report anchors the < 1 ms
+bound and the committed `records/<record-id>-report.json` is the citable
+envelope (currently passing 45/45, worst 0.183 nA at bcs/125 °C/3.63 V,
+every corner released by the first 100 µs checkpoint).
 
 ## Trim-bearing DUT refresh (issue #264)
 
@@ -104,9 +111,9 @@ crossing-search failure alone. Fixed-time `AT=` sampling (`meas tran x find
 v(y) at=<t>`, the same form every other testbench in this tree already uses
 for its early/final checkpoints) has no such failure mode — it always
 succeeds unless the transient itself did not converge that far — so this
-testbench's `.control` block samples a ladder of `AT=` points instead. See
-`testbench/tb_startup_time_to_release.spice.tmpl`'s own header for the same
-account.
+testbench's `.control` block samples a ladder of `AT=` points instead. The
+legacy `testbench/tb_startup_time_to_release.spice.tmpl`'s header carried the
+same account (removed in #896; recoverable from git history).
 
 **Practical consequence**: resolution is bucketed to the ladder's own 100us
 step below 1ms, not an exact crossing instant. A reported `release_time_us`
@@ -167,14 +174,86 @@ independently-committed `t=2ms` record (same DUT, same fixture, same
 corner — the two experiments should agree to solver-noise precision; a
 divergence would mean one of the two testbenches has a bug worth chasing).
 
+**Two differences in a record minted by `run_klt_sim.sh`** rather than by the
+legacy `run_pvt_sweep.sh` (deleted, #520 -- git history keeps the script, and
+the committed records it minted still carry the old form), both cosmetic
+rather than semantic:
+
+- Every checkpoint's raw values are carried, not only the final one — the
+  `klt sim` adapter writes one column per measurement the request asked for, so
+  the CSV holds `det_<N>u_v`/`i_mkfb_<N>u_a`/`fb_<N>u_v`/`sns1_<N>u_v`/
+  `sns2_<N>u_v` plus the derived `dvsns_<N>u_v` at all eleven checkpoints. The
+  legacy CSV restated only `t=2ms`. `checkpoint_verdicts` still carries the
+  trajectory in one cell, so the quick read is unchanged.
+- `release_time_us` is rendered in the harness's six-significant-figure form
+  (`1.000000e+02`, not `100`) because it is a quantity and that is how the
+  adapter renders every quantity. `NOT_RELEASED` is still the literal string —
+  it is categorical, and `checkpoint_verdicts` likewise rides through verbatim.
+
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-210055-d339b3e1.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the replaced record `records/20261122-183926-90e8e4dd.md` read
+`w=10u l=1u`). Same request, checkpoint ladder, corners, limits and solve
+options; 45 fleet jobs (15 requests, 3 shards each) through
+`run_klt_sim.sh --batch`.
+
+**45/45 PASS**, as in the replaced record. From 200 µs on, every checkpoint
+reads as before: `det_2000u_v` 2.57-106.9 mV, `fb_2000u_v` 2.088-2.927 V,
+`det` and `fb` at 200/500/1000 µs within 1.2 mV of the old rows. One
+`release_time_us` moved: `wcs`/−40 °C/2.97 V now fails its 100 µs
+checkpoint (`sns1` 0.823 V against `sns2` 1.003 V there, where the old row
+read 0.788 against 0.787) and releases at **200 µs** instead of 100 µs; the
+other 44 rows still read 100 µs. At 100 µs the ramp is mid-rise and the
+resized amplifier's `fb` trails the old one (0.40-1.11 V against
+0.60-1.11 V across the grid). At the 2 ms checkpoint the typ/27 °C/3.30 V
+row reads `det_2000u_v` 0.00852801 V and `fb_2000u_v` 2.49638 V against
+0.00854001 V / 2.49682 V, and the sanity anchors are re-stamped on it.
+Reported as graded; no limit, target or design value changed here.
+
+The `fb_2000u_v` = 2.49682 V cross-validation with
+[`../closed-loop-startup/`](../closed-loop-startup/README.md)'s own
+`fb_final_v` anchor no longer holds exactly: that bench is not re-run here,
+so the two read 0.44 mV apart until it is.
+
 ## Running
 
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk
 export PDK=ihp-sg13g2
-sim/tools/build-osdi.sh              # one-time: build the OSDI models
-sim/startup-time-to-release/run_pvt_sweep.sh
+sim/tools/build-osdi.sh                                 # one-time: build the OSDI models
+sim/startup-time-to-release/run_klt_sim.sh --sanity      # one local typ/27C/3.30V corner vs the newest record
+sim/startup-time-to-release/run_klt_sim.sh --batch       # the 45-point grid via `klt sim` on the batch fleet
+sim/startup-time-to-release/run_klt_sim.sh --record      # mint records/ from the enriched report
 ```
+
+`run_klt_sim.sh` is the cold-start path (issue #468, on the harness described in
+`sim/harness/README.md`; it follows [`../closed-loop-startup/run_klt_sim.sh`](../closed-loop-startup/run_klt_sim.sh)
+and shares its driver, `sim/harness/pex_runner.sh` + `supply_bench_runner.sh`).
+`--sanity` is a single local corner and must land on the newest committed
+record's 2 ms values — `det_2000u_v` 0.00852801 V and `fb_2000u_v` 2.49638 V
+(the typ/27 °C/3.30 V row of `records/20261224-210055-d339b3e1`, re-stamped on
+the resized amplifier in #957; through `records/20261122-183926-90e8e4dd` they
+were 0.00854001 V / 2.49682 V, tolerances unchanged);
+`release_time_us` is deliberately **not** an anchor, because it reads `100` on
+all 45 rows of that record (the ladder floor) and so would pass on a badly
+wrong bench. `--batch` runs that gate first, then submits the grid as 15
+requests (5 processes × 3 supplies, 3 temperatures each) and records the batch
+job ids in the report's `environment.remote`; a partial grid is refused by the
+shard merger and cannot be recorded. The DUT is the schematic, carried in
+`testbench/startup_time_to_release.body.spice.tmpl`; the request (which is where
+the checkpoint ladder is declared), the record spec and the verdict pass
+(`sim/harness/enrich_supply_bench_report.py --bench startup_release`) are
+alongside.
+
+**On a dispatch host a multi-corner grid must go through `--batch`.**
+The legacy `run_pvt_sweep.sh` -- the local `ngspice -b` grid this bench's
+records were minted from -- is deleted (#520; git history keeps it as the
+point-definition reference). It was already barred from minting evidence:
+`.github/scripts/check_evidence_formats.py` refuses a record dated `20261023`
+or later that carries no artifact manifest, and only the `klt sim` path
+(`run_klt_sim.sh`) writes one.
 
 See `sim/README.md` for the append-only `records/`/`corners/`/
 `netlist-snapshots/` convention every experiment in this tree follows.

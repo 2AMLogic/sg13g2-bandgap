@@ -25,7 +25,11 @@ the same point's `.op` to ≤ 0.1 mV; that tran↔op equivalence is the
 bench's own internal cross-check (this netlist's aids-free tran and `.op`
 were verified to agree to 5 significant figures during bring-up — see
 "Solver options" below), and the `*_tranval_*` rows in each record's
-parsed CSV re-demonstrate it per corner inside the committed evidence.
+parsed CSV re-demonstrate it per corner inside the committed evidence: a
+`*_tranval_*` row PASSes only if it settled (|vref(3 ms) − vref(2 ms)| ≤
+1 mV) **and** |`vref_3ms_v` − `vref_op_v`| ≤ 0.1 mV, with the `.op` value
+it was compared against (`vref_op_v`) and the difference (`vref_op_delta_v`)
+in the row.
 
 ### Solver options (one deliberate deviation from the #222 bench)
 
@@ -67,20 +71,26 @@ curvature) — i.e. ≤ ~1 code off null.
 over the full corner/supply grid, × the 98 °C span from the 27 °C trim
 point, must stay inside the ~0.175% headroom DR-0011's budget table
 carries for trim-induced TC drift (0.5% − 0.20% TC drift − 0.125%
-quantization) — i.e. a delta cap of ~18.75 ppm/°C.
+quantization) — i.e. a delta cap of 0.175 % × 10⁴ / 98 °C = **17.86
+ppm/°C**, the value every record's `-trimdtc.csv` has carried in its
+`gate_ppm_c` column. (This paragraph used to say "~18.75 ppm/°C"; the
+runner never computed that figure, and `sim/harness/README.md` quotes the
+18.75 spelling in its precision table. The gate is unchanged — #973
+corrected the prose to the enforced value.)
 `records/<record-id>-trimdtc.csv` carries each group's delta and gate
 status.
 
 ## Grid
 
-Default: codes {127, 128, 129} × `{typ, bcs, wcs, sf, fs}` × 8
-temperatures × `{2.97, 3.30, 3.63} V` (360 points, the gated near-band)
-+ codes {0, 64, 192, 255} × `{typ, bcs, wcs}` × 3.30 V × 8 temperatures
-(96 points, the ungated far-code slope bounds) — 456 transient points
-(3.8× the pre-trim boxtc bench's 120; the code axis is the multiplier).
-A scoped re-run (e.g. `TRIM_CODES="127 128 129"`) drops the far codes —
-the record's provenance discloses which axis ran; the far-code bounds
-then land with the next full-axis run or the #264 refresh.
+Codes {127, 128, 129} × `{typ, bcs, wcs, sf, fs}` × 8 temperatures ×
+`{2.97, 3.30, 3.63} V` (360 points, the gated near-band) + codes
+{0, 64, 192, 255} × `{typ, bcs, wcs}` × 3.30 V × 8 temperatures (96
+points, the ungated far-code slope bounds) — 456 `.op` points — plus the
+5 transient validation points: 461 points. (The code axis is the
+multiplier: 3.8× the pre-trim boxtc bench's 120.) The grid is the
+request plan in `sim/harness/boxtc_trim_klt.py` (`shard_plan()`); the
+`TRIM_CODES` scoping knob of the legacy `run_pvt_sweep.sh` went with that
+script — a scoped re-run is a smaller `shard_plan()`.
 
 ## What this testbench claims, and what it does not
 
@@ -104,19 +114,118 @@ group's box, disclosed as `n_pass < n_grid` in
 `records/<record-id>-boxtc.csv` and justified from this record's own
 committed flanking points, never a scratch re-run.
 
-## Cold start
+## Cold start (the `klt sim` harness, issue #973)
 
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk   # parent of ihp-sg13g2/
 export PDK=ihp-sg13g2
 sim/tools/build-osdi.sh                 # one-time
-JOBS=8 sim/closed-loop-vref-boxtc-trim/run_pvt_sweep.sh
+sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --sanity   # one local .op vs the anchor
+sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --batch    # the 461-point grid, on the fleet
+KLT_SIM_WORK=<work dir> sim/closed-loop-vref-boxtc-trim/run_klt_sim.sh --record
 ```
 
-Requires ngspice plus the OSDI models, and at least one committed
-`sim/closed-loop-startup/records/*.csv` is NOT needed by this bench (no
-`.nodeset` seeding — the transient ramps from 0 V like every `*-boxtc`
-point). Writes append-only evidence under `corners/<record-id>/`,
-`netlist-snapshots/<record-id>/` and
-`records/<record-id>.{md,csv,-boxtc.csv,-trimdtc.csv}` — see
-[`../README.md`](../README.md).
+Requires ngspice plus the OSDI models (the sanity point) and a reachable
+batch fleet (the grid); the `.nodeset` seeds come from the newest
+`sim/closed-loop-startup/records/*.csv`. Writes append-only evidence under
+`records/<record-id>.{md,csv,-report.json}` with the per-point logs and
+netlist snapshots in the artifact store
+(`manifests/artifacts/closed-loop-vref-boxtc-trim-<record-id>.manifest.json`),
+plus the two companions `records/<record-id>-boxtc.csv` and
+`records/<record-id>-trimdtc.csv` — see [`../README.md`](../README.md)
+"Stored evidence". The legacy `run_pvt_sweep.sh` loop, its own transient
+template and the `sim/trim-coverage` `.op` template it borrowed were
+removed in #973 (see git history): all three still carried the
+pre-resize amplifier, and a legacy writer cannot mint a record (DR-0015).
+
+### How the grid is expressed
+
+Mechanics: [`../harness/boxtc_trim_klt.py`](../harness/boxtc_trim_klt.py);
+the decision record is [`../harness/README.md`](../harness/README.md).
+
+- **54 `.op` requests + 5 transient requests, one `klt sim --batch-set`.**
+  The code rides `corners.params.trim_code` (a top-level `.param` in the
+  body) and the temperature rides `corners.temperature_c` natively inside a
+  *seed-temperature variant*. The supply and the `.nodeset` seeds are baked
+  into the body because the seeds differ per (process, supply, seed
+  temperature), and the runner image's single `models.lib` carries one
+  process per request (klayout-tools#2668) — so one request per (process,
+  supply, seed temperature): 45 for the near band, 9 for the far codes.
+- **The seed-temperature variants are the legacy mapping, kept.** The
+  startup seed grid is {-40, 27, 125} °C; the legacy runner seeded -20/0 °C
+  from the -40 °C row and 75/100 °C from the 125 °C row. Three variants per
+  (process, supply) reproduce that exactly (-40/-20/0, 27/50, 75/100/125)
+  instead of collapsing the whole 8-point grid onto one seed.
+- **The transient validation points** are 5 single-corner requests with the
+  legacy fixture unchanged: the PWL ramp is the convergence path (no
+  `.nodeset`), `reltol=5e-3` + `tran 50n 3m`, no `rshunt`/`gmin`, no `klu`
+  (the 27 °C corner is not the hot one issue #469 re-solved).
+- **Verdicts.** Every `.op` point is graded by the closed-loop verdict
+  (startup released, loop closed, fb not railed — the one copy in
+  `sim/harness/enrich_pvt_report.py`); every `*_tranval_*` point by the
+  tran↔op gate above. A non-converged solve stays a FAIL row with its
+  diagnostic. `--record` derives the companions before publishing and
+  installs them with the primary record under one id, or publishes nothing.
+  The companions are ports of the legacy awk blocks: the
+  committed `-boxtc.csv` / `-trimdtc.csv` of record `20261001-043806-729d889`
+  regenerate byte for byte from the module (`test_boxtc_trim_klt.py`), and
+  the box span is shared with `sim/harness/boxtc_companion.py` rather than
+  restated.
+- **Precision.** `.op` values arrive as `print` output at 7 significant
+  figures, the same as the legacy `.op` scrape; the transient `.meas`
+  values at 6, the same as the legacy `.meas`. The derived `dvsns_v`,
+  `vref_settle_delta_v` and `vref_op_delta_v` are differences of reported
+  operands.
+
+### Sanity anchor
+
+`--sanity` runs one local `.op` at typ/27 °C/3.30 V/code 128 and requires
+`vref_v` within ±0.5 mV of `ANCHOR_VREF_V` before any grid is dispatched
+(`sim/harness/sanity_anchors.py`, issue #458). The anchor is **measured on
+the resized amplifier**: 1.048814 V. Through record `20261001-043806-729d889`
+it was 1.047278 V, the pre-resize amplifier (issue #303 moved it +1.5 mV;
+issue #957 re-stamped the sibling benches the same way). The tolerance is
+the bench's unchanged band. A host whose ngspice cannot load the SG13G2
+OSDI models sets `KLT_SIM_SANITY_BACKEND=batch` (still one point).
+
+The transient path is gated **after** the campaign rather than before it:
+the anchor's own transient twin is grid request `tran-typ-3p30-s27`, and
+`boxtc_trim_klt.py validate` (run at the end of `--batch`, and repeated by
+`record`) refuses to mint a record unless the report holds all 461 expected
+identities and that point's measurements are finite, settled, and inside the
+0.1 mV gate against the matching `.op` point. A broken transient fixture therefore never
+reaches a record, and costs five fleet jobs, not the grid.
+
+### Nodeset provenance
+
+The `.nodeset` values are the `fb_final_v` / `sns1_final_v` /
+`sns2_final_v` / `vref_final_v` columns of the newest
+`sim/closed-loop-startup` record at preparation time
+(`sim/harness/klt_sim_preamble.sh`'s `klt_sim_newest_seed_csv`: newest by
+filename, companions skipped). Each record states which seed record it
+used and **which amplifier that record simulated** — read from the startup
+experiment's body template at the seed record's own commit, never assumed.
+`--batch` writes this, the amplifier cards, `MSENSE` width and the request
+and body hashes to `binding.json` in the work directory (`--sanity` never
+does). The merge checks each shard's submission identity against it, and
+`--record` checks the report and every simulated deck against it.
+For the #973 re-run that is `20261118-082945-3e600d97`, which simulated
+the **pre-resize** amplifier. Its seeds sit within 0.2 % of the resized
+amplifier's operating point (typ/27 °C/3.30 V, code 128: seed `fb`
+2.49682 V against a settled 2.496376 V, seed `vref` 1.04728 V against
+1.048814 V), which is what a Newton initial guess is for. Nothing accepts a point on the strength of its seed: every grid
+point is re-graded by the closed-loop verdict and the transient points
+(ramped from 0 V, unseeded) pin the `.op` to 0.1 mV.
+
+### Amplifier geometry
+
+`boxtc_trim_klt.py prepare` refuses to write a request if either body
+template's `XMTAIL`, `XMP1`–`XMP4` or `XMN1`–`XMN4` card differs from
+`design/netlist/bandgap_amp.spice` in model or parameters (node names are
+not compared: the bench rewires the amplifier's ports). The record's
+**Devices** field restates those cards as bound at preparation time, and
+`--record` refuses a report whose simulated decks carry anything else.
+For a *stored* record CI's DUT freshness check does not read the snapshots
+(they are in the artifact store), so the check to make on a new record is
+the one the #973 pull request makes: fetch every snapshot the manifest
+names and compare the nine cards against the netlist.

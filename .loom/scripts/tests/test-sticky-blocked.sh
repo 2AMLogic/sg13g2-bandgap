@@ -83,7 +83,9 @@ assert_not_contains() {
 [[ -x "$SUT" ]] || { echo -e "${RED}FATAL${NC}: $SUT is not executable" >&2; exit 2; }
 
 # --- stub gh on PATH ----------------------------------------------------------
-STUB_DIR="$(mktemp -d)"
+# Put the gh stub on the same executable filesystem as the script under test.
+# A noexec /tmp can make Bash skip the stub and run the real gh.
+STUB_DIR="$(mktemp -d "$SCRIPT_DIR/.test-sticky-blocked.XXXXXXXX")" || exit 2
 FIXTURE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STUB_DIR" "$FIXTURE_DIR" 2>/dev/null || true' EXIT
 
@@ -124,6 +126,10 @@ chmod +x "$STUB_DIR/gh"
 
 export LOOM_TEST_STUB_DIR="$STUB_DIR"
 export PATH="$STUB_DIR:$PATH"
+if [[ "$(command -v gh)" != "$STUB_DIR/gh" ]] || ! "$STUB_DIR/gh" --version; then
+    echo "FATAL: could not execute the gh stub" >&2
+    exit 2
+fi
 
 reset_log() { : > "$STUB_DIR/gh-calls.log"; }
 calls()     { cat "$STUB_DIR/gh-calls.log" 2>/dev/null; }
@@ -263,13 +269,7 @@ assert_not_contains "$registry_json" '"issue": 246' \
   "the registry does not accidentally list this issue itself"
 
 echo ""
-echo "=== the scheduled enforcement workflow actually invokes verify --repair ==="
-
-# `verify --repair` only helps if something runs it on a cadence tighter than the
-# unblock probe that strips the label (every 15-30 min per
-# .claude/commands/loom/guide.md). These assertions pin that wiring so a future
-# edit cannot quietly reduce the fix back to "an agent has to remember to run it"
-# — the exact failure mode #246 was opened about.
+echo "=== workflow dispatch and qualifying pushes invoke verify --repair ==="
 
 WORKFLOW="$REPO_ROOT/.github/workflows/sticky-blocked.yml"
 
@@ -293,10 +293,10 @@ if [[ -f "$WORKFLOW" ]]; then
       "the workflow grants issues: write so gh issue edit can mutate labels"
     assert_contains "$workflow_text" "GH_TOKEN:" \
       "the workflow exports GH_TOKEN for the gh CLI"
-    assert_contains "$workflow_text" "cron:" \
-      "the workflow is scheduled, not only manually dispatchable"
+    assert_contains "$workflow_text" "  workflow_dispatch:" "the workflow accepts manual dispatch"
+    assert_contains "$workflow_text" "  push:" "the workflow accepts pushes"
 
-    # Semantic assertions (YAML parse + cron cadence). PyYAML is not in the
+    # Semantic assertions for triggers, push filters and the repair step. PyYAML is not in the
     # python3 stdlib; when it is absent the structural assertions above still
     # ran, and this block reports a visible SKIP rather than a silent pass.
     if python3 -c "import yaml" 2>/dev/null; then
@@ -309,25 +309,17 @@ with open(sys.argv[1]) as fh:
 # `on:` is parsed as the boolean True under YAML 1.1 (PyYAML's default).
 triggers = doc.get("on", doc.get(True)) or {}
 
-print("parses=yes")
-
 perms = (doc.get("permissions") or {})
 print("permissions_issues=%s" % perms.get("issues", "MISSING"))
 
-schedules = triggers.get("schedule") or []
-crons = [s.get("cron") for s in schedules if isinstance(s, dict)]
-print("cron_count=%d" % len(crons))
-
-# Cadence, in minutes, of the tightest `*/N` minute-field schedule present.
-best = None
-for c in crons:
-    minute = (c or "").split()[0] if c else ""
-    if minute.startswith("*/") and minute[2:].isdigit():
-        n = int(minute[2:])
-        best = n if best is None else min(best, n)
-print("cadence_minutes=%s" % (best if best is not None else "UNKNOWN"))
-# The probe runs every 15-30 min; the repair must not be looser than that.
-print("cadence_beats_probe=%s" % ("yes" if best is not None and best <= 15 else "no"))
+print("expected_events=%s" % (set(triggers) == {"workflow_dispatch", "push"}))
+push = triggers.get("push") or {}
+print("main_only=%s" % (push.get("branches") == ["main"]))
+print("enforcement_paths=%s" % (set(push.get("paths") or []) == {
+    ".loom/sticky-blocked.json",
+    ".loom/scripts/sticky-blocked.sh",
+    ".github/workflows/sticky-blocked.yml",
+}))
 
 steps = []
 for job in (doc.get("jobs") or {}).values():
@@ -342,8 +334,9 @@ PY
         assert_eq "0" "$rc" "the workflow YAML parses"
         assert_contains "$facts" "permissions_issues=write" \
           "parsed workflow grants issues: write"
-        assert_contains "$facts" "cadence_beats_probe=yes" \
-          "parsed cron cadence is at least as tight as the probe's 15-30 min scan"
+        assert_contains "$facts" "expected_events=True" "only workflow_dispatch and push trigger repair"
+        assert_contains "$facts" "main_only=True" "pushes are limited to main"
+        assert_contains "$facts" "enforcement_paths=True" "pushes are limited to the three enforcement files"
         assert_contains "$facts" "repair_steps=1" \
           "exactly one job step runs verify --repair"
         assert_contains "$facts" "repair_step_has_token=yes" \

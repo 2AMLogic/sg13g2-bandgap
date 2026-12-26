@@ -38,7 +38,10 @@ Other conversions, each one the same convention the existing templates apply:
 * `X$n ... rppd r= L= W=` becomes `X<name> a b bulk rppd w= l= m=1 b=0`. The
   card's own `r=` estimate is dropped: it is klt's `rsh*l/w` first-order
   figure, and the PDK subcircuit computes the real value (see the PEX
-  experiments' READMEs).
+  experiments' READMEs). A standalone resistor's `l=` is the schematic's
+  own, not the card's `L=`: the card is matched to its schematic `XR` by
+  (model, W, terminal nets) and its `L` must sit within
+  `RES_BEND_ALLOWANCE` of the schematic `l` ("Folded resistors" below).
 * `XQ*` bipolars are NOT extracted -- klt's deck does not extract them yet --
   so they are spliced verbatim from the design netlist, on bare net names.
 * Hub resistor legs that no device terminal references are dropped and
@@ -57,6 +60,26 @@ parameters, not which of two identical resistors carries which name) but it is
 a permutation, not a read-off, and the output header says so with the count.
 `--check` (and the test) verify the assignment is a valid chain: every
 `XRU<n>` b-terminal lands on the same net as `XRU<n+1>`'s a-terminal.
+
+Folded resistors
+----------------
+Every folded resistor is drawn in the PDK's serpentine convention (#907) and
+sized to the PDK's compact model, while its schematic card states a rounded
+`l`. The DR-0018 pin (klayout-tools 0.10.9) carries the curated deck's bend
+model (klayout-tools#9428, absent from the 0.8.0 pin DR-0016 named, which
+valued a serpentine as a straight bar of area / W), so the extracted `L` now
+sits within 0.1 % of the schematic's `l`: on the committed `bandgap_top`
+extraction R1 reads `L=37.224595U` against `l=37.2u` (+0.07 %), R2
+`82.743243U` against `82.7u` (+0.05 %) and RPU `1410.032973U` against
+`1411.3u` (-0.09 %). The residual is the deck's generic bend term against
+the PDK model's own, and it is not exact, so these cards are keyed like the
+MOS legs -- (model, W, terminal nets), L not keyed -- and emitted at the
+schematic's `l`, the length the layout was drawn to and the length the PDK
+subcircuit values. The extracted `L` is still checked: a card whose `L` is
+further than `RES_BEND_ALLOWANCE` from the schematic's `l` fails generation,
+so a real length disagreement cannot hide behind the allowance. The ladder
+units are untouched -- they are named by tap topology and their straight
+3.43 u segments extract exactly.
 
 `bandgap_top` (issue #278's remaining half) is the second cell. It adds, on
 top of the same ladder/tap machinery:
@@ -140,6 +163,25 @@ LADDER_UNITS = 255
 HUB_RE = re.compile(r"^(?P<net>.+?)__t(?P<n>\d+)$", re.IGNORECASE)
 TAP_RE = re.compile(r"^t(\d{3})$")
 
+#: How far a folded resistor's extracted `L` may sit from the schematic's
+#: `l` and still be emitted at the schematic's length. The bend-aware deck
+#: of the DR-0018 pin reads each serpentine within 0.1 % of its card --
+#: measured on the committed bandgap_top extraction at 0.07 % on R1, 0.05 %
+#: on R2 and 0.09 % on RPU -- but not exactly (its generic bend term is not
+#: the PDK model's own). 0.2 % is the next round number above the worst
+#: measured residual with margin; it is the same design tolerance the three
+#: SG13G2 `lvs_request.json` files declare as `options.parameter_tolerance`
+#: (test_gen_pex_netlist_body.py holds the two equal), and it is far inside
+#: the resistor's own process spread. Anything further is a real
+#: disagreement between the drawn resistor and its schematic card and fails.
+#: The fraction is `klt lvs`'s: |a - b| / max(|a|, |b|).
+RES_BEND_ALLOWANCE = 0.002
+
+_LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)$", re.IGNORECASE)
+#: SPICE length suffix -> micrometres. A suffix is required: a bare number is
+#: metres in SPICE, which neither the extraction nor the schematic writes.
+_SUFFIX_UM = {"f": 1e-9, "p": 1e-6, "n": 1e-3, "u": 1.0, "m": 1e3, "k": 1e9, "meg": 1e12}
+
 
 class GenerationError(Exception):
     """The extraction does not have the shape this generator knows."""
@@ -165,6 +207,14 @@ def _split_hub(node: str) -> tuple[str, str]:
     if m:
         return m.group("net").lower(), f"__t{m.group('n')}"
     return node.lower(), ""
+
+
+def _len_um(value: str) -> float:
+    """`82.7u` -> 82.7; `150n` -> 0.15 (a SPICE length, in micrometres)."""
+    m = _LEN_RE.match(value)
+    if not m:
+        raise GenerationError(f"not a SPICE length: {value!r}")
+    return float(m.group(1)) * _SUFFIX_UM[m.group(2).lower()]
 
 
 def _device_cards(pex_text: str) -> list[list[str]]:
@@ -207,10 +257,21 @@ def _apply_aliases(text: str, groups: dict[str, str]) -> str:
 # --------------------------------------------------------------------------
 
 
-def _design(design_text: str) -> dict:
+def _res_key(model: str, w: str, a: str, b: str, groups: dict[str, str]) -> tuple:
+    """`(model, W, terminal-net set)` of a resistor card, hub tags and merged
+    labels resolved; terminal-order agnostic like the MOS key."""
+    return (
+        model.lower(),
+        w,
+        frozenset(_split_hub(_apply_aliases(t.lower(), groups))[0] for t in (a, b)),
+    )
+
+
+def _design(design_text: str, groups: dict[str, str] | None = None) -> dict:
+    groups = groups or {}
     top = design_text.split(".subckt bandgap_trim", 1)[0]
     mos: dict[tuple[str, str], list[str]] = {}
-    res: dict[tuple[str, str], list[str]] = {}
+    res: dict[tuple, list[tuple[str, str]]] = {}
     bipolars: list[str] = []
     for line in top.splitlines():
         tok = line.split()
@@ -221,7 +282,9 @@ def _design(design_text: str) -> dict:
         if name.upper().startswith("XM"):
             mos.setdefault((tok[1].lower(), p["w"]), []).append(name)
         elif name.upper().startswith("XR") and "rppd" in line:
-            res.setdefault((p["w"], p["l"]), []).append(name)
+            res.setdefault(_res_key(tok[4], p["w"], tok[1], tok[2], groups), []).append(
+                (name, p["l"])
+            )
         elif name.upper().startswith("XQ"):
             bipolars.append(line.strip())
     return {"mos": mos, "res": res, "bipolars": bipolars}
@@ -380,15 +443,13 @@ def generate(
     is_top = cell == "top"
     ammeters = dict(ammeters or {})
     groups = _tap_groups(pex_text, TOP_LABEL_ALIASES if is_top else None)
-    design = _design(design_text)
-    flat_devices: list[str] = []
-    flat_bipolars: list[str] = []
     if is_top:
-        flat_devices, flat_bipolars = _flatten_top(design_text)
-    lines: list[str] = []
+        flat_devices, bipolars = _flatten_top(design_text)
+    else:
+        design = _design(design_text, groups)
+        bipolars = design["bipolars"]
     devices = _device_cards(pex_text)
 
-    ladder_unit_geom = None
     ladder_cards: list[list[str]] = []
     other_res: list[list[str]] = []
     mos_cards: list[list[str]] = []
@@ -459,10 +520,9 @@ def generate(
     # gate is what separates them; D/S-order agnostic, so the extractor's
     # occasional drain/source reversal (symmetric under PSP103 for
     # AS=AD/PS=PD, true of every device here) cannot mis-key a match.
-    design_mos_lines = flat_devices if is_top else None
     if is_top:
         mos_inventory: dict[tuple, list[str]] = {}
-        res_inventory: dict[tuple[str, str, str], list[str]] = {}
+        res_inventory: dict[tuple, list[tuple[str, str]]] = {}
         for line in flat_devices:
             tok = line.split()
             p = _params(tok[1:])
@@ -479,9 +539,8 @@ def generate(
                 ).append(name)
             elif name.upper().startswith("XR"):
                 res_inventory.setdefault(
-                    (tok[4].lower(), p["w"], p["l"]), []
-                ).append(name)
-        pool_top = {k: list(v) for k, v in mos_inventory.items()}
+                    _res_key(tok[4], p["w"], tok[1], tok[2], groups), []
+                ).append((name, p["l"]))
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
@@ -492,14 +551,14 @@ def generate(
                 if _split_hub(_apply_aliases(t.lower(), groups))[0] not in ("vdd", "vss")
             )
             key = (gate, nonrail, MODEL[card[5].lower()], p["w"])
-            if not pool_top.get(key):
+            if not mos_inventory.get(key):
                 raise GenerationError(
                     f"no schematic XM matches gate {gate} rails {sorted(nonrail)} "
                     f"{card[5].lower()} w={p['w']} ({card[0]})"
                 )
-            name = pool_top[key].pop(0)
+            name = mos_inventory[key].pop(0)
             emit_mos(name, nd, ng, ns, nb, MODEL[card[5].lower()], p)
-            if is_top and name == "XMKFB" and "XMKFB" not in ammeters:
+            if name == "XMKFB" and "XMKFB" not in ammeters:
                 # Drain split: move XMKFB's drain onto the ammeter probe node
                 # and bridge back to its extracted hub leg with Vmkfb (sign
                 # convention: + on the fb/net side, so positive i(Vmkfb) is
@@ -511,43 +570,54 @@ def generate(
                 toks[1] = "i_mkfb_probe"
                 out_cards[-1] = " ".join(toks)
                 out_cards.append(f"Vmkfb {drain_hub} i_mkfb_probe dc 0")
-        leftover = [n for names in pool_top.values() for n in names]
-        if leftover:
-            raise GenerationError(f"schematic XM cards never matched an extracted device: {leftover}")
     else:
-        pool = {k: list(v) for k, v in design["mos"].items()}
+        mos_inventory = design["mos"]
+        res_inventory = design["res"]
         for card in mos_cards:
             nd, ng, ns, nb = card[1:5]
             p = _params(card[6:])
             leg = _split_hub(ns)[0]
             key = (leg, p["w"])
-            if not pool.get(key):
+            if not mos_inventory.get(key):
                 raise GenerationError(f"no schematic XM matches leg {leg} w={p['w']} ({card[0]})")
-            name = pool[key].pop(0)
+            name = mos_inventory[key].pop(0)
             emit_mos(name, nd, ng, ns, nb, MODEL[card[5].lower()], p)
-        leftover = [n for names in pool.values() for n in names]
-        if leftover:
-            raise GenerationError(f"schematic XM cards never matched an extracted device: {leftover}")
+    leftover = [n for names in mos_inventory.values() for n in names]
+    if leftover:
+        raise GenerationError(
+            f"schematic XM cards never matched an extracted device: {leftover}"
+        )
 
-    # Standalone resistors, named from the design by (model, w, l).
-    rpool = (
-        {k: list(v) for k, v in res_inventory.items()}
-        if is_top
-        else {( "rppd", *k): list(v) for k, v in design["res"].items()}
-    )
+    # Standalone resistors, named from the design by (model, W, terminal
+    # nets) -- the MOS legs' key, L not keyed -- and emitted at the
+    # schematic's l once the extracted L is confirmed within the bend
+    # allowance (RES_BEND_ALLOWANCE: the deck's bend model is approximate).
+    carried: list[str] = []
     for card in other_res:
         p = _params(card[4:])
-        key = (card[4].lower(), p["w"], p["l"])
-        if not rpool.get(key):
+        key = _res_key(card[4], p["w"], card[1], card[2], groups)
+        if not res_inventory.get(key):
             raise GenerationError(
-                f"no schematic XR matches {card[4].lower()} w={p['w']} l={p['l']}"
+                f"no schematic XR matches {card[4].lower()} w={p['w']} on {sorted(key[2])} "
+                f"({card[0]})"
             )
-        name = rpool[key].pop(0)
+        name, l_sch = res_inventory[key].pop(0)
+        extracted, drawn = _len_um(p["l"]), _len_um(l_sch)
+        # `klt lvs`'s own relative difference (record 0018): over the larger
+        # magnitude, so LVS and this check accept the same length pairs.
+        delta = abs(extracted - drawn) / max(abs(extracted), abs(drawn))
+        if delta > RES_BEND_ALLOWANCE:
+            raise GenerationError(
+                f"{name}: extracted L={p['l']} is {delta:.2%} from the "
+                f"schematic l={l_sch}, beyond the {RES_BEND_ALLOWANCE:.1%} bend allowance ({card[0]})"
+            )
+        if extracted != drawn:
+            carried.append(f"{name} l={l_sch} (extracted L={p['l']})")
         out_cards.append(
             f"{name} {node(card[1])} {node(card[2])} {node(card[3])} {card[4].lower()} "
-            f"w={p['w']} l={p['l']} m=1 b=0"
+            f"w={p['w']} l={l_sch} m=1 b=0"
         )
-    rleft = [n for names in rpool.values() for n in names]
+    rleft = [n for names in res_inventory.values() for n, _ in names]
     if rleft:
         raise GenerationError(f"schematic XR cards never matched an extracted device: {rleft}")
 
@@ -571,53 +641,57 @@ def generate(
         wire_out.append(text)
 
     # Devices not in the extraction: bipolars from the schematic.
-    out_cards.extend(flat_bipolars if is_top else design["bipolars"])
+    out_cards.extend(bipolars)
 
+    cell_name = f"bandgap_{cell}"
+    source = source or f"layout/{cell_name}/{cell_name}.pex.spice"
+    provenance = f"* from {source} and design/netlist/{cell_name}.spice"
+    counts = f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone"
+    ladder_summary = f"{LADDER_UNITS} ladder units (XRU<n>), 3 spliced bipolars"
     if is_top:
         merged_note = "* Merged nets renamed: " + ", ".join(
             f"{g} -> {a}" for g, a in sorted(groups.items()) if len(g) > 20 or g in TOP_LABEL_ALIASES
         )
-        lines += [
-            f"* PEX netlist body for bandgap_top -- GENERATED by sim/tools/gen_pex_netlist_body.py --cell top",
-            f"* from {source or 'layout/bandgap_top/bandgap_top.pex.spice'} and"
-            " design/netlist/bandgap_top.spice (three subckts, flattened). Do not edit; regenerate.",
-            f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone resistors, {LADDER_UNITS}"
-            " ladder units (XRU<n>), 3 spliced bipolars, 1 Vmkfb drain split;",
-            f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
-            merged_note,
-            f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
-            "* between two merged taps the two adjacent units are geometrically identical and",
-            "* their XRU<n> names are a deterministic permutation, electrically exact and",
-            "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
-            "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
-            "",
-            "* Devices",
-            *out_cards,
-            "",
-            "* Wire parasitics",
-            *wire_out,
+        lines = [
+            "* PEX netlist body for bandgap_top -- GENERATED by sim/tools/gen_pex_netlist_body.py --cell top",
+            f"{provenance} (three subckts, flattened). Do not edit; regenerate.",
+            f"{counts} resistors, {ladder_summary}, 1 Vmkfb drain split;",
         ]
     else:
-        lines += [
+        merged_note = "* Merged tap net renamed: " + ", ".join(
+            f"{g} -> {a}" for g, a in sorted(groups.items())
+        )
+        lines = [
             "* PEX netlist body for bandgap_core -- GENERATED by sim/tools/gen_pex_netlist_body.py",
-            f"* from {source or 'layout/bandgap_core/bandgap_core.pex.spice'} and"
-            " design/netlist/bandgap_core.spice. Do not edit; regenerate.",
-            f"* {len(mos_cards)} MOS legs, {len(other_res)} standalone rppd, {LADDER_UNITS} ladder"
-            " units (XRU<n>), 3 spliced bipolars;",
-            f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
-            "* Merged tap net renamed: " + ", ".join(f"{g} -> {a}" for g, a in sorted(groups.items())),
-            f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
-            "* between two merged taps the two adjacent units are geometrically identical and",
-            "* their XRU<n> names are a deterministic permutation, electrically exact and",
-            "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
-            "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
-            "",
-            "* Devices",
-            *out_cards,
-            "",
-            "* Wire parasitics",
-            *wire_out,
+            f"{provenance}. Do not edit; regenerate.",
+            f"{counts} rppd, {ladder_summary};",
         ]
+    res_note = []
+    if carried:
+        res_note = [
+            (
+                f"* Folded resistors carry the schematic's l; each extracted L is within the"
+                f" {RES_BEND_ALLOWANCE:.1%} bend allowance (the deck's generic bend term is"
+                " not the PDK model's own, klayout-tools#9428):"
+            ),
+            "* " + ", ".join(sorted(carried)) + ".",
+        ]
+    lines += [
+        f"* {len(wire_out)} wire-parasitic cards kept, {dropped} unreferenced hub legs dropped.",
+        merged_note,
+        *res_note,
+        f"* Ladder naming: {perm_units} units touch a tap-shorted group; where one tap sits",
+        "* between two merged taps the two adjacent units are geometrically identical and",
+        "* their XRU<n> names are a deterministic permutation, electrically exact and",
+        "* D2-equivalent (see sim/tools/gen_pex_netlist_body.py, 'Permutation').",
+        "* No XXTRIM and no RS<bit> cards: the realised trim code is mask metal.",
+        "",
+        "* Devices",
+        *out_cards,
+        "",
+        "* Wire parasitics",
+        *wire_out,
+    ]
     return "\n".join(lines) + "\n"
 
 

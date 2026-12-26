@@ -24,6 +24,14 @@ layout/
                               resolving the mask-option trim ladder to the
                               single code its .param trim_code selects
                               (issue #272 -- see "Trim ladder layout")
+  serpentine.py               the PDK-convention serpentine every folded poly
+                              resistor is drawn with: plan, core geometry and
+                              a pure-Python replica of the IHP runset's
+                              resistor reading, no klayout import (issue #907
+                              -- see "The PDK's serpentine convention")
+  test_serpentine.py          stdlib-only self-test of that planner (hygiene)
+  _klayout_builder_base.py    BuilderBase + route_h/route_v shared by both PDK
+                              variants (issue #78)
   bandgap_core/
     generate.py               draws + routes bandgap_core.gds, including
                               #229's 255-unit rppd trim ladder and its
@@ -35,10 +43,6 @@ layout/
     lvs_report.json           committed klt lvs report
     bandgap_core.pex.spice    klt extract --parasitics output (issue #14)
     pex_extract_report.json   committed klt extract --format json report
-    probe/                    one-point ngspice sanity probe of the
-                              extraction above (issue #272) -- a generator,
-                              its generated netlist and its log. NOT an
-                              evidence record; see "One-point probe"
   bandgap_startup/
     generate.py               draws + routes bandgap_startup.gds
     bandgap_startup.gds       committed, deterministic layout
@@ -122,7 +126,7 @@ layer the real PCells draw, but faithful on the two specific facts this
 issue's acceptance criteria asked to check (the `Nx` multi-stripe geometry,
 and `pnpMPA`'s pin count/naming).
 
-## What this layout is / is not
+## What this layout is / is not (SG13G2)
 
 - **Is**: a floorplan-level layout that instantiates one shape group per
   schematic device (`M1`/`M2`/`M3`, `Q1`/`Q2`/`Q3`, `R1`/`R2` in
@@ -164,7 +168,8 @@ and `pnpMPA`'s pin count/naming).
   inline comments at each callsite). Both `bandgap_core.gds` and
   `bandgap_startup.gds` still report `status: "clean"`, `violation_count:
   0` after #20's routing shapes were added — see the committed reports.
-- **Is LVS-`match` on `bandgap_startup`, still `mismatch` on
+- **Was LVS-`match` on `bandgap_startup` (pre-#907; now `mismatch` -- see the #907 dated notes under "DRC/LVS
+  verification"), still `mismatch` on
   `bandgap_core`** — see "DRC/LVS verification" below for the full, itemized
   finding. The three independent causes this bullet used to list (the
   curated deck's bipolar *and* resistor recognition gap, its lack of any
@@ -178,6 +183,10 @@ and `pnpMPA`'s pin count/naming).
   `Q1`/`Q2`/`Q3` (`NPN13G2`) plus their class-level `topology` entry — SiGe
   HBT recognition was investigated and **permanently declined** upstream
   (`klayout-tools`#1242), so this one is not fixable from either side.
+  *(As of #907, 2026-12-08, the committed `bandgap_core` report also carries
+  the curated deck's bend-blind `R1`/`R2` regressions, klayout-tools#9428 --
+  15 findings / 12 error-severity, waived; the paragraph above is the
+  pre-#907 state.)*
 - **Is not** a re-implementation of each device's real PCell. `Q1`/`Q2`/`Q3`
   (`draw_npn13g2` in `layout/common.py`) faithfully replicate the one
   geometric fact this issue's tooling-friction check turned on (the real,
@@ -284,7 +293,9 @@ every bus spans its own riser set. `bandgap_core`'s bbox goes
 `(-5.4, -3.1)–(137.478, 70.623)` → `(-5.4, -3.1)–(185.4, 71.675)`, and
 `bandgap_top`'s `(-18.5, -1.59)–(205.1, 125)` → `(-18.5, -1.59)–(252.972,
 125)`. What is given up is #177's "neither row overhangs the other"
-property: row B is simply the wider row now.
+property: row B is simply the wider row now. (Issue #573's grid-constrained
+RPU fold later widened `bandgap_startup`'s own block again
+44.772 → 48.74 µm, carrying `bandgap_top`'s right edge to 256.94.)
 
 `R1`'s own fold count drops 14 → **5**, and odd is deliberate. An odd leg
 count brings end B out on the block's *top* row (see
@@ -324,10 +335,12 @@ protect the segments the trim does not use.
 The straps are drawn metal, so their resistance is a real series term where
 the schematic models an ideal 1 mΩ. `klt extract --parasitics` measures it:
 the merged tap net carries **16 star-hub legs** of 0.7–4.3 Ω each. Measured
-end-to-end in a one-point ngspice probe of the extracted netlist (typ /
-27 °C / 3.30 V, see "One-point probe" below), the summing resistor's
-effective value lands at **66,123 Ω** against the pre-trim single-bar
-layout's 66,092 Ω — **+30 Ω, +0.046%**, worth ~0.3 mV on `vref`, about an
+end-to-end in the one-point ngspice probe of the extracted netlist (typ /
+27 °C / 3.30 V) before that probe was retired — see "One-point probe
+(retired)" below and the `core-open-loop-bias-pex` grid it was superseded
+by — the summing resistor's effective value landed at **66,123 Ω**
+against the pre-trim single-bar layout's 66,092 Ω — **+30 Ω, +0.046%**,
+worth ~0.3 mV on `vref`, about an
 eighth of the ladder's own 2.443 mV trim step. Nearly all of that is strap
 metal: `design/bandgap_trim_network.md` §3 puts the *intrinsic*
 ladder-at-128 vs 511 µm-bar difference at −3 Ω, so the measured +30 Ω is
@@ -336,70 +349,114 @@ ladder-at-128 vs 511 µm-bar difference at −3 Ω, so the measured +30 Ω is
 have been ~3× larger), and it is a PEX-only effect the schematic-level
 benches cannot show.
 
-### One-point probe (not an evidence record)
+### One-point probe (retired)
 
-The five `*-pex` experiments' own grid re-runs are deferred to **#275** (see
-"Evidence freshness" below and that issue for why: this repo's
-`run_pvt_sweep.sh` corner loops are not runnable on the dispatch hosts, and
-a mask-option PEX DUT has no `trim_code` for `check_evidence_formats.py`'s
-D2 rule to compare against). What *was* run here, as a single operating
-point, is a direct sanity probe of the refreshed extraction — 257 `rppd` +
-6 `pfet` device cards and all 833 wire-parasitic cards (533 R / 255 C /
-44 coupling C / 1 substrate DC tie) taken from `bandgap_core.pex.spice`,
-bipolars spliced from `design/netlist/bandgap_core.spice`, the same
-FIXTURE 1–3 the committed `core-open-loop-bias-pex` template uses.
-
-**It is committed and re-runnable** — `layout/bandgap_core/probe/`:
-
-```bash
-layout/bandgap_core/probe/run_probe.sh     # ~0.3 s, one corner, local
-```
-
-`make_probe_netlist.py` *generates* `tb_core_pex_probe.spice` from the
-committed extraction rather than hand-splicing a copy of it (issue #176's
-lesson: a hand-spliced copy goes stale silently), and `run_probe.sh` runs
-`--check` before simulating, so a probe result can never come from a
-netlist that has drifted from the `.pex.spice` it claims to probe. The
-numbers below are that script's own output:
-
-| quantity | pre-trim PEX (`core-open-loop-bias-pex` record `20260905-033431`) | trim-bearing PEX probe | trim-bearing schematic (#264, `core-open-loop-bias` record `20261001-082455`) |
-| --- | --- | --- | --- |
-| `vref` | 1.052841 V | **1.052999 V** | 1.052707 V |
-| `R1_eff` | 66,092 Ω | **66,123 Ω** | 66,057 Ω |
-| `i_leg3` | 5.200783 µA | 5.200776 µA | 5.201476 µA |
-
-The refreshed extraction reproduces the pre-trim PEX point to **+0.158 mV
-(+0.015%)**, and the trim-bearing schematic point to +0.29 mV. The ladder
-measures as 128 units independently of the device walk above:
-`(v(tn0) − v(cb3)) / (v(vref) − v(tn0))` = **12.630**, against the design's
-`128·R_unit / R1_base` = 12.64 nominal ratio (the 0.08% shortfall is the
-strap metal above, which sits inside the ladder half of that ratio).
-
-Two deliberate differences from the `core-open-loop-bias-pex` template, both
-visible in the generator: the probe keeps the extraction's **body**-side hub
-legs rather than dropping them (they carry no current it measures, so this
-is only simpler, not more accurate — it is worth 7 pA on `i_leg3`, the whole
-gap to the pre-trim column above), and it addresses the merged tap net by
-`klt`'s own name under an ngspice-legal alias (`tn0_merged`) rather than
-pretending the eight shorted tap nodes are still distinct.
-
-One point is not a PVT grid and is **not** committed as evidence — `sim/`
-records are minted by `run_pvt_sweep.sh`, and #275 owns that; nothing in
-`probe/` is under `sim/`, and the probe's log is overwritten on each run
-rather than appended. It exists because it is what makes the claim "the PEX
-netlist matches the trim-bearing schematic" checkable rather than asserted.
+The one-point sanity probe #272 committed under `bandgap_core/` — a
+single-corner (typ / 27 °C / 3.30 V) ngspice run of the refreshed
+extraction, standing in while the `*-pex` grid re-runs were deferred to
+#275 — is **deleted**: the trim-bearing core grid has landed and
+supersedes it. Its reading is kept here as history: **`vref` = 1.053002 V,
+`R1_eff` = 66,123 Ω, `i_leg3` = 5.200775 µA**. The superseding evidence is
+the 45-point [`core-open-loop-bias-pex` grid, record
+`20261003-235104-1a04906d`](../sim/core-open-loop-bias-pex/records/20261003-235104-1a04906d.md)
+(the broader five-experiment re-run effort is tracked in #278); its
+nominal CSV row, same corner, reports 1.053000 V.
 
 ### Verdicts
 
 | cell | DRC | LVS | extraction |
 | --- | --- | --- | --- |
-| `bandgap_core` | `clean`, 0 violations | `mismatch`, 8 findings / **4 error-severity** — the same four as pre-#272 (`Q1`–`Q3` `device.unmatched` plus their class-level topology entry, the permanent bipolar-recognition cause); devices **263/263** matched, nets 253/257 | `extracted`, `{"pfet": 6, "rppd": 257}`, 533 wire R / 255 C / 44 coupling C |
-| `bandgap_top` | `clean`, 0 violations | `mismatch`, 10 findings / **4 error-severity** — the same four as pre-#272, same bipolar cause (the 6 → 4 drop was issue #185's `bandgap_amp` body ties, 2026-09-05, not this change); devices **275/275** matched, nets 257/261 | `extracted`, `{"nfet": 6, "pfet": 11, "rhigh": 1, "rppd": 257}`, 842 wire R / 261 C / 59 coupling C |
+| `bandgap_core` | **#947 (2026-12-26):** `clean`, 0 violations — re-minted under the `klt 0.10.9` pin (record 0018), whose deck also carries `cont.ongrid.1` and `metal1.enclosing.cont.1` at 0 (#573, #572 now measured by the pinned deck). **#907 (2026-12-08):** `clean`, 0 violations — re-minted under the same pin on the PDK-convention fold (0 under a `0.10.1.dev1131` deck carrying `cont.ongrid.1` as well). Pre-#907: `clean`, **0 violations** — re-minted 2026-11-18 under the **`klt 0.8.0` pin** (#561 step 2's all-pin standard; deck `sha256:1c95db40…`) on the #572 merged GDS: `nwell.enclosing.nactiv.1` is closed at the source by #571's tap-margin fix (landed via #576/#579) and every Via1 class is **0** (`metal2.enclosing.via1.1`/`via1.width.1` closed by #574, composed by the #579 rebase). The last class the containment deck surfaces, `metal1.enclosing.cont.1` ×18, is closed at the source by #572's Metal1 base-contact landing strips in `draw_npn13g2` (`layout/common.py`) — every Cont row now lands inside its own Metal1 strip (0.10 µm enclosure per side) — measured **18 → 0** under the containment deck itself (#557's mint and the #579 rebase carried the cell at 18; the `klt 0.9.3.dev1023` re-mint read 0), so the closure is real under the deck that sees the class; the pin's deck does not fire it, the deck difference #561 step 2 measured rather than assumed | **#947 (2026-12-26):** `mismatch`, 15 findings / **10 error-severity** — re-minted under the `0.10.9` pin with `options.parameter_tolerance: 0.002`: the bend model reads `R1` at `L=37.224595U` (+0.07 % of the card) and the tolerance absorbs it, so the two `R1` `device.property` errors are gone (262/263 devices, 251/257 nets). What is left is the permanent bipolar cause (4) plus `R2` staying unpaired (2 `device.unmatched` + 4 `net.unmatched`): the engine pairs it only on exactly equal `r`/`L` because its `cb2` net has no other extracted terminal (`Q2` is not recognised), and `parameter_tolerance` is a snap-and-recompare of already-matched pairs (klayout-tools#11339). No waiver: nothing worsens against the merge base. **#907 (2026-12-08):** `mismatch`, 15 findings / **12 error-severity**, waived — re-minted under the same pin on the PDK-convention fold: the +8 errors are the curated deck's bend-blind `r`/`l_um` on `R1` (`device.property` x2) and `R2` dropping out of pairing (`device.unmatched` 3 -> 5, `net.unmatched` 0 -> 4; devices 261/263, nets 249/257), klayout-tools#9428 -- see "The PDK's serpentine convention"; the reference cards are unchanged. Pre-#907: `mismatch`, 7 findings / **4 error-severity** — re-minted 2026-11-18 under the **`klayout-tools==0.8.0` pin** (klayout 0.30.13) on the #572 merged GDS against #561 step 1's re-derived reference, with counts identical to the #579/#561-step-2 mints on the pre-#572 GDS — the landing strips are LVS-neutral exactly as #572's same-tool differential measured (finding-for-finding identical with vs without the fix): devices **263/263** matched (reference 266: the 3 reference-side `NPN13G2` `device.unmatched`), nets **253/257** matched, `category_error_counts` exactly `{device.unmatched: 3, topology: 1}` — the permanent bipolar-recognition cause (the curated deck recognises no bipolar class — first documented at top's 0.8.0 re-mint, DR-0016), plus 2 warning-severity disclosures (`device.bulk_reconciled`, `device.geometry_not_compared`) and the benign `nfet` topology note | **#947 (2026-12-26):** re-minted under the `0.10.9` pin against the #907 GDS — `extracted`, `{"pfet": 6, "rppd": 257}`, `R1 r=4859.72 L=37.224595U` and `R2 r=10759.45 L=82.743243U` against the schematic's `37.2u`/`82.7u`; the #907 `input gds` waiver self-expired and is deleted. No PEX bench has run on these bytes (#988). **#907:** kept as the audited pre-#907 bytes under an `input gds` waiver -- a curated-deck re-mint writes bend-blind `R1`/`R2` cards (see "The PDK's serpentine convention"). `extracted`, `{"pfet": 6, "rppd": 257}`, 533 wire R / 255 C / 44 coupling C — **re-minted under the 0.8.0 pin** against the #572 merged GDS (input-gds anchor fresh, so #571's core waiver self-expired and is deleted): same card counts as every post-#556 mint, values moved by the strips' mΩ/fF (see "One-point probe (retired)" below and the `core-open-loop-bias-pex` grid) |
+| `bandgap_top` | **#947 (2026-12-26):** `clean`, 0 violations — re-minted under the `klt 0.10.9` pin (record 0018), the containment/Offgrid families included at 0. **#907 (2026-12-08):** `clean`, 0 violations with no waivers — re-minted under the same pin on the PDK-convention fold (0 under a `0.10.1.dev1131` deck as well). Pre-#907: `clean`, 0 violations — re-minted 2026-11-18 under the **`klt 0.8.0` pin** (#561 step 2's standard) on the post-#572/#593 merged GDS, which composes #572's core landing strips and #573's grid-constrained RPU fold into the #579 merged assembly. `drc_waivers.json` is now **empty** (the file keeps its comment as the convention record): per its own rule ("when a class is fixed, its waiver entries are deleted in the same PR"), #572's PR deleted the 18 `metal1.enclosing.cont.1` → #572 entry (closed at the source inside `bandgap_core` by the landing strips) and #573's PR deletes the 4 `cont.ongrid.1` → #573 entry (closed at the source by the fold fix) — shrinking the waived set 22 → 0 across the two PRs. A dev-build deck carrying every recent rule grades this GDS's remaining markers as **0** of every waived class — `metal1.enclosing.cont.1` 0 (#572), `cont.ongrid.1` 0 (was 4 pre-#573), `nwell.enclosing.nactiv.1` 0 (closed by #571's tap-margin fix via #576/#579), every Via1 class 0 (closed by #574) — so the verdict reads clean with no `--waivers` flag at all while the list is empty (the retired `klt 0.9.3.dev980` mint read clean 0 with all 22 waived; the `dev1023` re-mint read clean 0 with 4 waived), and the assembled GDS carries #556's amp via-fix refresh. **#436 (2026-12-22):** `clean`, 0 violations — re-minted under the same pin on the re-laid-out assembly (the 40 µm NMOS row) | **#947 (2026-12-26):** `mismatch`, 14 findings / **4 error-severity** — re-minted under the `0.10.9` pin with `options.parameter_tolerance: 0.002`: the three folded resistors read within 0.09 % of their cards and are absorbed (6 `device.parameter_tolerated` warnings), so only the permanent bipolar cause remains (`device.unmatched` 3, `topology` 1; devices 275/275, nets 257/261). The PDK-runset report keeps its 808 findings and reads 552 error-severity (the newer comparer's severity reclassification, not a design change); ERC `erc_status` clean. **#907 (2026-12-08):** `mismatch`, 14 findings / **10 error-severity**, waived — re-minted under the same pin on the PDK-convention fold: the +6 errors are `device.property` x6 on `X1_R1`/`X1_R2`/`X3_RPU` (`r`, `l_um`; the curated deck has no bend model, klayout-tools#9428), devices 272/275, nets 252/261; ERC `erc_status` clean and the PDK-runset LVS counts are unchanged. Pre-#907: `mismatch`, 8 findings / **4 error-severity** — re-minted 2026-11-18 under the **`0.8.0` pin** on the post-#572/#593 merged GDS against #561 step 1's re-derived reference, with counts identical to the #579/#561-step-2/#572 mints: devices **275/275** matched (reference 278: the 3 reference-side `NPN13G2` `device.unmatched`), nets **257/261** matched, `category_error_counts` exactly `{device.unmatched: 3, topology: 1}` — the permanent bipolar-recognition cause, unchanged in kind from every prior mint — plus 4 warning-severity disclosures (`device.bulk_reconciled` 2, `device.geometry_not_compared` 2) and zero resistor findings under the `rppd.sym`-derived reference. #572's core fix and #573's fold are both LVS-neutral here (the strips land Metal1 on Conts whose conductor nets already exist, and the fold only re-spaces `RPU`'s own legs; extraction gains no devices and no net merges). **#436 (2026-12-22):** the same `mismatch`, 14 findings / **10 error-severity** (`device.property` 6, `device.unmatched` 3, `topology` 1) — re-minted under the same pin on the resized amp: finding-for-finding identical to the #907 mint, the four mirror devices pairing as `W=40U L=4U` with zero findings on them — no regression against the merge base, so the #907 top regression waiver self-expired and is deleted. ERC `erc_status` clean and the PDK-runset LVS report (808) unchanged | **#947 (2026-12-26):** re-minted under the `0.10.9` pin — same `{"nfet": 6, "pfet": 11, "rhigh": 1, "rppd": 257}`, and the three folded resistors now carry the bend-aware `L` (`R1 37.224595U`, `R2 82.743243U`, `RPU 1410.032973U`, within 0.09 % of `37.2u`/`82.7u`/`1411.3u`); `sim/tools/gen_pex_netlist_body.py`'s `RES_BEND_ALLOWANCE` tightens from 10 % to 0.2 %, the same design tolerance the LVS requests declare. The netlist is now `sha256:e30d3917...`, which the 26 December item-8 report pins (#988 tracks the PEX benches that have not run on it). **#436 (2026-12-22):** `extracted`, `{"nfet": 6, "pfet": 11, "rhigh": 1, "rppd": 257}` — **re-minted under the 0.8.0 pin** on the re-laid-out assembly, input-gds anchor fresh, so the #907 top waiver self-expired and is deleted (the core/startup pairs stay waived). `M$1`-`M$4` read `nfet L=4U W=40U AS=16P AD=16P PS=80.8U`, and the three folded resistors carry the deck's bend-blind `L` (`R1 34.55U`, `R2 79.9U`, `RPU 1407.86U` against the schematic's `37.2u`/`82.7u`/`1411.3u`); `sim/tools/gen_pex_netlist_body.py` now names them by (model, W, terminal nets), emits the schematic's `l`, and refuses any `L` further than 10 % from it ("Folded resistors" in its docstring) — the 2026-12-22 ruling's option A, #436. The committed netlist is now `sha256:ce9c7bb2…`, which orphans the `dut[5]` pin (`sha256:189b137c…`) in the five dated characterization reports' `dependencies.json`; that rotation and the eight amp-bound `sim/` records it makes stale are tracked in #946, the pin's move to a bend-aware release in #947. Pre-#436: the audited pre-#907 bytes kept under the #907 deferral (see "PEX re-mint deferral") |
 
-Every error-severity finding on both cells is the bipolar-recognition cause
-already documented under "Permanent blockers" below. **No new error class
-appeared** — 255 new devices, 248 new nets, and the extra findings are all
-`severity: "warning"` disclosures (the two new ones are discussed next).
+**Dated note (issue #947, 2026-12-26).** The evidence-standard pin is now
+`klayout-tools==0.10.9` (decision record 0018, superseding DR-0016's 0.8.0:
+the first release whose curated decks value a folded resistor through the
+bend model, klayout-tools#9428, and whose sg13g2 deck carries the
+containment/Offgrid families). Every report in the table above is re-minted
+under it; every verdict is unchanged in kind, the three SG13G2 LVS reports
+carry the measured deltas the table's #947 entries give, and both waiver
+files are empty. The full before/after counts, the folded-resistor
+residuals and the treatment of each are record 0018's. The paragraph below
+is the history of the 0.8.0 standard and stays as written.
+
+Every report in this table — DRC, LVS, PEX, ERC — is minted under the
+evidence-standard pin `klayout-tools==0.8.0` itself (#561 step 2's atomic
+DR-0016 §Decision-4 re-mint set that standard on main, retiring the
+#557/#559 `dev663`/`dev517` mints *and* the #579-rebase `dev980` DRC mints;
+#572's merge onto it re-minted core/top DRC, top ERC and the core PEX pair
+on the #572 merged GDS under the same pin; **#573's PR then merged the
+post-#593 tree and re-minted the five fold-affected cells (SG13G2
+`bandgap_startup`/`bandgap_top`; SG13CMOS5L core/startup/top) under the
+same pin on the merged generators — every verdict unchanged in kind, the
+top counts identical to #572's mint — with the two SG13G2 PEX netlists as
+the one deliberate exception, kept as the audited item-8 DUT bytes under
+explicit waivers (see the verdict table's extraction cell)**). The
+deck-difference question was
+**settled by measurement**, not from either deck's rule list: the pin's deck
+(`sha256:1c95db40…`) fires `nwell.enclosing.nactiv.1` (#571's class) at
+counts identical to the dev decks — amp 5, core 6, top 11 waived, measured
+against the pre-#576 GDS — while `metal1.enclosing.cont.1` (#572) and
+`cont.ongrid.1` (#573) do not fire under it. On this tree the #571 class is
+closed at the source by the tap-margin fix, the #572 class is closed at
+the source by the landing strips (18 → 0 under the containment deck
+that sees it), and #573's class is closed at the source by the fold
+(4 → 0 under a dev deck carrying the rule), so the re-minted DRC halves
+read `clean`, 0 across all four cells, and `drc_waivers.json` is empty —
+recorded here as a deck difference, not a design change. `klt lvs`'s
+curated-deck extraction is unchanged 0.8.0 → 0.9.x for the resistor entries
+(#6313's closing note), so the LVS re-mints carry no such delta: both
+committed core/top LVS reports are pin mints on the post-#572/#593 merged
+GDS — each re-mint reproduces the #579/#561-step-2 counts exactly, the
+Metal1 base-contact landing strips and the grid-constrained fold both
+being LVS-neutral at every cell — and the #6313
+pairing cascade stays *fixed*, not merely documented, at both cells. The
+verdict of record in `manifests/` was re-graded under the pin on the
+re-minted evidence and survives unchanged at T1 5/11.
+
+On `bandgap_core` the residual is exactly the permanent bipolar-recognition
+cause already documented under "Permanent blockers" below — and since #561
+step 1's reference re-derivation, nothing else. On `bandgap_top` the
+2026-11-17 `dev663` mint (and before it the 2026-11-17 pin mint of
+DR-0016/#558) had carried 1018–1019 error-severity findings dominated by
+the resistor-class pairing regression (klayout-tools#6313) plus the
+permanent bipolar-recognition cause, and the pin mint's one
+design-relevant error — the `device.property` +4.2% `rhigh` delta on the
+pull-up, `X3_RPU` in the reference vs `$275` in the layout — was traced to
+klayout-tools#2652's `rhigh.sym` transcription and closed by #563's
+reference fix, exactly as that issue's live verification predicted. #561
+step 1 then re-derived the 257 `rppd` reference values from `rppd.sym`
+itself (`RPU` now `1999501.666667` Ω), removing the pairing regression at
+its root: the #579 rebase's re-mint under the pin on the merged GDS reads
+**4 error-severity findings at both cells** (the 3 reference-side
+`NPN13G2` `device.unmatched` + the class topology entry), with every
+resistor paired and passing `R`/`L`/`W` comparison. #572's re-mint
+reproduces those same counts on the #572 merged GDS — the Metal1
+base-contact landing strips are LVS-neutral at both cells, so the pin
+mints stay at **4 error-severity findings** each with
+`category_error_counts` exactly `{device.unmatched: 3, topology: 1}`.
+
+Under the pre-#561 references **every error-severity LVS finding in both
+cells was one of the two already-documented, filed-upstream causes** — the
+resistor-class pairing regression (klayout-tools#6313: 517
+`device.unmatched` + 500/504 `net.unmatched`) and the permanent
+bipolar-recognition cause (the topology entry) — there is no third class,
+and none is design-caused. The two reference-hash waivers that #563
+recorded against the then-stale
+`bandgap_startup`/`bandgap_top` LVS reports self-expired in #557: both
+reports were re-minted against the current reference, and both cells' LVS
+verdicts are unchanged in kind (`bandgap_startup` stays `match`/0 errors,
+now with 3 warning-severity disclosures instead of 2 —
+`device.geometry_not_compared` joins, mirroring the warning-set change
+already recorded for the 0.8.0 top re-mint below). #561 step 1 re-opened
+the same two waivers (self-expiring, tracking #561) because the reference
+files changed again; the #579 rebase re-minted `bandgap_top`'s report
+against the new reference (self-expiring and deleting its entry), and #561
+step 2 then re-minted both reports under the pin on the final merged tree —
+the last waiver self-expired and was deleted, and both cells' LVS verdicts
+are unchanged in kind (`bandgap_startup` stays `match`/0 errors with 3
+warning-severity disclosures; `bandgap_top` stays `mismatch` on the
+permanent bipolar cause only — see its row above).
 
 ### LVS: three real pieces of friction, all filed upstream
 
@@ -488,37 +545,32 @@ can only express it at one width.
 compares `R` against a reference computed with the *same* sheet formula, so
 both sides agree (445.9 vs 445.9). And every simulated value comes from the
 real `rppd` PDK subckt at the extracted *geometry*, not from `r_ohm` — which
-is why the one-point probe above lands at 66,123 Ω rather than at `r_ohm`'s
-61,911 Ω. What the gap does affect is any estimate read straight out of
-`pex_extract_report.json`; treat `r_ohm` on a short segment as a lower bound
-until #2652 lands.
+is why the retired one-point probe read 66,123 Ω rather than `r_ohm`'s
+61,911 Ω ("One-point probe (retired)" above; the `core-open-loop-bias-pex`
+grid's nominal row corroborates at 66,123 Ω). What the gap does affect is
+any estimate read straight out of `pex_extract_report.json`; treat `r_ohm`
+on a short segment as a lower bound until #2652 lands.
 
-### Reproducing
+(Dated amendment, #561 step 1, 2026-11-18: the LVS half of this changed —
+the reference no longer uses the sheet formula. Once #2652 landed in the
+0.8.0 deck and klayout-tools#6313 identified the stale flat reference
+values as the pairing-cascade cause, `layout/lvs_reference.py` evaluates
+`rppd.sym`'s own expression, so reference and a current-deck extraction
+now agree at the *PDK-formula* value (479.566301 Ω on an `l=3.43u` unit)
+and the flat-vs-formula gap survives only in evidence minted before the
+0.8.0 re-mint — the step-2 re-mint retires the rest.)
 
-```bash
-cd layout
-python3 bandgap_core/generate.py        # 255-unit ladder + straps at TRIM_CODE
-python3 bandgap_top/generate.py         # must run after the leaf
-cd ..
-python3 layout/lvs_reference.py         # per-code reference netlists
+### Reproducing the trim ladder
 
-cd layout/bandgap_core
-klt drc  --deck sg13g2 bandgap_core.gds --format json > drc_report.json
-klt lvs  lvs_request.json               --format json > lvs_report.json
-klt extract --deck sg13g2 --parasitics bandgap_core.gds \
-  -o bandgap_core.pex.spice --format json > pex_extract_report.json
-# then the same three for layout/bandgap_top/
-
-cd ../..
-python3 layout/bandgap_core/probe/make_probe_netlist.py   # tracks the extraction
-layout/bandgap_core/probe/run_probe.sh                    # ~0.3 s sanity probe
-```
-
-Every one of those outputs is **deterministic**: re-running the block above
-against an unchanged tree reproduces both `.gds` files byte-for-byte and
-every `drc_report.json` / `lvs_report.json` / `pex_extract_report.json` /
-`*.pex.spice` exactly (verified on `klt 0.6.0+geb7e7c6ace30`,
-KLayout 0.30.12).
+This section needs no recipe of its own: "Reproducing (SG13G2)" below is the
+complete one, and it minted every verdict and measurement above. Two of its
+steps are load-bearing *for the mask option* specifically —
+`bandgap_core/generate.py` closes the straps at its own `TRIM_CODE`
+constant, so changing that constant re-mints the mask and everything
+downstream of it ("The straps are a mask option, and that decides everything
+else" above), and `layout/lvs_reference.py` must run before `klt lvs` to
+resolve that code into the reference netlist ("LVS: three real pieces of
+friction, all filed upstream" above, item 1).
 
 ## Folded (serpentine) resistors (issue #173)
 
@@ -549,6 +601,17 @@ is what let each cell keep its existing escape topology; an odd `legs` leaves
 end B on top. Each free end carries the same wider un-marked `GatPoly`
 "dog-bone" head, `Cont` and `Metal1` pad the straight bar already used.
 
+> **Dated note (issue #907, 2026-12-08).** The construction described under
+> *Geometry* and *The fold conserves the drawn conductor length exactly* is
+> #173's. #907 replaced it: every folded resistor is now drawn in the IHP
+> PCell's own serpentine convention and **sized to the PDK's compact model**
+> (stripes `l_s` long over one span, the `w`-thick links *beyond* that span
+> with the corner squares belonging to the link), not to conserve `area / w`.
+> The x-footprint, the fold counts, the floorplan consequences and the
+> verdict history below remain #173's record; the current geometry and its
+> own measurements are in "The PDK's serpentine convention (issue #907)" at
+> the end of this section.
+
 **The fold conserves the drawn conductor length exactly.**
 `layout/_klayout_builder_base.py::fold_plan` is shared by both variants and
 derives the leg height and inter-leg gap **in whole nanometres** such that
@@ -573,9 +636,12 @@ own drawn geometry, so exact length conservation is what keeps the
 | `RPU` (`rhigh`) | `bandgap_startup` | `1919368` | `1919368` |
 
 (The `R1` row is #173's own measurement at `l=511u`; the device has since
-been resized to `l=37.2u` by #229 and now extracts as `4836` — see "Trim
-ladder layout (issue #272)" above. The fold-conservation property the table
-demonstrates is unchanged by the resize.)
+been resized to `l=37.2u` by #229 — see "Trim ladder layout (issue #272)"
+above; the pre-#561 flat reference extracted it as `4836` and the #561
+reference now carries the PDK-formula `4856.535394`. The fold-conservation
+property the table demonstrates is unchanged by the resize and by the
+value-derivation change — the table's numbers are *extracted* values at
+their own mint eras.)
 
 **One device, not a series chain.** The marker layers
 (`PolyRes`/`EXTBlock`/`pSD`/`SalBlock`, plus `nSD` for `rhigh`) are drawn on
@@ -586,7 +652,8 @@ contact polygons per marked shape, and gets exactly two. Had the fold instead
 left the corners un-marked, each leg would have recognised as its own device
 and the layout would have carried `legs` resistors against the reference
 netlist's one -- a new `device.unmatched` class on a cell
-(`bandgap_startup`) that currently reaches `status: "match"`.
+(`bandgap_startup`) that, pre-#907, reached `status: "match"` (it no longer
+does: see the dated note at the top of this section).
 
 **What the fold does change** is the device's parasitics and its matching --
 and both move in the favourable direction. A folded block sees a far smaller
@@ -605,17 +672,27 @@ decision. Each is picked to make its own block roughly square
 
 | device | `w` / `l` | legs | block (um) | aspect |
 | --- | --- | --- | --- | --- |
-| `R2` (`bandgap_core`) | 2 / 82.7 | 6 | 14.0 x 13.45 | 1.04 |
-| `R1` (`bandgap_core`) | 2 / 37.2 | 5 | 11.6 x 7.12 | 1.63 |
-| `RPU` (`bandgap_startup`) | 1 / 1411.3 | 32 | 44.772 x 43.704 | 1.02 |
-| `R2` (`sg13cmos5l_bandgap_core`) | 2 / 85.1 | 6 | 14.0 x 13.85 | 1.01 |
-| `R1` (`sg13cmos5l_bandgap_core`) | 2 / 647 | 16 | 38.12 x 40.055 | 1.05 |
-| `RPU` (`sg13cmos5l_bandgap_startup`) | 1 / 1411.3 | 32 | 44.772 x 43.704 | 1.02 |
+| `R2` (`bandgap_core`) | 2 / 82.7 | 6 | 14.0 x 13.65 | 1.03 |
+| `R1` (`bandgap_core`) | 2 / 37.2 | 5 | 11.6 x 7.39 | 1.57 |
+| `RPU` (`bandgap_startup`) | 1 / 1411.3 | 32 | 48.74 x 43.535 | 1.12 |
+| `R2` (`sg13cmos5l_bandgap_core`) | 2 / 85.1 | 6 | 14.0 x 14.05 | 1.00 |
+| `R1` (`sg13cmos5l_bandgap_core`) | 2 / 647 | 16 | 38.6 x 40.0 | 1.04 |
+| `RPU` (`sg13cmos5l_bandgap_startup`) | 1 / 1411.3 | 32 | 48.74 x 43.535 | 1.12 |
 
 A folded block's *footprint* is ~`l * pitch` for **any** leg count, so the
 count trades aspect ratio only -- the area the fold costs over the bare
 conductor is the inter-leg gap, which DRC requires. Both variants draw `RPU`
 at the same count and therefore the same geometry: it is the same device.
+(Issue #573 put the inter-leg gap itself on the 5 nm manufacturing grid:
+`fold_plan` searches only multiples of 5 nm, so `RPU`'s pitch is 1.54 µm --
+gap 0.54, up from the 1 nm-step fold's 0.412 -- and CMOS5L `R1`'s is
+2.44 µm, widening both blocks slightly; every other resistor's 1 nm-step
+fold already landed on-grid and is unchanged. Both variants' `RPU` blocks
+were 44.772 x 43.704 before that change, and CMOS5L `R1` was
+38.12 x 40.055. The heights quoted above are issue #907's -- the marked
+core's y-extent, links beyond the stripe span included; under #173's
+area-conserving fold they were 13.45 / 7.12 / 43.58 and 13.85 / 40.025 /
+43.58 for the same six rows, with the same widths.)
 
 `bandgap_core`'s `R1` row is the one that has moved since #173 measured it:
 issue #229 resized the device (`l`: 511 → 37.2 µm, the summing resistor's
@@ -689,10 +766,407 @@ One thing the fold *simplified* rather than complicated, worth recording
 because it is the direct inverse of the problem: `sg13cmos5l-bandgap_top`
 used to need `Metal1` bridges on two of its `GatPoly` risers, because `RPU`'s
 unbroken 1.4 mm body spanned almost the whole `startup` leaf and both risers'
-natural columns fell inside it. The folded body ends at local `x=44.97`, so
+natural columns fell inside it. The folded body ends at local `x=48.94`
+(issue #573's grid-constrained fold; it ended at `x=44.97` under the 1 nm
+gap search), so
 both columns are clear and both bridges are gone. The one riser that *would*
 now land inside the folded block (`vdd`, whose terminal is the block's
 bottom-left corner) escapes sideways into the empty amp-startup gap instead.
+
+### The PDK's serpentine convention (issue #907, 2026-12-08)
+
+> **Dated note (issue #947, 2026-12-26).** The bend-blind readings this
+> section records (`L = area / W`: `R1 34.55U`, `R2 79.9U`, `RPU 1407.86U`)
+> are what the DR-0016 `0.8.0` pin produced. The evidence pin is now
+> `klayout-tools==0.10.9` (record 0018), whose curated deck carries the bend
+> model (klayout-tools#9428, fixed by klayout-tools#9455): the same three
+> resistors read `37.224595U`, `82.743243U` and `1410.032973U`, within 0.09 %
+> of their schematic cards, and the residual is absorbed by a declared
+> 0.2 % design tolerance (`options.parameter_tolerance` in the three LVS
+> requests; `RES_BEND_ALLOWANCE` in `gen_pex_netlist_body.py`). Both PEX
+> pairs are re-minted against the #907 GDS and both waiver files are empty.
+
+#173's fold drew every bent resistor as full-height legs that already
+contained the corner squares, with the links inside the legs' own y-extent.
+That conserves `area / w` exactly, but it is neither the construction the
+IHP `rppd`/`rhigh` PCells draw nor the one the PDK's LVS runset and compact
+model agree on. Three PDK sources decide it, all read at the installed pin
+(`ihp-sg13g2` `fetched:0.3.0`, the release `sim/pdk.json` pins):
+
+1. **The PCells** (`sg13g2_pycell_lib/ihp/rppd_code.py`, `rhigh_code.py`):
+   every stripe is drawn `l_s` long over the **same** span (the loop resets
+   `ypos1` to the previous stripe's own end), and each "res bend" is a
+   separate `(2w + ps) x w` box placed *beyond* that span -- above the top
+   end for an even link index, below the bottom end for an odd one. The
+   corner squares belong to the link, not to `l_s`.
+2. **The LVS runset** (`tech/lvs/rule_decks/custom_extractor.lvs`,
+   `GeneralNTerminalExtractor.calc_res_params`): `l` is the shortest
+   merged-polygon edge meeting a port edge, **plus `w` once `b > 0`**;
+   `b` = the body's non-port corners / 4; `ps` = its smallest notch.
+3. **The compact model** (`resistors_mod.lib`, `rppd` and `rhigh` alike):
+   `kappa = 1.85`, `leff = (b+1)*l + (2/kappa*weff + ps)*b`.
+
+On #173's fold the runset's `l` **is** the full leg height, corner squares
+included, and the model's bend term counts them again. The finding was made
+on the sibling port (`sg13cmos5l-bandgap` #286, decision record 0026: +5.0 /
++12.7 / +2.4 % in `leff` for its R1 / R2 / RPU, and with R1/R2 the `dVbe`
+gain ratio, a post-layout `vref` -2.66 % and TC 34 -> 124 ppm/degC, both
+**SIMULATED** on the Spot batch fleet); #907 ported the fix here.
+
+**Decision.** The fold is the PCell's construction, sized so the parameters
+the runset reports reproduce the schematic's straight-bar `l` under the
+model:
+
+```
+legs * (l_s + w) + (legs - 1) * (2/kappa * w + ps)  ==  l_nominal
+l_s = ( l_nominal - (legs - 1) * (2/kappa * w + ps) ) / legs - w
+```
+
+`l_s` is rounded to the 5 nm manufacturing grid, so every stripe edge and
+the terminal head's `Cont` at a top end land on it; the residual is at most
+`legs * GRID_NM / 2` and is asserted rather than hidden. The **x-footprint
+is #173's, unchanged**: the gap keeps the #573 grid rule, so pitch, width
+and both terminals' x are exactly where every committed layout already had
+them and no assembly's routing moved. Only the stripes' y-geometry did. The
+PCell's own `CbResCalc` label uses `l_s` where the runset-fed model uses
+`l_s + w`; that is an inconsistency inside the PDK (between two of its own
+artefacts), recorded in 0026 and not resolved here.
+
+**Where it lives.** `layout/serpentine.py` (pure Python, no `klayout`
+import): `fold_plan`, `poly_res_core_geometry`, `model_leff_um` and
+`runset_res_params`, a pure-Python replica of the runset's two
+geometry-reading steps, ported by pinned reference from the sibling's
+`layout/serpentine.py` (commit `7b29851`). It differs there in two ways
+this repo's history forces: its gap search is the #573 grid-constrained one
+(the sibling's fold was never grid-constrained), and `l_s` is rounded to the
+grid rather than to whole nanometres. Both `layout/common.py`'s
+`draw_poly_res` and `layout/common_sg13cmos5l.py`'s `_draw_poly_res` call
+it; `_klayout_builder_base.py` no longer holds a serpentine, so the
+arithmetic has one home. `legs=1` resistors -- the 255 trim units -- are
+unchanged.
+
+| resistor | #173's fold (`w` x `h`, gap) | this fold (`w` x `l_s`, `ps`) | core y-extent | end B |
+| --- | --- | --- | --- | --- |
+| `R1` (`rppd`, 2 x 37.2, 5 legs) | 2 x 7.12, 0.40 | 2 x 3.39, 0.40 | 7.39 (`l_s + 2w`) | top row, x unchanged |
+| `R2` (`rppd`, 2 x 82.7, 6 legs) | 2 x 13.45, 0.40 | 2 x 9.65, 0.40 | 13.65 | bottom row, x unchanged |
+| `RPU` (`rhigh`, 1 x 1411.3, 32 legs) | 1 x 43.58, 0.54 | 1 x 41.535, 0.54 | 43.535 | bottom row, x unchanged |
+| CMOS5L `R1` (`rppd`, 2 x 647, 16 legs) | 2 x 40.025, 0.44 | 2 x 36.0, 0.44 | 40.0 | bottom row, x unchanged |
+| CMOS5L `R2` (`rppd`, 2 x 85.1, 6 legs) | 2 x 13.85, 0.40 | 2 x 10.05, 0.40 | 14.05 | bottom row, x unchanged |
+| CMOS5L `RPU` | 1 x 43.58, 0.54 | 1 x 41.535, 0.54 | 43.535 | bottom row, x unchanged |
+
+The terminal heads, contacts and `Metal1` pads are unchanged; the bottom
+links now reach `w` below `y0` beside the bottom-row heads, 0.3 um clear of
+each head's `GatPoly` overhang, in band every cell already kept clear.
+
+**Measured on this repo's stream -- the finding is confirmed on SG13G2, no
+longer expected.** The PDK's own runset (`sg13g2.lvs`, KLayout 0.30.12,
+`net_only` so the extracted cards are written without a compare) on the
+`bandgap_core` and `bandgap_startup` streams at `main` (`2ac9a878`) and
+after this change, `leff` evaluated on the reported `(w, l, b, ps)`:
+
+| resistor | before (`main`) | after | `leff` before | `leff` after |
+| --- | --- | --- | --- | --- |
+| `R1` | `rppd w=2u l=7.12u ps=0.4u b=4` | `rppd w=2u l=5.39u ps=0.4u b=4` | 45.85 (**+23.2 %**) | 37.1986 (-0.004 %) |
+| `R2` | `rppd w=2u l=13.45u ps=0.4u b=5` | `rppd w=2u l=11.65u ps=0.4u b=5` | 93.51 (**+13.1 %**) | 82.7108 (+0.013 %) |
+| `RPU` | `rhigh w=1u l=43.58u ps=0.54u b=31` | `rhigh w=1u l=42.535u ps=0.54u b=31` | 1444.81 (**+2.4 %**) | 1411.37 (+0.005 %) |
+| trim unit | `rppd w=2u l=3.43u ps=0u b=0` | unchanged | 3.43 | 3.43 |
+
+Before, the runset's `l` is the full leg height -- corner squares included
+-- exactly as the issue read it, and the model's bend term counts them a
+second time. After, the runset reports `l = l_s + w` at both parities
+present (R1 odd, R2/RPU even), `b = legs - 1` and `ps` = the gap, which is
+what `serpentine.runset_res_params` predicts for the same shapes to the
+digit -- the replica's validation on this PDK version. Note that this repo's
+`R1`/`R2` were further off than the sibling's (+23 % / +13 % against +5 % /
++13 %): `R1` here is a 37.2 um device folded five times, so the bend term
+dominates it. This is the runset-plus-model path every post-layout result
+consumes; **no `sim/` evidence is edited or re-run by #907** -- post-layout
+results are appended, not rewritten, and the PEX re-runs stay tracked in
+#278/#275.
+
+**What verifies it.** `layout/test_serpentine.py` (hygiene, stdlib only --
+`serpentine` imports no `klayout`): for every folded resistor in both
+variants and the trim unit, with `w`/`l` read off the committed netlists and
+the leg count off the generator, the model's `leff` on the runset-replica's
+parameters is the nominal within grid rounding and within +-0.1 %; the
+geometry is the PCell's construction on the #173 x-footprint with every
+edge on the grid; and #173's fold is a known-bad control that reads `l = h`
+and misses the nominal (RPU by the measured +2.4 %).
+
+**DRC.** `klt drc` under the DR-0016 `0.8.0` pin is `clean`, 0 violations,
+on all six regenerated cells (`bandgap_core`/`startup`/`top`,
+`sg13cmos5l-bandgap_core`/`startup`/`top`; both `*amp*` cells regenerated
+byte-identical), and also 0 under a dev-build deck (`0.10.1.dev1131`)
+carrying `cont.ongrid.1`. `bandgap_top`'s ERC is unchanged in kind
+(`not_checked` / `erc_status: clean`, 0 findings) and its PDK-runset LVS
+report has counts identical to main's.
+
+**LVS, curated deck: a real regression on exactly the three folded
+resistors, kept visible rather than routed around.** The curated `sg13g2`
+resistor class (KLayout's `DeviceExtractorResistor`) has **no bend model**:
+it extracts `L = area / W` -- the drawn conductor length, which under the
+PCell construction is shorter than the model's `leff` by the bend term the
+model adds back -- and `r` from it. So `compare_parameters` on `R`/`L`/`W`
+now fires against the schematic's straight-bar cards:
+
+| cell | `main` | after #907 | what moved |
+| --- | --- | --- | --- |
+| `bandgap_startup` | `match`, 0 errors | `mismatch`, 4 errors | `device.property` x4 on `RPU` (`l_um` 1407.86 vs 1411.3, `r` 1994628.33 vs 1999501.67, plus `a`/`p`); devices 3 -> 2, nets 5 -> 2 |
+| `bandgap_core` | 4 errors | 12 errors | `device.property` x2 on `R1` (`l_um` 34.55 vs 37.2); `R2` (`L=79.9U`) no longer pairs: `device.unmatched` 3 -> 5, `net.unmatched` 0 -> 4; devices 263 -> 261, nets 253 -> 249 |
+| `bandgap_top` | 4 errors | 10 errors | `device.property` x6 on `X1_R1`/`X1_R2`/`X3_RPU` (`r`, `l_um`); devices 275 -> 272, nets 257 -> 252 |
+
+The three `NPN13G2` `device.unmatched` and the one `topology` error on the
+core and the top are the permanent bipolar-recognition cause, unchanged; the
+255 trim units still pair with zero findings. The gap is filed upstream as
+[klayout-tools#9428](https://github.com/2AMLogic/klayout-tools/issues/9428)
+(bend extraction for the curated resistor classes: `b`, `ps`, and `l` =
+shortest port-adjacent edge `+ w` when bent) and is `loom:building` there.
+Until a klt release carrying it is pinned, the core and startup reports are
+waived in `layout/report-regression-waivers.json` with their exact values
+(tracked at #907). The top's entry self-expired when #436 re-minted its
+report with counts identical to main's #907 mint -- a re-mint that does not
+regress against its merge base makes the entry obsolete, and it is deleted.
+**Nothing was relaxed to make this pass**: the reference
+cards stay the schematic's (`lvs_reference.py` regenerated byte-identical)
+and the compare stays on `R`/`L`/`W`. Restating the reference at the fold's
+own `area / W` would make `klt lvs` read clean, but it turns the compare
+into a geometry-vs-plan check and hides the schematic's value -- the
+reroute the friction protocol forbids. The SG13CMOS5L curated reports move
+the same way for the same reason (their extracted cards now read `R2
+L=82.3U`, `R1 L=642.6U`, `RPU L=1407.86U`): core 21 -> 23 errors, startup
+14 -> 15, top 15 -> 14 (`device.unmatched` 6 -> 9, `topology` 9 -> 1,
+`net.merged` 2, `net.split` 2).
+
+**PEX.** The three SG13G2 `*.pex.spice` netlists and their reports stayed
+the audited pre-#907 bytes under `layout/evidence-freshness-waivers.json`
+until #436 re-minted the top pair (see "PEX re-mint deferral" below). Two of
+them are hash-pinned by the item-8 characterization inventory; and a
+curated-deck re-mint was measured and is deliberately not shipped for the
+core and the startup: it writes the bend-blind cards -- `R1 r=4513.07
+L=34.55U`, `R2 r=10390.93 L=79.9U`, `RPU r=1994628.33 L=1407.86U` -- which
+are not the schematic's devices, and until #436
+`sim/tools/gen_pex_netlist_body.py` refused them (`no schematic XR matches
+rppd w=2u l=79.9u`). The core/startup PEX re-mint tracked in #278/#275
+waits for a klt release carrying klayout-tools#9428 (the pin bump is #947),
+or moves to the PDK-runset engine. The SG13CMOS5L
+extraction and PEX reports (not pinned, not consumed by a bound record) were
+re-minted fresh under the pin.
+
+**Reproduce.** Regenerate per "Reproducing (SG13G2)" / "(SG13CMOS5L)" and
+re-mint the reports under the pin as those recipes say, skipping the three
+SG13G2 `klt extract --parasitics` lines. For the runset reading of a leaf
+cell, from a scratch directory:
+
+```
+klayout -b -r $PDK_ROOT/ihp-sg13g2/libs.tech/klayout/tech/lvs/sg13g2.lvs \
+  -rd input=bandgap_startup.gds -rd topcell=bandgap_startup \
+  -rd net_only=true -rd target_netlist=bandgap_startup.extracted.cir -rd log=lvs.log
+```
+
+### `rhigh` `RPU`: the 0.8.0 deck's `r` delta traced, layout confirmed correct (issue #563)
+
+The 2026-11-17 DR-0016 re-mint of `bandgap_top/lvs_report.json` under
+`klt 0.8.0` (deck content `sha256:1c95db40...`, PR #560) carried this repo's
+first `device.property` LVS error: the matched `rhigh` pull-up (`X3_RPU`
+reference / `$275` layout, `RPU` in `bandgap_startup`) with extracted
+`r = 1999501.6667 Ω` against the reference netlist's `1919368.0 Ω`
+(**+4.2%**). Traced to root cause — it is a **deck-generation modelling
+delta, and the layout is correct**:
+
+- **The layout did not change.** `environment.layout_sha256` is
+  `0e74bd77...` in both the retired 0.6.0 mint and the 0.8.0 re-mint, and
+  the delta reproduces on the standalone cell (`klt extract` on
+  `bandgap_startup.gds` under 0.8.0 → `r=1999501.66667`), so it is not a
+  `bandgap_top` assembly or drawn-sizing effect.
+- **The old deck agreed with the reference because both were flat.** The
+  0.6.0 deck (`f9771af8...`) declared `rhigh` with a bare
+  `sheet_rho_ohm_sq=1360.0` — `R = L/W · 1360`, and the reference value was
+  computed the same flat way (`1360 × 1411.3 / 1 = 1919368.0` exactly, the
+  `_RES_SHEET_OHM_PER_SQ` approximation this file's own generator docstring
+  flagged as "approximate, not a calibrated PDK model value").
+- **klayout-tools#2652 (in 0.8.0) upgraded the deck to the PDK's own symbol
+  formula.** The 0.8.0 deck adds `end_term_ohm_um=160.0` and
+  `width_offset_um=-0.04` to `rhigh`, transcribing
+  `ihp-sg13g2/libs.tech/xschem/sg13g2_pr/rhigh.sym`'s (IHP-Open-PDK v0.3.0)
+  `value=` expression `1.6e-4/@w + 1360.0·((@b+1)·@l + (1.081·(@w−0.04µm) +
+  0.18µm)·@b)/(@w−0.04µm)` — with `RPU`'s own parameters (`w=1u l=1411.3u
+  m=1 b=0`, `design/netlist/bandgap_startup.spice`):
+  `1.6e-4/1µm + 1360 × 1411.3µm/(1µm − 0.04µm) = 160 + 1360 × 1411.3/0.96 =
+  1999501.6667 Ω` — the extract, to the fourth decimal, and exactly what
+  the schematic's own symbol annotates. The 80133.7 Ω delta decomposes as
+  the `w/(w−0.04)` width correction (+79,973.7 Ω) plus the end/contact term
+  (+160 Ω) — the "≈58.9 µm of extra length" reading of the pre-trace
+  numbers was the same delta seen through the flat model.
+- **Disposition: reference value/sheet updated from the PDK, no layout
+  change.** `layout/lvs_reference.py` now evaluates SG13G2 `rhigh` through
+  that same `.sym` formula (`_sg13g2_rhigh_ohms`, issue #563) instead of
+  the flat sheet table; the constants are identical to the SG13CMOS5L
+  sibling `_cmos5l_rhigh_ohms` has carried since issue #74 — same IHP
+  resistor family — so the `sg13cmos5l_bandgap_startup` variant's `RPU`
+  (same geometry) already modelled the term pair and its reference file
+  regenerates byte-identical. Verified live under the 0.8.0 pin
+  (`klt lvs --format json lvs_request.json`): `bandgap_startup` returns
+  `status: "match"`, `error_count: 0`; `bandgap_top`'s `device.property`
+  count goes 1 → **0** (1022 findings / 1018 errors remain, exactly the
+  out-of-scope causes: 514 `device.unmatched` + 500 `net.unmatched`
+  resistor-class pairing regression, klayout-tools#6313, plus the permanent
+  bipolar-recognition cause — 3 more `device.unmatched` and 1 class-level
+  topology entry).
+- **No upstream issue.** The deck's #2652 change is a fidelity *improvement*
+  — it moves extraction onto the PDK's own annotated value — not a gap, so
+  the friction protocol does not apply.
+- **`rppd` carried the same latent delta, deliberately not changed -- until
+  #561 changed it.** The 0.8.0 deck gives `rppd` the same treatment
+  (`end_term_ohm_um=70.0`, `width_offset_um=+0.006` from `rppd.sym`), so
+  the flat `rppd` reference values would show the same class of delta *if*
+  they were compared -- but no `rppd` device reached parameter comparison
+  under 0.8.0 (the pairing regression kept all 257 of `bandgap_core`'s and
+  `bandgap_top`'s unmatched), and changing reference values no current
+  evidence exercised would churn every cell's committed netlist for
+  nothing. The revisit this bullet deferred **happened as #561 step 1**
+  (2026-11-18, after klayout-tools#6313 closed with the refutation note
+  that identified the stale values as the cause): `_sg13g2_rppd_ohms`
+  evaluates `rppd.sym`'s own expression (the constants are identical to
+  the SG13CMOS5L sibling `_cmos5l_rppd_ohms` has carried since #66 --
+  `70.0e-6/w + 260.0·l/(w + 6.0e-9)`, `b=0 m=1` on every call), the
+  formula-path values are written at six decimals so the round-trip stays
+  inside the comparer's 1e-6 relative threshold (`.1f`'s half-milliare
+  rounding is a ~7e-5 relative error on a 480 Ω unit and would have lost
+  the pairing all over again), and `bandgap_core`'s re-mint under the pin
+  reads devices **263/263** matched, nets **253/257**, zero resistor
+  findings -- measured, not predicted (see the verdict table).
+- **Freshness:** the two committed reports that recorded the retired flat
+  reference (`bandgap_startup/lvs_report.json`,
+  `bandgap_top/lvs_report.json`) were stale by construction and waived in
+  `layout/evidence-freshness-waivers.json`, tracking #561 (the DR-0016
+  re-mint backlog); both waivers **self-expired in #557**, which re-minted
+  both reports against this reference (startup stays `match`/0 errors; top
+  stays `mismatch` under the pairing regression — see the verdict table).
+  #561 step 1's reference re-derivation re-opened the same two waivers;
+  the #579 rebase re-minted `bandgap_top`'s report against the new
+  reference (self-expiring its entry), and #561 step 2 then re-minted
+  `bandgap_startup`'s report under the pin on the final tree (verdict
+  unchanged in kind — `match`/0 errors), self-expiring and deleting the
+  last entry.
+- The `R`/`L`/`W` compared-parameter set and `parameter_tolerance` are
+  untouched — the finding is resolved by fixing the stale side, not by
+  hiding the comparison.
+
+
+## PEX re-mint deferral (issues #571/#579, 2026-11-18; narrowed to top-only by #572)
+
+Issue #571's tap-margin fix (`TAP_NWELL_MARGIN_UM` 0.1 → 0.3,
+`layout/common.py`) regenerated `bandgap_amp`/`bandgap_core`/`bandgap_top`
+and re-minted all three cells' `drc_report.json` (amp now **clean**, 0;
+core/top honestly carrying the pre-existing Cont class the containment deck
+surfaces — owned by #572/#573, with every Via1 class since closed by #574;
+#572 has since closed its class at the source, see the verdict table)
+and all three `lvs_report.json` (core under the DR-0016 `klt 0.8.0` pin;
+amp's verdict is `match`, 0 findings, reproducible under any build). The
+**PEX half is deferred, not skipped** — and the #579 rebase onto post-#574
+main narrowed the deferral to a pure anchor re-pin: #574 re-extracted
+`bandgap_core`/`bandgap_top` against its own Via1-fix GDS (retiring the
+0.6.0-era mints this section originally described) and rotated the item-8
+characterization inventory onto the result
+(`measurements/2026-11-18-characterization-report/` pins the post-#574
+`bandgap_top.pex.spice` by hash), so the #579 merged tree **keeps main's
+post-#574 PEX netlists** and waives only their input-gds anchors, which
+name the pre-#571 GDS. Re-extracting that #579 merged GDS would move no
+netlist
+byte (#571's NWell growth is extraction-invariant), but would re-mint the
+reports under a different `klt` build and churn the hash-pinned item-8
+inventory for zero electrical change — the PEX re-runs stay tracked in
+#278/#275. Three facts make the deferral safe, each measured rather than
+assumed:
+
+- **The NWell fix is extraction-invariant.** Re-extracting a layout that
+  carries every #571 geometry change *except* the well-margin growth
+  produces byte-identical extraction output to the full fix; the fix moves
+  a well edge, and extraction reads no NWell geometry. This is exactly the
+  #579 merged tree's situation: its GDS differs from main's post-#574 GDS
+  (which #574 extracted) by #571's well-margin growth and nothing else.
+- **The pre-#574-era extraction delta is gone at the source.** The branch's
+  original deferral rested on re-extracting moving 102 parasitic lines (the
+  #556 routing refresh the 0.6.0-era committed netlist predated,
+  `sha256:eac7901a...`); #574's re-extraction landed exactly that refresh,
+  so the committed netlists are current modulo the NWell change above.
+- **`bandgap_amp`'s re-mint changed no extraction byte** under the fix — its
+  committed `bandgap_amp.pex.spice` is already the post-#556 geometry.
+
+The waiver entries self-expire when `pex_extract_report.json` re-mints
+against the merged GDS — and on main they did: **#561 step 2 ended this
+deferral** by re-extracting both cells on the merged GDS under the pin, and
+both netlists came out **byte-identical** to the kept post-#574 artifacts
+(predicted by the first bullet above, measured there), so the item-8
+inventory hash was unchanged and the two waiver entries were deleted with
+no netlist churn. **#572's merge then re-opened the top half of the
+deferral**: its Metal1 base-contact landing moves core geometry inside the
+assembly (real Metal1 the extraction reads — at core the same-pin re-mint
+moved `total_resistance_ohm` 219.26 → 224.14 and
+`total_capacitance_ff` 178.50 → 180.71 with every card count and the
+normalized netlist hash unchanged), so `bandgap_core`'s extraction pair was
+re-minted under the pin against the #572 merged GDS and that cell's anchor
+waiver self-expired and stays deleted — but `bandgap_top.pex.spice` is
+*not* free to re-mint: it is a `dut[]` entry of the actively cited item-8
+characterization report
+(`measurements/2026-11-18-characterization-report/dependencies.json` pins
+it by sha256), and #572's core fix sits inside that assembly, so the
+committed top report stays #561 step 2's pin mint, its input-gds anchor
+(that mint's recorded hash) is waived again under the same #571 deferral,
+and the top anchor waiver carries forward until #278/#275's re-runs rotate
+the inventory. **#573's fold re-opened the startup half the same way**: the
+grid-constrained fold regenerated `bandgap_startup.gds` (44.772 → 48.74 µm
+wide), and `bandgap_startup.pex.spice` is *also* an item-8 `dut[]` entry
+pinned by hash, so the committed startup report keeps its audited netlist
+and its input-gds anchor is waived under #573 — this time on the item-8 pin
+alone, not on extraction-invariance: the fold genuinely moves `RPU`'s own
+parasitic values and the nets routed around the wider block (measured under
+the pin: device counts and parasitic-class counts unchanged, 331 netlist
+lines of wire-R/C values move). Both anchor waivers self-expire when the
+PEX re-mint tracked in #278/#275 regenerates the reports against the merged
+GDS.
+
+**#907 (2026-12-08) extended the deferral to all three SG13G2 PEX pairs,
+on a new ground.** The PDK-convention fold regenerated `bandgap_core.gds`
+too, so `bandgap_core`'s anchor is waived again — and this time a
+curated-deck re-mint is not merely churn but *wrong*: the curated resistor
+class has no bend model (klayout-tools#9428), so the re-extracted cards
+read `R1 r=4513.07 L=34.55U`, `R2 r=10390.93 L=79.9U` and `RPU r=1994628.33
+L=1407.86U` (`L = area/W`, the drawn conductor length) where the schematic
+says `l=37.2u`, `82.7u` and `1411.3u`, and `sim/tools/gen_pex_netlist_body.py`
+refuses to pair them. The committed PEX netlists therefore stay the audited
+bytes on the PDK-runset evidence that the *drawn* serpentine is right (the
+runset's `l`/`b`/`ps` reproduce each nominal within 0.013 % — see "The
+PDK's serpentine convention"). All three entries are re-tracked at #907
+and self-expire when the #278/#275 re-mint lands on a klt release carrying
+klayout-tools#9428. The SG13CMOS5L extraction and PEX reports were re-minted
+fresh (not pinned, not consumed by a bound record); their resistor cards
+carry the same `area/W` `L`.
+
+**#436 (2026-12-22) ended the deferral for `bandgap_top` only.** The amp
+NMOS mirror moved to `w=40u l=4u` (issue #303), so the committed top
+extraction no longer described the as-built block and the generator's
+self-test failed on `M$1`'s `w=10u`. The resize was re-laid out
+(`bandgap_amp/generate.py`, `MN_W`/`MN_L`) and both cells re-extracted under
+the DR-0016 pin; the input-gds anchor is fresh, so the #907 top waiver
+self-expired and is deleted. That re-extraction writes the bend-blind cards
+above, and the resistor loop of the self-test then refused every fresh top
+extraction on them -- reproduced on main's unchanged GDS and netlist, so a
+gap of the pinned deck, not of the resize. The 2026-12-22 ruling (option A)
+reconciled the generator rather than the deck: the three folded resistors
+are now named by (model, W, terminal nets), the key the MOS legs already
+use, and emitted at the schematic's `l` after each extracted `L` is checked
+against a stated 10 % bend allowance (`RES_BEND_ALLOWANCE`; measured
+shortfalls 7.1 % / 3.4 % / 0.24 %), so a real length disagreement still
+fails. The body carries both lengths in its header. Moving the pin to a
+release that carries klayout-tools#9428 and tightening the allowance is
+#947. The core and startup pairs stay deferred exactly as #907 left them:
+their cells did not change, and `bandgap_startup.pex.spice` remains
+hash-pinned by the characterization inventory. The fresh top netlist
+(`sha256:ce9c7bb2…`) orphans the `dut[5]` pin in the five dated
+characterization reports, and the eight amp-bound `sim/` records the
+carried design files make stale are waived under one tracking issue, #946,
+with the re-runs in #278/#387/#413.
 
 
 ## Layer numbers
@@ -719,44 +1193,126 @@ the same checkout `spec/porting-plan.md` cites), not invented:
 | `EXTBlock.drawing` | 111/0 |
 | `SalBlock.drawing` | 28/0 |
 
-## Reproducing
+## Reproducing (SG13G2)
+
+**The one complete SG13G2 build recipe**: all four cells (`bandgap_amp`,
+`bandgap_core`, `bandgap_startup`, `bandgap_top` — the set `git ls-files
+'layout/*/generate.py' | grep -v cmos5l` returns), then the reference
+netlists, then the three `klt` steps per cell. The SG13CMOS5L port has its
+own: "Reproducing (SG13CMOS5L)" below. Neither recipe covers the other's
+cells.
+
+**Run all four, in dependency order, whenever you touch a leaf generator.**
+`bandgap_top/generate.py:242-244` *instances the three already-committed leaf
+GDS files* rather than redrawing them, so it must run after the leaves, not
+in the same loop. A partial re-run used to be silent: every freshness check
+bound a *report* to the GDS committed beside it, nothing bound
+`bandgap_top.gds` to the leaf GDS files it read, so an edited leaf plus a
+subset regeneration landed with `hygiene` green and a top cell that no
+longer matched its own leaves — found live in #573's control experiment and
+closed by #588: the top's generator now writes
+`bandgap_top/leaf_inputs.json` binding the committed top to the exact
+sha256 of each leaf GDS it read, CI re-derives every hash (see "Evidence
+freshness, enforced in CI" below), and a stale leaf fails the build naming
+the leaf. The binding covers the **leaves** only: a top whose *own*
+inter-cell routing has drifted from its generator source is still caught
+only by re-running the byte-deterministic generator itself, not by CI —
+re-running generators in `hygiene` was deliberately rejected to keep that
+job stdlib-only and klayout-free (issue #588).
 
 ```bash
 cd layout
-python3 bandgap_core/generate.py
+python3 bandgap_amp/generate.py
+python3 bandgap_core/generate.py        # 255-unit ladder + straps at TRIM_CODE
 python3 bandgap_startup/generate.py
+# bandgap_top reads the three leaf GDS files above as cell instances,
+# so it must run after them, not in the same loop (it also rewrites
+# bandgap_top/leaf_inputs.json, the leaf-hash sidecar CI freshness-checks):
+python3 bandgap_top/generate.py
+cd ..
+
+python3 layout/lvs_reference.py         # per-code reference netlists
+
+cd layout/bandgap_core                  # then ../bandgap_amp, etc.
+klt drc  --deck sg13g2 bandgap_core.gds --format json > drc_report.json
+klt lvs  lvs_request.json               --format json > lvs_report.json
+klt extract --deck sg13g2 --parasitics bandgap_core.gds \
+  -o bandgap_core.pex.spice --format json > pex_extract_report.json
+# then the same three per cell, substituting that cell's own file names
 ```
 
 (`uv run --with klayout python3 ...` if `klayout` is not already on the
-active interpreter's path — matching `gf180-bandgap`'s convention.) Output
-is byte-for-byte deterministic (`SaveLayoutOptions.gds2_write_timestamps =
-False`), so re-running leaves `git diff` empty — verified for this issue.
+active interpreter's path — matching `gf180-bandgap`'s convention.)
 
-```bash
-klt cells layout/bandgap_core/bandgap_core.gds --format json
-klt stats layout/bandgap_core/bandgap_core.gds --format json
-klt layers layout/bandgap_core/bandgap_core.gds --format json
-```
+One per-cell deviation since #557: `bandgap_top`'s DRC line carried the
+assembled block's cell-scoped waivers — from `layout/bandgap_top/`:
+`klt drc --deck sg13g2 bandgap_top.gds --waivers drc_waivers.json
+--format json > drc_report.json` (see "Via1 landings under the containment
+deck (issues #556 and #557)" below for why the file exists). No other cell
+waives anything. Since #573 the DRC waivers list is **empty** (every waived
+class is closed at the source — see the verdict table; #907's fold added
+none, its GDS is `clean`/0 with no waivers), and `klt drc`
+rejects an empty waivers file, so the top's DRC line drops the
+`--waivers` flag while the list stays empty; the file remains as the
+convention record any future class re-enters under.
 
-`bandgap_core.gds`: 1 top cell (`bandgap_core`), bbox
-`(-5.4, -3.1)`–`(185.4, 71.675)` µm as of issue #272's trim ladder (it was
-`(-5.4, -3.1)`–`(137.478, 70.623)` after issue #173's fold, and
-`(511.5, 61.4)` before it, when `R1` was a straight 511 µm bar that
-dominated the bounding box on its own — see "Trim ladder layout (issue
-#272)" and "Folded (serpentine) resistors" above,
-`measurements/2026-09-resistor-fold/`, and `TRIM_X0`'s own comment in
-`bandgap_core/generate.py` for why the ladder grew the cell rightward). The
-`EmWind.drawing` (33/0) layer carries exactly 10 shapes — `Q1` (`Nx=1`) + `Q2`
-(`Nx=8`) + `Q3` (`Nx=1`) = 10, matching the schematic's `Nx` values exactly,
-confirming the per-stripe geometry described below.
+Every one of those outputs is **deterministic**: re-running the block above
+against an unchanged tree reproduces all four `.gds` files byte-for-byte
+(`SaveLayoutOptions.gds2_write_timestamps = False`, so re-running leaves
+`git diff` empty) and every `drc_report.json` / `lvs_report.json` /
+`pex_extract_report.json` / `*.pex.spice` exactly *for a given `klt`
+build*. The 2026-11-17 #557 refresh re-minted `bandgap_core`,
+`bandgap_startup` and `bandgap_top` under `klt 0.9.3.dev663` (the build
+whose deck first carries the `require_containment` rules this issue's fix
+is measured against — the PyPI pin of DR-0016 cannot see those rules, the
+same tension #559 accepted for `bandgap_amp`); the 2026-11-18 #571 fix and
+its #579 rebase onto post-#574 main re-minted `bandgap_amp`/`bandgap_core`/
+`bandgap_top` again (DRC + top ERC under `klt 0.9.3.dev980`, klayout
+0.30.12; LVS under the DR-0016 `klt 0.8.0` pin), keeping main's post-#574
+PEX for core/top (see "PEX re-mint deferral"). `bandgap_startup` is
+untouched by both and its committed reports remained #557's `dev663` mints,
+still fresh against its unchanged GDS and the current reference. **#561
+step 2 (2026-11-18) then re-minted every committed report in this tree —
+all four cells' DRC/LVS/PEX plus `bandgap_top`'s ERC and PDK-runset LVS —
+under the DR-0016 pin `uvx --from "klayout-tools==0.8.0"` itself, retiring
+those dev-build mints: `jq -r .provenance.klt_version` over every committed
+layout report now reads exactly `0.8.0`. The SG13G2 `*.pex.spice` netlists
+re-minted byte-identically (so the kept post-#574 netlists — and the
+item-8 inventory hash that pins one — are unchanged); the measured verdict
+deltas are recorded in the verdict table above and the SG13CMOS5L section
+below.** #572's Metal1 base-contact landing then re-minted the four
+reports whose inputs its geometry moves — core/top DRC, top ERC and the
+core PEX pair, plus the two core/top LVS layout anchors — on the #572
+merged GDS, under the same `0.8.0` pin (the standard is unchanged; the
+`dev1023` containment-deck mints its first pass carried were an artifact
+of resolving against pre-#586 main and are retired here), while top's PEX
+report stays #561 step 2's pin mint under the re-opened deferral. **#573's
+PR then re-minted the five fold-affected cells (SG13G2
+`bandgap_startup`/`bandgap_top`; SG13CMOS5L core/startup/top) on the
+post-#593 merged tree under the same pin — every verdict unchanged in kind,
+the top counts identical to #572's mint — keeping the two SG13G2 PEX
+netlists as the audited item-8 DUT bytes under explicit anchor waivers.**
+**#907's PR (2026-12-08) then re-minted every regenerated cell's DRC and
+LVS, the CMOS5L extracts/PEX/ERC and the SG13G2 top's ERC and runset LVS
+under the same pin on the PDK-convention fold: DRC `clean`/0 everywhere,
+the three SG13G2 LVS reports carrying the waived bend-model regression
+(klayout-tools#9428), and all three SG13G2 PEX netlists kept as the audited
+bytes under anchor waivers — a curated-deck re-mint is measured and refused
+(see "The PDK's serpentine convention").** **#947 (2026-12-26) re-minted
+every report in this tree under the `klayout-tools==0.10.9` pin** (record
+0018), in place, with the recipe exactly as written above plus one change:
+the three folded-resistor LVS requests now declare
+`options.parameter_tolerance: 0.002` (and `bandgap_startup`'s also scopes
+`compare_parameters.rhigh` to `R`/`L`/`W`), so a fresh `klt lvs` reads
+`bandgap_startup` `match`/0, `bandgap_top` 4 errors and `bandgap_core` 10
+(see the verdict table). Mint from inside the repository checkout: 0.10.9
+records `layout`/`reference`/`netlist_path` as `{path, scope: "repo"}`
+objects resolved against the git root, and a report minted from a directory
+outside any repository records `scope: "external"` with no path, which
+`check_evidence_formats.py` refuses.
 
-(Re-read from the committed GDS 2026-09-04 by
-[`measurements/2026-09-layout-area/`](../measurements/2026-09-layout-area/README.md).
-The three counts above previously cited the pre-retune geometry — `105`
-shapes / `13` layer combinations / a `694.7` µm right edge — which the
-`R1`: 694.5 µm -> 511 µm retune of #134/#139 superseded without this
-paragraph being refreshed. The `EmWind.drawing` claim was re-verified at the
-same time and was, and is, correct.)
+The read-only `klt cells`/`stats`/`layers` queries are quoted with the
+geometry facts they produced, under each cell's own section below.
 
 ## Tooling-friction findings (`spec/porting-plan.md` §7, items 2 and 3)
 
@@ -782,8 +1338,9 @@ framing at the *layout* level, not just the SPICE-subckt level.
 the PCell's own `stepX = 1.85 µm` pitch and its default `le`/`we` emitter-
 window size), and `bandgap_core.gds`'s `Q2` instance (`Nx=8`) draws 8
 separate `EmWind` windows at that pitch — visible in the committed GDS
-itself, not just asserted in this README (see "Reproducing" above: `klt
-layers` reports exactly 10 `EmWind` shapes across `Q1`+`Q2`+`Q3`).
+itself, not just asserted in this README (see "Cell: `bandgap_core`"
+below: `klt layers` reports exactly 10 `EmWind` shapes across
+`Q1`+`Q2`+`Q3`).
 
 **One caveat, not glossed over**: "independently-placeable" needs a second
 qualifier. Within **one** PCell instantiation, the Nx stripes are real,
@@ -855,16 +1412,16 @@ engine both run against `klt`'s own pip-installed, declarative
 IHP-Open-PDK v0.3.0 checkout is that deck's own build-time provenance
 source, not a runtime dependency of running it.
 
-### DRC — clean
+### DRC — clean (SG13G2)
 
 | Cell | Report | Status | Deck (content hash) |
 | --- | --- | --- | --- |
-| `bandgap_core` | `layout/bandgap_core/drc_report.json` | `clean`, 0 violations | `sg13g2`, `sha256:f9771af8...` (refreshed, issue #272 — the 255-unit trim ladder, its 254 `Metal1` series links and its `Metal2` straps introduce no new violations; the one violation the first pass did find, a `metal1.enclosing.via1.1` on `tn0`'s Via1 landing, was a real zero-enclosure defect and is fixed in `generate.py`) |
-| `bandgap_startup` | `layout/bandgap_startup/drc_report.json` | `clean`, 0 violations | `sg13g2`, `sha256:894326a4...` (refreshed, issue #155, same deck build issue #152 already moved both cells to) |
+| `bandgap_core` | `layout/bandgap_core/drc_report.json` | **#947 (2026-12-26):** `clean`, 0 violations — re-minted under the `0.10.9` pin (record 0018), deck `sha256:bcfa8067...`, which also carries `cont.ongrid.1` and `metal1.enclosing.cont.1` at 0. `clean`, 0 violations — re-minted 2026-12-08 under the same pin deck on issue #907's PDK-convention fold (0 under a dev-build deck carrying `cont.ongrid.1` as well) | `sg13g2`, `sha256:bcfa8067...` at the 0.10.9 pin (was `sha256:1c95db40...` under 0.8.0). `sg13g2`, `sha256:1c95db40...` (the #561 step-2 `klt 0.8.0` pin deck, 2026-11-18 — the retired `sha256:f9771af8...` mint of issue #272 graded the same verdict: the 255-unit trim ladder, its 254 `Metal1` series links and its `Metal2` straps introduce no new violations; the one violation the first pass did find, a `metal1.enclosing.via1.1` on `tn0`'s Via1 landing, was a real zero-enclosure defect and is fixed in `generate.py`) |
+| `bandgap_startup` | `layout/bandgap_startup/drc_report.json` | **#947 (2026-12-26):** `clean`, 0 violations — re-minted under the `0.10.9` pin (record 0018), deck `sha256:bcfa8067...`, which also carries `cont.ongrid.1` and `metal1.enclosing.cont.1` at 0. `clean`, 0 violations — re-minted 2026-12-08 under the same pin deck on issue #907's PDK-convention fold (0 under a dev-build deck carrying `cont.ongrid.1` as well) | `sg13g2`, `sha256:bcfa8067...` at the 0.10.9 pin (was `sha256:1c95db40...` under 0.8.0). `sg13g2`, `sha256:1c95db40...` (the `klt 0.8.0` pin deck — re-minted 2026-11-18 on issue #573's grid-constrained RPU fold, same verdict as the retired `sha256:894326a4...` mint of issue #155; the pin deck predates the `cont.ongrid.1` rule, and a dev-build deck carrying it also grades the fold-fixed GDS `clean`/0 of any class, where the pre-#573 GDS carried 4 `cont.ongrid.1` — the issue's own measured finding) |
 
 The 26 `cont.width.1` violations this issue's own informational run
-originally found (see "What this layout is / is not" above) were fixed by
-widening the narrow axis of every simplified `Cont` pad in
+originally found (see "What this layout is / is not (SG13G2)" above) were
+fixed by widening the narrow axis of every simplified `Cont` pad in
 `draw_npn13g2`/`draw_hv_mos` (`layout/common.py`) from 0.15 µm to 0.18 µm —
 0.02 µm clear of the curated deck's real 0.16 µm `Cnt.a` minimum-width
 floor, verified against `ihp-sg13g2/libs.tech/klayout/tech/drc/rule_decks/
@@ -884,10 +1441,12 @@ still clean from before).
 
 ### LVS — `bandgap_startup` reaches `match`, `bandgap_core` narrowed to its one permanent cause (issues #20/#27, #161)
 
+> **Dated note (issue #907, 2026-12-08).** The `match` below is the pre-#907 verdict. #907's PDK-convention fold made the curated deck's missing bend model (klayout-tools#9428) visible on `RPU`: the re-minted report reads `mismatch` with 4 `device.property` errors, waived in `layout/report-regression-waivers.json`. See "The PDK's serpentine convention (issue #907)" for the measurement and the disposition; everything else on this table is unchanged.
+
 | Cell | Report | Status | Engine |
 | --- | --- | --- | --- |
-| `bandgap_core` | `layout/bandgap_core/lvs_report.json` | `mismatch` (8 findings, 4 error-severity, **263/263 layout devices matched** — the error count is unchanged by issue #272's 255-device trim ladder, and the 4 errors are still exactly `Q1`–`Q3` `device.unmatched` plus their own class-level topology entry, the permanent bipolar-recognition cause. The two extra findings are `severity: "warning"` `device.parameter_excluded` disclosures from #272's new `options.compare_parameters`, which *adds* `L`/`W` to the compare; see "Trim ladder layout (issue #272)" above and the "Permanent blockers" table below (issue #161)) | `klayout` (`klayout.db.NetlistComparer`) |
-| `bandgap_startup` | `layout/bandgap_startup/lvs_report.json` | **`match`** (`error_count: 0`; `mismatch_count: 2` is two `severity: "warning"` disclosures, down from 3/2 after issue #161's `rhigh` bulk-terminal reconciliation; see the "Permanent blockers" table below (issue #161)) | `klayout` (`klayout.db.NetlistComparer`) |
+| `bandgap_core` | `layout/bandgap_core/lvs_report.json` | **#947 (2026-12-26):** `mismatch` (15 findings, **10 error-severity**: `device.unmatched` 5, `net.unmatched` 4, `topology` 1; 262/263 devices, 251/257 nets) — re-minted under the `0.10.9` pin with `options.parameter_tolerance: 0.002`; `R1` pairs and its residual is tolerated, `R2` stays unpaired on the engine's exact-equality pairing (klayout-tools#11339), see the verdict table. **#907 (2026-12-08):** `mismatch` (15 findings, 12 error-severity, 261/263 layout devices matched, 249/257 nets) — re-minted under the same pin on the PDK-convention fold and waived in `layout/report-regression-waivers.json`: the +8 errors are the curated deck's bend-blind `r`/`l_um` on `R1` and `R2` (klayout-tools#9428), see "The PDK's serpentine convention". Pre-#907: `mismatch` (7 findings, 4 error-severity, **263/263 layout devices matched** — the error count is unchanged by issue #272's 255-device trim ladder, and the 4 errors are still exactly `Q1`–`Q3` `device.unmatched` plus their own class-level topology entry, the permanent bipolar-recognition cause. The three warnings are `device.bulk_reconciled` and `device.geometry_not_compared` disclosures plus the benign `nfet` topology note — the #272-era `device.parameter_excluded` pair became these when #561 step 1's `rppd.sym`-derived reference let every resistor reach parameter comparison under the #561 step-2 `klt 0.8.0` re-mint; see "Trim ladder layout (issue #272)" above and the "Permanent blockers" table below (issue #161)) | `klayout` (`klayout.db.NetlistComparer`) |
+| `bandgap_startup` | `layout/bandgap_startup/lvs_report.json` | **#947 (2026-12-26):** `match` (5 warning-severity findings, **0 error-severity**; 3/3 devices, 5/5 nets) — re-minted under the `0.10.9` pin with `options.parameter_tolerance: 0.002` and `compare_parameters.rhigh: [R, L, W]`, the scope `bandgap_top` already used: `RPU` reads `L=1410.032973U` against `1411.3U` (−0.09 %) and is absorbed as 2 `device.parameter_tolerated` warnings. The cell is back to its pre-#907 verdict. **#907 (2026-12-08):** `mismatch` (7 findings, 4 error-severity: `device.property` x4 on `RPU` -- `l_um` 1407.86 against 1411.3, the curated deck's missing bend model, klayout-tools#9428; 2/3 devices, 2/5 nets matched) — re-minted under the same pin on the PDK-convention fold and waived; the cell no longer reaches `match` until a klt release carrying that fix is pinned. Pre-#907: **`match`** (`error_count: 0`; `mismatch_count: 3` is three `severity: "warning"` disclosures — `device.bulk_reconciled`, `device.geometry_not_compared`, and the benign `nfet` topology note; `device.geometry_not_compared` joined after #557's pin re-mint, the report was the #561 step-2 `klt 0.8.0` mint, and #573's PR re-minted it again on the fold-fixed GDS — verdict unchanged in kind; see the "Permanent blockers" table below (issue #161)) | `klayout` (`klayout.db.NetlistComparer`) |
 
 Reproduce: `klt lvs layout/bandgap_core/lvs_request.json` (run from
 `layout/bandgap_core/`, since the request's relative paths resolve against
@@ -917,8 +1476,10 @@ deterministic script that reads `design/netlist/*.spice` and emits the
 `python3 layout/lvs_reference.py` after any `design/netlist/*.spice`
 change. **Updated for issue #20's resistor-recognition rescope**: each
 `R`-card now carries its real model name (`rppd`/`rhigh`) and `L=`/`W=`
-geometry after its literal resistance value (`R2 sns2 cb2 10751.0 rppd
-L=82.7U W=2U`), not a bare value-only card — `NetlistSpiceReader` names a
+geometry after its literal resistance value (`R2 sns2 cb2 10753.843470 rppd
+L=82.7U W=2U` — #561 step 1 writes the formula-derived values at six
+decimals; the example's shape is unchanged), not a bare value-only card —
+`NetlistSpiceReader` names a
 bare-value R-element's device class the fixed generic `RES`, which can
 never pair against `klt`'s sg13g2 deck's own `rppd`/`rhigh`
 `ResistorDevice.name` on the layout side; the model-name form lets the
@@ -1132,10 +1693,13 @@ schematic-level circuit change:
    `Q1`–`Q3` (`bandgap_core`) instance stays `device.unmatched`,
    class `NPN13G2`, indefinitely.
 
-`bandgap_startup` reaches `status: "match"` (`error_count: 0`; its
-`mismatch_count: 2` is two `severity: "warning"` disclosures, never a real
+Pre-#907 (2026-12-08), `bandgap_startup` reached `status: "match"` (`error_count: 0`; its
+`mismatch_count: 3` is three `severity: "warning"` disclosures — the
+`device.bulk_reconciled` reconciliation, a `device.geometry_not_compared`
+disclosure, and the benign `nfet` topology note — never a real
 defect). `bandgap_core` cannot follow it: its report narrows to *exactly*
-cause 1 plus the same two disclosure-only warnings.
+cause 1 plus the same two disclosure-only warnings and the benign `nfet`
+topology note (7 findings total under the #561 step-2 `klt 0.8.0` re-mint).
 
 The other two causes originally recorded here, and the two defects their
 fixes exposed, are all **resolved**; the full investigation and verification
@@ -1163,8 +1727,9 @@ consumed —
 | `lvs_report.json` | `environment.reference_sha256` | `<cell>.lvs_reference.spice` |
 | `pex_extract_report.json` | `provenance.input.content_hash` | `<cell>.gds` |
 | `pex_extract_report.json` | `netlist_sha256` | `<cell>.pex.spice` |
+| `leaf_inputs.json` (each assembly top) | `leaves[].sha256` | the listed leaf `<cell>.gds` files |
 
-— and `.github/scripts/check_evidence_formats.py` re-derives all five on every
+— and `.github/scripts/check_evidence_formats.py` re-derives all six on every
 push and PR. A mismatch fails the build. The checker also asserts each report is
 internally consistent (a `clean` DRC has zero violations, a `match` LVS has zero
 mismatches) and that the DRC report still enumerates its deck coverage gaps —
@@ -1172,7 +1737,56 @@ but it deliberately does **not** demand a particular verdict. This repo's LVS
 legitimately reads `mismatch` for the reasons documented above; CI's job is to
 keep that verdict honest and fresh, not to demand one the deck cannot produce.
 
+**The last row is the assembly-top leaf binding (issue #588).** A top's
+`generate.py` does not redraw its leaves — it reads the committed leaf GDS
+files and instances them — so a top regenerated after an edited leaf kept
+every per-report anchor above green while no longer matching its own leaves.
+Each assembly generator (`bandgap_top`, `sg13cmos5l-bandgap_top`) therefore
+writes `leaf_inputs.json` beside its GDS recording the sha256 of every leaf
+GDS it read; the checker fails when a leaf's hash differs, when a listed
+leaf is missing, and when a top GDS has no sidecar at all. A genuinely
+stale binding is waived through the same
+`layout/evidence-freshness-waivers.json` mechanism as any report anchor
+(`report` = the sidecar's path, `check` = `leaf <path>`), and self-expires
+the same way. Stated limit, not hidden: the sidecar binds the *leaves*
+only — stale top-level routing is caught by re-running the deterministic
+generator, which CI does not do.
+
+### Merge-time staleness hazard
+
+Everything above is checked on every push and PR — but a PR's checks describe
+the merge ref **as of the run**, not as of the merge. The branch ruleset
+requires the `hygiene` / `signoff-manifest` checks yet does not require the
+branch to be up to date before merging (`strict_required_status_checks_policy:
+false`, deliberately — it keeps the repo's no-rebase-needed property, and
+Loom's Judge treats `BEHIND` as non-blocking by design). So a GDS-changing PR
+that merges *after* an evidence re-mint PR's last green run lands the
+re-mint's reports against a GDS they never saw: every check green, evidence
+stale. If the two PRs also touch the same report JSONs the merge conflicts and
+the collision is visible by luck — a GDS-only change (e.g. a
+`layout/common.py` margin) conflicts with nothing and merges clean. #587
+measured exactly this during the #586 / #576 collision: #586 re-minted all 28
+committed layout reports hashing the pre-#576 GDS, #576 then re-wrote three
+GDS files, and the checker run against the true merge result went from 171
+artifacts OK to 10 STALE failures.
+
+The backstop is the `push: main` hygiene run: it validates the *merged* tree,
+so it goes red once stale evidence lands on `main`. Whoever sees it re-mints
+against the new GDS. Until then `main`'s evidence is stale while looking
+green-checked — which is why an evidence re-mint must be the last thing to
+land in its window, enforced by the re-mint PR's author:
+
+> Immediately before pushing — and again before requesting merge — `git fetch
+> origin main` and run `git diff --stat origin/main -- 'layout/**/*.gds'`
+> against the PR's merge base. If any GDS moved, rebase and re-mint the
+> evidence rather than merging.
+
 ### Known-stale evidence: `layout/evidence-freshness-waivers.json`
+
+> **Dated note (issue #947, 2026-12-26).** The file is empty: the two #907
+> entries (the core/startup PEX `input gds` anchors) self-expired when both
+> pairs were re-minted under the `0.10.9` pin against the current GDS and
+> were deleted. The paragraphs below describe the entries as they stood.
 
 Regenerating a report can require `klt`, the PDK, ngspice and OSDI models, none
 of which CI has — so a stale report cannot always be fixed on the spot. It can
@@ -1186,11 +1800,45 @@ Waivers **self-expire**: once the evidence is regenerated, the recorded hash no
 longer matches and the checker fails until the entry is deleted — so a waiver
 cannot quietly outlive the problem it describes.
 
-`layout/evidence-freshness-waivers.json` is **empty** as of issue #272: every
-`layout/` report is fresh against the GDS committed beside it. (It held two
-`pex_extract_report.json` entries under #56 at one point, when the PEX leg had
-last been extracted at `f940680`/PR #39 against a GDS since regenerated at
-`bf9051c`/PR #45 — that is closed.)
+`layout/evidence-freshness-waivers.json` holds **three entries** as of #907's
+PR (2026-12-08), all `pex_extract_report.json` "input gds" anchors and all
+re-tracked at #907: `bandgap_core`, `bandgap_top` and `bandgap_startup`.
+#907's PDK-convention fold regenerated all three GDS, and a curated-deck
+re-mint is now measured and refused on a ground independent of the item-8
+pin -- the curated resistor class has no bend model (klayout-tools#9428), so
+the re-extracted `R1`/`R2`/`RPU` cards carry `L = area/W` and are not the
+schematic's devices (`sim/tools/gen_pex_netlist_body.py` rejects `rppd w=2u
+l=79.9u`). The three committed netlists therefore stay the audited bytes,
+and the entries self-expire when the PEX re-mint tracked in #278/#275 lands
+on a klt release carrying klayout-tools#9428. Before #907 the file held
+**two entries** as of #573's PR (2026-11-18): the `bandgap_top` and
+`bandgap_startup` anchors, both under #573 — the fold fix regenerated
+`bandgap_startup.gds` and the re-embedded top GDS, and both `*.pex.spice`
+netlists are hash-pinned `dut[]` entries of the actively cited item-8
+characterization report, so the committed netlists stayed the audited DUT
+bytes and their anchors were waived instead (see "PEX re-mint deferral"
+below — that deferral rests on the item-8 pin, not on extraction-invariance:
+the fold genuinely moves `RPU`'s own parasitic values, and both entries say
+so explicitly). The top entry composes with #572's re-opening of the same anchor
+(that PR's landing strips move core geometry inside the assembly; its
+#571-tracked entry was superseded by this one when #573 merged main).
+Every other `layout/` report is fresh against the GDS and reference
+committed beside it — #561 step 2 had emptied the file with its atomic
+re-mint, and #572 had re-opened only the top half, keeping startup's fresh
+(the fold is what moves startup past its anchor). (The file held two
+`pex_extract_report.json` entries under #56 at one
+point, when the PEX leg had last been extracted at `f940680`/PR #39 against
+a GDS since regenerated at `bf9051c`/PR #45 — that is closed. It then held
+the two #563 reference-hash waivers for `bandgap_startup`/`bandgap_top`'s
+LVS reports, tracking #561; #557 re-minted both reports against the current
+reference and the waivers self-expired and were deleted. #561 step 1
+re-opened the same two entries when its re-derived reference cards made
+both reports reference-stale by construction; #561 step 2's atomic 0.8.0
+re-mint re-minted both reports, the entries self-expired again and were
+deleted. The *deck-gap*
+waivers #557 introduced live in a different file,
+`layout/bandgap_top/drc_waivers.json`, which waives DRC *markers*, not
+stale reports — see "Via1 landings under the containment deck" below.)
 
 **The five `sim/` waivers are a different file and a different question.**
 `sim/evidence-freshness-waivers.json` still waives the five `*-pex`
@@ -1200,9 +1848,58 @@ LVS-matched layout with a fresh extraction at both levels) but not the grid
 re-runs themselves: this repo's `run_pvt_sweep.sh` corner loops are not
 runnable on the dispatch hosts, and a mask-option PEX DUT has no `trim_code`
 for the checker's D2 rule to compare against. #275 owns both questions, and
-each entry self-expires when its own experiment re-runs. The one-point probe
-under "Trim ladder layout (issue #272)" above is what stands in for grid
-evidence until then — and is explicitly *not* committed as a record.
+each entry self-expires when its own experiment re-runs. For
+`core-open-loop-bias-pex` the re-run has landed — the 45-point record
+`20261003-235104-1a04906d` is the grid evidence, and the one-point probe
+that stood in until then is retired ("One-point probe (retired)" under
+"Trim ladder layout (issue #272)" above); the broader five-experiment
+effort is tracked in #278.
+
+### Re-mint quality: the regression guard (`layout/report-regression-waivers.json`)
+
+> **Dated note (issue #947, 2026-12-26).** The file is empty: the two #907
+> entries (the `bandgap_core`/`bandgap_startup` LVS regressions) self-expired
+> when both reports were re-minted under the `0.10.9` pin — `bandgap_startup`
+> to `match`/0 and `bandgap_core` to 10 errors, neither a regression against
+> the merge base — and were deleted. The paragraphs below describe the
+> mechanism; the #907 entries they quote are history.
+
+Freshness says a report was minted against *these* bytes; it says nothing
+about whether the mint is any *good* (issue #594: PR #591 moved
+`bandgap_core`'s LVS from 4 to 1022 error-severity findings and every checker
+stayed green, because the old report it replaced was never consulted).
+`.github/scripts/check_report_regression.py` closes that gap: every committed
+change to a `bandgap_*` cell's `lvs_report.json` / `drc_report.json` is
+compared against the same file at the merge base, and any worsened headline
+count fails the build — LVS `error_count` up, `counts.nets.matched` /
+`counts.devices.matched` down, any `category_error_counts` class up;
+DRC `violation_count` up or any `rule_counts` rule up (per-class, so a
+0 → 504 `net.unmatched` cascade is caught even when a total would mask it).
+A deliberate regression stays expressible: an entry in
+`layout/report-regression-waivers.json` names the exact report and, in
+`expected`, the exact new value of **every** regressed predicate, plus the
+mandatory tracking issue and reason — and it **self-expires**: on the next
+re-mint the named values no longer match, and on the first re-mint where the
+report stops regressing the entry is obsolete; either way the checker fails
+until the entry is deleted. An entry whose report a diff does not touch is not
+consulted there — a note, not a failure (issue #911) — so a waiver recorded
+against an upstream fix can stand across unrelated PRs until its report is
+next re-minted. The `sg13cmos5l-*` cells, `pex_extract_report.json`
+and `erc_report.json` are not guarded yet — widen `REPORT_RE` when wanted.
+
+**The file's first use is #907's (2026-12-08).** Three entries, one per
+SG13G2 cell's `lvs_report.json`, each waiving exactly the counts the
+PDK-convention fold moved: `bandgap_startup` `error_count` 0 → 4,
+`devices.matched` 3 → 2, `nets.matched` 5 → 2, `device.property` 0 → 4;
+`bandgap_core` 4 → 12, 263 → 261, 253 → 249, `device.property` 0 → 2,
+`device.unmatched` 3 → 5, `net.unmatched` 0 → 4; `bandgap_top` 4 → 10,
+275 → 272, 257 → 252, `device.property` 0 → 6. Every moved finding is the
+curated deck's missing bend model reading `L = area/W` off a correctly
+drawn serpentine (klayout-tools#9428, `loom:building` there); nothing else
+on the three reports changed, and no DRC report regressed. The entries are
+the guard working as designed — the regression is real, disclosed, and
+attributed rather than silent — and they self-expire on the first re-mint
+under a klt release that carries the fix.
 
 ## Post-layout parasitic extraction (issue #14)
 
@@ -1265,7 +1962,11 @@ above:
    and the staleness is no longer prose-only: it is detected mechanically by
    `.github/scripts/check_evidence_formats.py` and waived by name in
    `layout/evidence-freshness-waivers.json` — see "Evidence freshness,
-   enforced in CI" above.
+   enforced in CI" above. (The #56-era entries self-expired when those
+   re-extractions landed; the file's current entries are #573's two
+   `bandgap_startup`/`bandgap_top` PEX input-gds anchors, deferring the
+   fold's re-extraction to the item-8 re-audit — same mechanism, newer
+   cause.)
 2. **Resolved (issue #32): `layout/bandgap_startup/generate.py` drew
    `XMSENSE` at `w=2u`, stale relative to `design/netlist/bandgap_startup.spice`'s
    `w=10u`.** [Decision record
@@ -1293,26 +1994,116 @@ above:
 
 ---
 
+## Via1 landings under the containment deck (issues #556 and #557)
+
+The curated `sg13g2` deck's `require_containment` rules (klayout-tools#6174)
+added `metal2.enclosing.via1.1` ("every Via1 must lie fully inside Metal2")
+and, with it, made the deck's `via1.width.1` matter as a **fixed** 0.19 µm
+cut size rather than a floor. Every Via1 in this block's SG13G2 cells sits
+at an *end* of a Metal2 riser/jog/strap bar, and `route_h`/`route_v` draw
+bars that stop exactly at the given end coordinate — so each via-bearing
+end left half the cut outside Metal2, and every cut at the old 0.25 µm
+default violated `via1.width.1`. #556 fixed `bandgap_amp` (12 + 12
+markers); #557 fixed the remaining three cells the same way, per cell:
+
+| cell | `metal2.enclosing.via1.1` before → after | `via1.width.1` before → after | where the fix lives |
+| --- | --- | --- | --- |
+| `bandgap_amp` | 12 → 0 | 12 → 0 | #556 (its own `generate.py` `VIA_CAP`) |
+| `bandgap_core` | 9 → 0 | 17 → 0 | #557: `VIA = 0.19`, `VIA_CAP = VIA/2 + 0.05`; end caps in `_draw_trim_straps` (each strap bar overshoots both via-bearing ends), `_riser`, `_tie_and_riser`, `_tie_and_riser_over_top`, and the `tn0` pad-side bar |
+| `bandgap_startup` | 0 → 0 | 0 → 0 | none needed — its generator draws no `via1_tap` at all (under the `0.9.3.dev663` deck its only markers were the 4 `cont.ongrid.1` of #573; under the 0.8.0 pin's deck, #561 step 2, that class does not fire and its DRC is `clean`/0) |
+| `bandgap_top` (own shapes) | 30 → 0 | 31 → 0 | #557: `_riser_up` overshoots the riser's pad-end start and bus-side end by `VIA_CAP`, caps a jogged leg's landing via with its own `METAL2_W`-square Metal2 island (the jog must stay Metal1 — see `bandgap_top/generate.py`'s "leaf-internal Metal2 crossings" comment — so the cap is a same-net landing, not a reroute), and lands `vref` at the pad's own centre so its via *merges* with `bandgap_core`'s own vref drain via (at 0.19 µm the old 0.25-touching pair became a 0.06 µm `via1.space.1` violation) |
+
+The assembled `bandgap_top.gds` verdict is `clean` cell-scoped via
+`drc_waivers.json` — the pre-existing, non-Via1 classes the containment
+decks surface in the leaves, none of them in top's own geometry and none
+touched by the Via1 fix. The waiver set shrank 33 → 22 in the #579 rebase
+(per the file's own rule "when a class is fixed, its waiver entries are
+deleted in the same PR"): the third class #574's waiver had carried,
+`nwell.enclosing.nactiv.1` ×11 → #571, is closed at the source by #571's
+tap-margin fix, and the merged GDS mints the class at 0 under both decks.
+#572's Metal1 base-contact landing then closed `metal1.enclosing.cont.1`
+×18 the same way — the class mints 0 inside `bandgap_core` (18 → 0 under
+the containment deck that sees it), its waiver entries deleted in #572's
+PR — and #573's grid-constrained fold closes `cont.ongrid.1` ×4 the same
+way (4 → 0 under a dev deck carrying the rule; all four markers were
+instance-attributed to `bandgap_startup`'s leaf, none in top's own
+geometry), its entry deleted in #573's PR — so the waived set shrinks
+22 → **0** and the file is now empty of entries, keeping only its comment
+as the convention record. With an empty list `klt drc` takes no
+`--waivers` flag at all (it rejects an empty waivers file), and any future
+class the containment decks surface gets a new entry with its tracking
+issue under that same convention. Under the 0.8.0 pin's deck none of the
+closed classes fire — the verdict reads `clean`, 0 with no waivers —
+(the retired `klt 0.9.3.dev980`
+mint read clean 0 with all 22 waived; the `dev1023` re-mint read clean 0
+with 4 waived). The leaf cells' own reports carry their markers unwaived,
+like `bandgap_amp`'s #559 report already did. The block
+manifest's DRC-clean citation (`manifests/sg13g2-bandgap.json` items 2/3)
+pins the waivered-clean assembled envelope, and the verdict of record
+survives the change at 5/11.
+
+`layout/common.py`'s `via1_tap` docstring also stopped claiming the deck
+had no Metal2-encloses-Via1 rule and that `via1.width.1` was a floor —
+both #559 Judge-review corrections landed here, with the 0.25 default kept
+(so the SG13CMOS5L builds that share the module are not silently
+re-sized).
+
+## Cell: `bandgap_core`
+
+Geometry read directly from the committed GDS by the read-only `klt`
+queries, not asserted:
+
+```bash
+klt cells layout/bandgap_core/bandgap_core.gds --format json
+klt stats layout/bandgap_core/bandgap_core.gds --format json
+klt layers layout/bandgap_core/bandgap_core.gds --format json
+```
+
+`bandgap_core.gds`: 1 top cell (`bandgap_core`), bbox
+`(-5.4, -3.1)`–`(185.4, 71.675)` µm as of issue #272's trim ladder (it was
+`(-5.4, -3.1)`–`(137.478, 70.623)` after issue #173's fold, and
+`(511.5, 61.4)` before it, when `R1` was a straight 511 µm bar that
+dominated the bounding box on its own — see "Trim ladder layout (issue
+#272)" and "Folded (serpentine) resistors" above,
+`measurements/2026-09-resistor-fold/`, and `TRIM_X0`'s own comment in
+`bandgap_core/generate.py` for why the ladder grew the cell rightward). The
+`EmWind.drawing` (33/0) layer carries exactly 10 shapes — `Q1` (`Nx=1`) + `Q2`
+(`Nx=8`) + `Q3` (`Nx=1`) = 10, matching the schematic's `Nx` values exactly,
+confirming the per-stripe geometry described in "1. `npn13G2`'s `Nx`
+parameter: a real, independently-drawn multi-stripe layout" above.
+
+(Re-read from the committed GDS 2026-09-04 by
+[`measurements/2026-09-layout-area/`](../measurements/2026-09-layout-area/README.md).
+The three counts above previously cited the pre-retune geometry — `105`
+shapes / `13` layer combinations / a `694.7` µm right edge — which the
+`R1`: 694.5 µm -> 511 µm retune of #134/#139 superseded without this
+paragraph being refreshed. The `EmWind.drawing` claim was re-verified at the
+same time and was, and is, correct.)
+
 ## Cell: `bandgap_amp` (issue #169, body-tie LVS fix #184)
 
 One-to-one with `design/netlist/bandgap_amp.spice` (schematic from #58): a
 9-device, pure-CMOS 2-stage OTA -- `MTAIL`/`MP3`/`MP4` `sg13_hv_pmos`
 `w=10u l=1u`, `MP1`/`MP2` `sg13_hv_pmos` `w=20u l=1u`, `MN1`-`MN4`
-`sg13_hv_nmos` `w=10u l=1u`. No bipolar or resistor devices at all -- unlike
+`sg13_hv_nmos` `w=40u l=4u` (issue #303's mirror resize, re-laid out by
+#436; was `w=10u l=1u`). No bipolar or resistor devices at all -- unlike
 `bandgap_core`/`bandgap_startup`, this cell needed no new drawing
 primitives, only `layout/common.py`'s existing `draw_hv_mos` plus its
 `route_h`/`route_v`/`via1_tap`/`draw_gate_tab` routing helpers. Issue #184
 added one small, additive capability to `draw_hv_mos` itself (an
 "external-body" tap mode -- see its own docstring) plus a new `vdd`
 tap-ring route in this cell's own `generate.py`; no other drawing function
-changed. Top cell `bandgap_amp`, bbox `(-10.8, -1.59)`-`(205.1, 32.613)`
+changed. Top cell `bandgap_amp`, bbox `(-20.8, -3.09)`-`(220.1, 32.613)`
 µm, 168 polygons across 13 layer/datatype combinations.
 
 **Floorplan**: PMOS row (`y=30`) left to right MP1/MP2/MTAIL/MP3/MP4 --
 ordered so the `vdd`-carrying source pads (MTAIL/MP3/MP4) and the
 `tail`-carrying source pads (MP1/MP2) each form one contiguous group,
 routable as a single Metal1 bar with no vias. NMOS row (`y=0`): MN1 under
-MP1 (`d1`), MN2 under MP2 (`d2`), MN3 under MP4 (`out`), MN4 further right.
+MP1 (`d1`), MN2 shifted right of MP2's `d2` column so the 40 µm-wide legs
+clear each other (its source pad still catches the `d2` trunk; centres at
+`x = 0, 42, 140, 200` -- see `generate.py`'s `MN*_X`), MN3 under MP4 (`out`),
+MN4 further right.
 `vdd`/`tail`/`vss` are each a single Metal1 bar across their own contiguous
 pad group; `d1`/`d2`/`out` are straight Metal1 trunks between the two rows;
 `MN3.gate`/`MN4.gate`/`MTAIL.gate`/the `pn` net's metal leg each cross to
@@ -1340,8 +2131,29 @@ both this cell's own `tail` riser and `bandgap_top`'s own composed-level
 `generate.py`'s own `_route()` "vdd tap ring" comment for the full
 column/window derivation.
 
-**DRC**: `klt drc --deck sg13g2` reports `status: "clean"`, 0 violations
-(`layout/bandgap_amp/drc_report.json`).
+**DRC**: `klt drc --deck sg13g2` reports `status: "clean"`, **0 violations**
+(`layout/bandgap_amp/drc_report.json`, re-minted under the #561 step-2
+`klt 0.8.0` pin on the post-#576 merged GDS). Up
+to that fix the report carried 5 violations, all
+`nwell.enclosing.nactiv.1` at each PMOS well-tie tap: the deck's
+`require_containment` rules (klayout-tools#6174) require NWell to enclose the
+tap's nSD-marked Activ by **0.24 um**, but `layout/common.py` extended the
+well only `TAP_NWELL_MARGIN_UM = 0.1` past the tap's outer edge. Issue #571
+raises that margin to 0.3 um, clearing the floor with slack; every marker was
+a 0.1 um-tall band between the tap's outer Activ edge and the well edge,
+which the fix removes — and the pin's deck fires the same class at the same
+count on the pre-fix GDS (measured in #561 step 2's first mint), so the
+re-mint on the fixed GDS is `clean`, 0 under either deck (the retired
+`klt 0.9.3.dev980` post-fix mint also read 0). #574 did not touch this
+cell — its GDS is the #571
+mint unchanged, still byte-fresh against its committed reports — and the
+#579 rebase minted nothing new here. This report's #556 refresh was the
+first under the deck's `require_containment` rules (klayout-tools#6174):
+it surfaced 12 `metal2.enclosing.via1.1` (each Via1 centred on a Metal2
+end edge, half the cut outside) and 12 `via1.width.1` (0.25 um cuts on
+the deck's fixed 0.19), both closed in #556 by drawing 0.19 um vias and
+extending every via-bearing Metal2 route end by `VIA/2 + 0.05` um
+(`generate.py`'s `VIA_CAP`).
 
 **LVS**: issue #169 itself scoped LVS *fixing* out (mirroring #11's own
 floorplan-first sequencing before #12's LVS pass) -- but this repo's own
@@ -1371,9 +2183,11 @@ files, route only the inter-cell connections" pattern
 SG13CMOS5L variant (issue #81). No leaf cell's own committed GDS is
 modified; `bandgap_top/generate.py` only reads them (`klayout.db.Layout.read`)
 and adds new top-level geometry. Top cell `bandgap_top`, bbox
-`(-18.5, -1.59)`-`(252.972, 125.0)` µm (271.47 × 126.59) as of issue #272,
-across the same layer/datatype combinations the leaf cells use (no new
-layers).
+`(-20.8, -3.09)`-`(256.94, 125.145)` µm (277.74 × 128.24) -- issue #272 set
+the 252.972 right edge and issue #573's grid-constrained RPU fold carried
+it to 256.94, and #436's resized amp NMOS row carries the left/bottom edges
+to the leaf's own -- across the same layer/datatype combinations the leaf cells
+use (no new layers).
 
 **Issue #272 re-assembled it**, with one constant changed: `STARTUP_DX`,
 160.0 -> 208.0. `bandgap_core`'s right edge moved 137.478 -> 185.4 when
@@ -1385,7 +2199,13 @@ the restored gap). Nothing else in `_route` changed -- every startup riser
 there is written as `STARTUP_DX + local` and every bus spans its own riser
 set, which is exactly the parameterisation issue #173 introduced for this
 case. DRC stayed `clean`/0; LVS's `error_count` stayed 4 while matched
-devices went 20/20 -> **275/275** and matched nets 9/13 -> 257/261. See
+devices went 20/20 -> **275/275** and matched nets 9/13 -> 257/261. (Those
+LVS counts are as of the 0.6.0-minted report of the time; every later mint
+grades the same assembly — the 2026-11-17 pin mint's 17/275 devices and
+5/261 nets were the klayout-tools#6313 pairing regression against the
+then-unrepaired reference, not a change to this assembly, and #561's
+re-derived reference plus the step-2 re-mint restore the full-match grades
+recorded in the verdict table above.) See
 "Trim ladder layout (issue #272)" above.
 
 **Connectivity**, one-to-one against `design/netlist/bandgap_top.spice`'s
@@ -1417,7 +2237,7 @@ but that tab was added directly in `bandgap_amp/generate.py` itself (a new
 cell with no prior committed geometry to disturb).
 
 **Floorplan (issue #177): two rows around a shared routing channel.**
-`bandgap_amp` (215.9 × 33.8 µm) is row A at the origin; `bandgap_core`
+`bandgap_amp` (240.9 × 35.7 µm) is row A at the origin; `bandgap_core`
 (142.9 × 73.7) and `bandgap_startup` (50.1 × 50.5) sit side by side in row B
 at `dy = 53`, 17.4 µm apart; the five Metal1 buses live in the empty channel
 at `y = 34…46` between them. Row A rises into the channel, row B drops into
@@ -1453,11 +2273,11 @@ uses Metal2 in places (`bandgap_core`'s own `sns2`/`vref` jogs,
 physically merge with one of those if its column falls inside that leaf's
 own internal Metal2 footprint -- `klt drc` cannot catch this class of bug
 (the result is one clean merged polygon, not two shapes placed too close
-together). See `bandgap_top/generate.py`'s own `_riser_up` docstring and
-its `LANDING_UM` module comment for the full, itemized account of every
-crossing found and how each was fixed (routing around the leaf's own busy
-Y-band entirely, bridging through it on Metal1, or riding an
-already-same-net Metal1 conductor past it).
+together). See the leaf-internal Metal2 crossings comment above `_riser_up`
+in `bandgap_top/generate.py` for why clean DRC still requires `klt extract`,
+and the per-net comments in `_route` for each net's current crossing-avoidance
+geometry (jogging into a clear corridor, bridging a narrow leaf Metal2 band on
+Metal1, or riding an already-same-net Metal1 conductor past it).
 
 Issue #177's re-placement added one more entry to that account, and one
 correction. The new entry: `bandgap_core`'s own `sns2` pad (local
@@ -1485,17 +2305,42 @@ merges. This is a connectivity sanity check, not LVS (no reference netlist
 comparison is performed).
 
 **DRC**: `klt drc --deck sg13g2` reports `status: "clean"`, 0 violations
-(`layout/bandgap_top/drc_report.json`).
+(`layout/bandgap_top/drc_report.json`, re-minted
+under the `klt 0.8.0` pin on the post-#572/#593 merged GDS). `drc_waivers.json`
+is now **empty of entries** (the `nwell.enclosing.nactiv.1` entries were
+deleted in the #579 rebase, the 18 `metal1.enclosing.cont.1` entries in
+#572's PR, which closed that class at the source inside `bandgap_core`,
+and the 4 `cont.ongrid.1` entry in #573's PR — the fold fix closes that
+class at the source in `bandgap_startup` — see "Via1 landings under the
+containment deck" for the full disclosure; with an empty list the DRC line
+takes no `--waivers` flag, `klt drc` rejecting an empty waivers file).
+Under a dev-build deck carrying every recent rule the merged GDS grades
+**0** of every previously-waived class (`cont.ongrid.1` was 4 pre-#573) —
+under the retired `klt 0.9.3.dev980` mint the
+pre-#572 GDS read clean 0 with all 22 waived, and under the `dev1023`
+re-mint the #572 GDS read clean 0 with 4 waived.
 
 **LVS**: run for the same CI-evidence-format-gate reason `bandgap_amp`'s own
 "LVS" section above explains -- committed as-is, not chased to `"match"`.
-`layout/bandgap_top/lvs_report.json`: `status: "mismatch"`, **6 findings**
-(2 `device.bulk_reconciled` warnings, 3 `device.unmatched` errors, 1
-`topology` error) -- down from the 8 findings issue #171 last committed
-(itself down from the 17 findings issue #169 originally committed), after
-issue #184 resolved `bandgap_amp`'s own `MP1`/`MP2` body-tie cause (which
-cascaded into this composed level as 2 of the 5 `device.unmatched` errors --
-see `bandgap_amp`'s own "LVS" section above). Reference netlist flattened by
+**#907 (2026-12-08) update:** the committed
+`layout/bandgap_top/lvs_report.json` now reads `status: "mismatch"`, **14
+findings / 10 error-severity** (`device.property` 6, `device.unmatched` 3,
+`topology` 1), devices **272/275** matched, nets **252/261** -- the six
+`device.property` errors are the deck's bend-blind reading of the folded
+`X1_R1`/`X1_R2`/`X3_RPU` resistors (klayout-tools#9428, waived). The
+paragraph below is the **pre-#907** state, kept as the dated record:
+`layout/bandgap_top/lvs_report.json` (re-minted under the `klt 0.8.0` pin
+on the post-#572/#593 merged GDS, counts identical to the #561 step-2
+re-mint, against the #561 step-1 `rppd.sym`-derived reference): `status:
+"mismatch"`, **8 findings / 4 error-severity** -- exactly the permanent
+bipolar-recognition cause (3 reference-side `NPN13G2` `device.unmatched` +
+the class topology entry) plus 4 warning-severity disclosures (2
+`device.bulk_reconciled`, 2 `device.geometry_not_compared`); devices
+**275/275** matched, nets **257/261**, zero resistor findings and zero
+`net.unmatched` -- the klayout-tools#6313 pairing cascade that dominated
+every pre-#561 mint (1022/1018 at its worst) is fixed at top by the
+re-derived reference, and the #184 body-tie fix below had already removed
+amp's own cascade contribution. Reference netlist flattened by
 `layout/lvs_reference.py`'s `flatten()` (the same subckt-instantiation
 flattening `sg13cmos5l-bandgap_top`'s own reference already uses), engine
 `klayout`.
@@ -1593,7 +2438,9 @@ upstream per `CLAUDE.md`'s friction protocol, no design-specific detail:
 [`klayout-tools#1484`](https://github.com/2AMLogic/klayout-tools/issues/1484).
 
 **What's left, and why it is out of scope here.** `layout/bandgap_top/
-lvs_report.json` still reports `status: "mismatch"`, 6 findings -- issue
+lvs_report.json` reported (pre-#907; it now reads **14 findings / 10
+error-severity**, see the #907 note at the top of this section's LVS
+paragraph) `status: "mismatch"`, **8 findings / 4 error-severity** -- issue
 #184 resolved the one non-permanent, non-upstream-gated cause left
 (`bandgap_amp`'s own `MP1`/`MP2` body-tie simplification -- previously 2
 `device.unmatched`, class `pfet`, `X2_MP1`/`X2_MP2`, now gone entirely; see
@@ -1602,16 +2449,34 @@ remains is entirely the permanently-declined bipolar-recognition gap:
 
 | # | Findings | Cause | Status |
 |---|---|---|---|
-| 1 | 3 `device.unmatched`, class `NPN13G2` (`X1_Q1`/`X1_Q2`/`X1_Q3`) | `bandgap_core`'s permanently-declined `npn13G2` recognition gap (see "Permanent blockers" above) | already known, permanent |
-| 2 | 1 `topology`, "device class could not be mapped to a counterpart" | The report does not name the class, so this one is **inferred, not verified**: `bandgap_core`'s own leaf report shows the identical finding alongside its `NPN13G2` gap and nothing else unmapped, so cause 1 is the most plausible attribution here too | inferred |
+| 1 | 3 `device.unmatched`, class `NPN13G2` (reference-side: `X1_Q1`/`X1_Q2`/`X1_Q3`, i.e. `bandgap_core`'s `Q1`–`Q3`) | `bandgap_core`'s permanently-declined `npn13G2` recognition gap (see "Permanent blockers" above) | already known, permanent |
+| 2 | 1 `topology`, "device class could not be mapped to a counterpart: 'NPN13G2'" | The current mint names the class outright, confirming what the 0.6.0-era mint left **inferred**: `bandgap_core`'s own leaf report shows the identical finding alongside its `NPN13G2` gap, so this is cause 1 at class level | confirmed |
 | -- | 2 `device.bulk_reconciled` (`severity: "warning"`, never affects `status`) | Cause A's own disclosure that the `rppd`/`rhigh` match rests on this request's `device_bulk` reconciliation (see above) | disclosure, not a defect |
+| -- | 2 `device.geometry_not_compared` (`severity: "warning"`, never affects `status`) | klt's own resistor-geometry disclosure (klayout-tools#2461, closed): the `rppd`/`rhigh` classes' `A`/`P` parameters are declared *secondary*, so `kdb.NetlistComparer` compares primary parameters only and the geometry dimensions take no part in the compare (see "LVS: three real pieces of friction" above) | disclosure, not a defect |
 
 Consistent with the rest of this file, none of the above is a reason to treat
-the `mismatch` as benign: `bandgap_top` is **not** LVS-clean. Its remaining
-`mismatch` verdict now rests entirely on the one permanently-declined,
+the `mismatch` as benign: `bandgap_top` is **not** LVS-clean. Pre-#907, its
+remaining `mismatch` verdict rested entirely on the one permanently-declined,
 already-documented leaf-level cause (`bandgap_core`'s `npn13G2` recognition
-gap, plus one inferred instance of it) -- as close to `bandgap_startup`'s
-own already-clean bar as this deck allows.
+gap, plus its class-level topology entry); since #907 (2026-12-08) 6 of its
+10 errors are the bend-blind `device.property` errors on
+`X1_R1`/`X1_R2`/`X3_RPU`. The pre-#907 state was as close to
+`bandgap_startup`'s own already-clean bar as this deck allows. (That "rests entirely" held as
+of the 0.6.0-era mint this section narrates; every mint since the
+2026-11-17 DR-0016 re-mint under the evidence-standard pin `klt 0.8.0`
+added the upstream resistor-class pairing regression on top of it — until
+#561 step 1's `rppd.sym`-derived reference removed that cause at its root:
+the #579 rebase's re-run reads **8 findings / 4 error-severity** (3
+reference-side `NPN13G2` `device.unmatched` + the class topology entry,
+devices 275/275 matched, nets 257/261), and the one `device.property`
+error the 2026-11-17 pin mint briefly
+carried (`rhigh` `X3_RPU` `r` +4.2%) was traced to
+klayout-tools#2652 and closed by #563's reference fix; see the verdict
+table above and DR-0016. What this section called "as close to
+`bandgap_startup`'s own already-clean bar as this deck allows" was the
+actual state pre-#907: the bipolar-recognition cause alone separated this
+cell from `match`. It no longer is, and `bandgap_startup` is itself
+`mismatch` since #907.)
 
 **Determinism**: `python3 layout/bandgap_top/generate.py` re-run leaves
 `git diff --stat` empty, as long as the three leaf GDS files it reads are
@@ -1801,11 +2666,27 @@ port's post-layout evidence is extracted once against the assembled top
 cell, not per leaf):
 
 ```
-    sg13cmos5l-bandgap_top.pex.spice   klt extract output (no --parasitics
-                                        -- see below for why), consumed by
+    sg13cmos5l-bandgap_top.pex.spice   klt extract --parasitics output
+                                        (regenerated with real wire R/C in
+                                        issue #480), consumed by
                                         sim/sg13cmos5l-closed-loop-startup-pex/
     pex_extract_report.json            committed klt extract --format json
                                         report for the file above
+```
+
+**Three more as of issue #937** — the PDK-runset compare of the top (see
+"LVS — PDK runset on `sg13cmos5l-bandgap_top`" below), the same trio
+`layout/bandgap_top/` has carried since #352:
+
+```
+    lvs_request.runset.json            klt lvs request, "engine": "klayout-runset"
+    sg13cmos5l-bandgap_top.lvs_reference.runset.spice
+                                        the same schematic in the runset's own
+                                        SPICE dialect, wrapped in
+                                        `.subckt sg13cmos5l_bandgap_top vdd vss vref`
+                                        (layout/lvs_reference.py regenerates it
+                                        with every other reference)
+    lvs_report.runset.json             committed klt lvs report for that pair
 ```
 
 **Directory naming.** `layout/sg13cmos5l-<cell>/`, mirroring `sim/`'s own
@@ -1816,14 +2697,16 @@ cells (`layout/*/` holding a `<dirname>.gds`), silently exempting every new
 report from the format/freshness checks — the opposite of what committing
 them is for.
 
-## Reproducing
+## Reproducing (SG13CMOS5L)
 
 ```bash
 for cell in core amp startup; do
   uv run --with klayout python3 "layout/sg13cmos5l-bandgap_$cell/generate.py"
 done
 # bandgap_top (issue #81) reads the three leaf GDS files above as cell
-# instances, so it must run after them, not in the same loop:
+# instances, so it must run after them, not in the same loop (it also
+# rewrites sg13cmos5l-bandgap_top/leaf_inputs.json, the leaf-hash sidecar
+# CI freshness-checks, issue #588):
 uv run --with klayout python3 layout/sg13cmos5l-bandgap_top/generate.py
 
 python3 layout/lvs_reference.py            # regenerates every reference netlist
@@ -1837,6 +2720,13 @@ klt extract --deck sg13cmos5l sg13cmos5l-bandgap_core.gds \
 
 Output is byte-for-byte deterministic (`SaveLayoutOptions.gds2_write_timestamps
 = False`), so re-running `generate.py` leaves `git diff` empty — verified.
+Since issue #588 the top's run also writes `leaf_inputs.json` beside its GDS
+— the sha256 of each leaf GDS read, re-derived by CI's freshness checker —
+so a top that no longer matches its own committed leaves cannot land green.
+Since issue #937 `layout/lvs_reference.py` also writes the top's
+runset-dialect reference (`sg13cmos5l-bandgap_top.lvs_reference.runset.spice`),
+and the top's PDK-runset report is minted with a different pin — `klt
+0.10.9` — under "LVS — PDK runset on `sg13cmos5l-bandgap_top`" below.
 
 `klt` versions used for the reports in this section: **`0.3.0+gc27f7eccf49c`**
 and **`0.3.0+g07b1f04f29f2`** (both KLayout `0.30.11`), split by which cell's
@@ -1867,6 +2757,16 @@ carrying the identical deck `content_hash` (`sha256:9a4e18f2fd7a…`) as the
 three builds above, so its verdicts remain directly comparable to the leaf
 cells' own.
 
+**Issue #573 re-minted this variant's `bandgap_core`, `bandgap_startup` and
+`bandgap_top` reports** (their GDS changed: the grid-constrained resistor
+fold) under the evidence-standard pin **`klt 0.8.0`** (KLayout `0.30.13`,
+DR-0016), deck `content_hash` `sha256:5a43b8eb…` — the same build and deck
+hash #561 step 2 had already put every cell in this section on, so the
+verdicts stay same-deck comparable across the newer boundary and every
+count is unchanged in kind (per-cell numbers in the DRC/LVS tables below).
+Its top's `leaf_inputs.json` sidecar (issue #588) re-binds to the fold-fixed
+leaf GDS bytes.
+
 The `sg13cmos5l` deck did not exist in the `klt` build this host carried when
 issue #66 was filed (`0.3.0+g3c14ac2f8903`, whose `decks` registry returned
 only `['gf180mcu', 'sg13g2', 'sky130']`); it landed upstream in
@@ -1875,6 +2775,62 @@ before any report below was produced. `--deck sg13cmos5l` is the
 real, working flag spelling — confirmed by running it, **not** by reading
 `--help`, whose `--deck` list still names only `sky130, gf180mcu, sg13g2`
 (filed upstream, see "Tooling friction filed upstream" below).
+
+**#561 step 2 (2026-11-18) re-minted every committed report in this section
+under the DR-0016 pin `klayout-tools==0.8.0`** (KLayout 0.30.13), retiring
+the mixed `0.3.0`/`0.5.0+g…`/`0.6.0` builds above: all four cells' DRC and
+LVS reports, the three leaf `extract_report.json` files (plus their
+committed `.extracted.spice`), and `sg13cmos5l-bandgap_top`'s
+`pex_extract_report.json`/`.pex.spice` and `erc_report.json`. The 0.8.0
+curated `sg13cmos5l` deck carries `content_hash`
+`sha256:5a43b8eb0e1a4c228169cd33d820bf75ca5640812587f68c07f24f4aa2a1738f`
+(superseding the `1912f174…`/`5b5309ec…` hashes the older mints recorded —
+one deck again, the same property the 0.3.0-era mints had). Measured
+deltas: every DRC stays `clean`/0 and every extract stays `extracted` with
+unchanged `device_counts`; the LVS verdicts stay `mismatch` with identical
+devices/nets-matched counts everywhere — only the 0.8.0 comparer's
+finding/severity classification moved (per-cell numbers in the LVS tables
+below) — and the ERC verdict is unchanged in kind (`violations`, the same
+10 `erc.missing_tie` findings). (History, superseded: the top's
+`pex_extract_report.json`/`.pex.spice` bytes this re-mint produced were
+still a plain extraction — not because the pinned tool could not do
+better (the 0.8.0 pin already carried the klayout-tools#1440 fix at that
+mint), but because this section's own "`--parasitics` fails outright"
+narrative had not been re-checked against the pin; issue #480 later
+regenerated that pair with real wire R/C — see "SG13CMOS5L: Post-layout
+parasitic extraction" below.)
+
+**#633 (2026-11-21) re-minted `sg13cmos5l-bandgap_core`'s and
+`sg13cmos5l-bandgap_top`'s reports under the same 0.8.0 pin** (their GDS
+changed: the pnpMPA base-ring contact repair — see "ERC supply spec"
+below and `draw_pnpmpa`'s own issue-#633 comment): both cells' DRC and
+LVS reports, both `extract_report.json` files (plus `core`'s committed
+`.extracted.spice`), the top's `pex_extract_report.json`/`.pex.spice`
+and `erc_report.json`. Both DRCs report zero violations. Both LVS reports
+retain their mismatch findings, and all three extracted SPICE files
+reproduce byte-for-byte (the top's `.pex.spice` has since been regenerated
+with `--parasitics` — issue #480 — and now reproduces byte-for-byte under
+that flag instead; see "SG13CMOS5L: Post-layout parasitic extraction"
+below). The pinned deck models the n-well (31/0) and
+n+ tap (7/0) but has no PNP device class. Top ERC retains ten
+`erc.missing_tie` findings because the declaration checks every well
+against `vdd`, including the ten bases tied to `vss`. The `amp` and
+`startup` generators reproduce the GDS used for their #561 reports.
+
+**#947 (2026-12-26) re-minted every report in this section under the
+`klayout-tools==0.10.9` evidence pin** (record 0018; `sg13cmos5l` deck
+`content_hash` `sha256:fabcfa5293acf50d…`, superseding the 0.8.0 deck's
+`5a43b8eb…`). Every verdict is unchanged in kind and count: DRC `clean`/0
+on all four cells, the four curated LVS reports at the same
+devices/nets-matched and finding counts as the 0.8.0 mints, the three leaf
+extracts, the top's plain extract and its PEX at the same device counts, top ERC at the same ten
+`erc.missing_tie` findings. The one measured move is in the netlists: this
+deck carries the bend model too, so the folded resistors' cards read
+`R2 L=85.143243U` (was `82.3U`) against the card's `85.1u`, `R1
+L=647.12973U` (was `642.6U`) against `647u`, and `RPU L=1410.032973U` (was
+`1407.86U`) against `1411.3u` — within 0.09 %, where the 0.8.0 deck read
+2–3.4 % short. The top's PDK-runset report was already a 0.10.9 mint (#937)
+and re-mints byte-identically.
 
 ## Cell: `sg13cmos5l-bandgap_core`
 
@@ -1886,8 +2842,9 @@ see "Q2: 8 parallel unit devices" below; **not** the single `w=8u l=2u`
 device this cell originally drew, which exceeded the PCell's own `maxW`).
 Top cell `sg13cmos5l_bandgap_core`, bbox `(-10.0, -3.21)`–`(830.5, 61.7)` µm
 (widened from `(-8.48, -3.21)`–`(830.2, 61.7)`: three new boundary port pads
-for `sns1`/`sns2`/`vref`, issue #76 -- see "Boundary ports" below; before
-that, widened from `(800.2, 61.7)` for `X_M3`/`R1`/`Q3` shifting right,
+for `sns1`/`sns2`/`vref`, issue #76 -- see this cell's own "Boundary
+ports" section below; before that, widened from `(800.2, 61.7)` for
+`X_M3`/`R1`/`Q3` shifting right,
 150 -> 180, to make room for Q2's 8-unit row), 1188 polygons across 12
 layer/datatype combinations.
 
@@ -1895,7 +2852,10 @@ layer/datatype combinations.
 `(-10.0, -3.21)`–`(220.07, 61.7)` µm: `R1`'s straight 647 µm bar used to set
 this cell's 840.5 µm width on its own, exactly as `bandgap_core`'s 511 µm
 bar did on the SG13G2 side. Folded, `R1` is a 38.12 x 40.055 µm block and
-`R2` a 14.0 x 13.85 µm one, both placed above their own mirror leg, and this
+`R2` a 14.0 x 13.85 µm one (#573's grid-constrained gap and #907's
+PDK-convention stripes have since moved both -- 38.6 x 40.0 and 14.0 x
+14.05 µm today, see "The PDK's serpentine convention"), both placed above
+their own mirror leg, and this
 cell's height is unchanged. Two floorplan constants moved with them and are
 worth naming because neither is arbitrary: `Y_R2` dropped 45 -> 44 so the
 folded block's top clears the mirror row's own NWell/ThickGateOx bottom edge
@@ -1905,7 +2865,7 @@ folded block's top clears the mirror row's own NWell/ThickGateOx bottom edge
 left at 50 it would have merged into `R1`'s own conductor and shorted `sns2`
 to `vref`. See `measurements/2026-09-resistor-fold/`.
 
-### Boundary ports for `bandgap_top` assembly (issue #76)
+### Boundary ports for `bandgap_top` assembly (issue #76) — `sg13cmos5l-bandgap_core`
 
 `fb` and `vdd` were already flush with this cell's own bounding box;
 `sns1`, `sns2` and `vref` were plain interior columns, so each now gets a
@@ -1939,13 +2899,13 @@ the exact routing and the floorplan shift it forced (`X_M3` 150 -> 180) are
 in `generate.py`'s own module docstring; the full account is issue
 [#73](https://github.com/2AMLogic/sg13g2-bandgap/issues/73) (closed).
 
-**Single-metal, planar by necessity.** The curated `sg13cmos5l` deck's
-extraction stack is `metals=((8, 0),)` with `vias=()` — one routing metal, no
-via — where the `sg13g2` deck declares seven metals and six vias. A `Metal2`
-jumper would be invisible to `klt extract` and would split the net it
-carries, so this cell is routed entirely on `Metal1` plus a `GatPoly` bar for
-the gate-to-gate `fb` net, with a floorplan arranged so no two nets ever need
-to cross (see `generate.py`'s own floorplan table).
+**Single-metal routing.** The curated `sg13cmos5l` extraction deck models one
+routing metal (`metals=((8, 0),)`) and no vias (`vias=()`). The `sg13g2` deck
+declares seven metals and six vias. A `Metal2` jumper would leave a gap in
+the extracted net. This core routes on `Metal1` and uses `GatPoly` for the
+shared `fb` gate bar and for the `sns2` underpass beneath the `vref` `Metal1`
+trunk. The generator describes the escape routes in
+[“Boundary ports for `bandgap_top` assembly”](sg13cmos5l-bandgap_core/generate.py).
 
 **HV flavour: drawn, and now modelled for extraction.** The schematic's
 transistors are the thick-gate-oxide `sg13_hv_pmos`, so `draw_hv_pmos` draws
@@ -1972,9 +2932,10 @@ One-to-one with `design/sg13cmos5l/netlist/bandgap_amp.spice` (schematic from
 `sg13_hv_pmos` `w=20u l=1u`, `MN1`–`MN4` `sg13_hv_nmos` `w=10u l=1u`. Top
 cell `sg13cmos5l_bandgap_amp`, bbox `(-7.0, -1.24)`–`(77.0, 41.7)` µm
 (widened from `(-5.27, -1.24)`–`(75.62, 41.7)`: two new boundary port pads
-for `in_p`/`in_n`, issue #76 -- see "Boundary ports" below), 759 polygons
-across 9 layer/datatype combinations. **The first CMOS5L cell in this repo
-whose bounding box is set by its own devices** rather than by a straight,
+for `in_p`/`in_n`, issue #76 -- see this cell's own "Boundary ports"
+section below), 759 polygons across 9 layer/datatype combinations. **The
+first CMOS5L cell in this repo whose bounding box is set by its own
+devices** rather than by a straight,
 unfolded resistor bar — it has no resistor.
 
 **The NMOS primitive landed here.** `bandgap_core` is all-PMOS, so
@@ -2009,7 +2970,7 @@ the input pair sitting directly above its own diode-connected load so
 `MP3 -pn- MP4 -out- MTAIL`, which puts the mirror pair adjacent (one shared
 gate bar again). See `generate.py`'s own floorplan sketch.
 
-### Boundary ports for `bandgap_top` assembly (issue #76)
+### Boundary ports for `bandgap_top` assembly (issue #76) — `sg13cmos5l-bandgap_amp`
 
 `vdd` (top rail), `vss` (bottom rail) and `out` were already flush with this
 cell's own bounding box; `in_p`/`in_n` were interior poly gate taps
@@ -2036,7 +2997,12 @@ bar set its `(-0.5, -1.2)`–`(1424.4, 8.6)` bbox single-handedly — a
 **145.4:1** aspect ratio, and the specific cell
 `measurements/2026-09-layout-area/` named as the direct cause of the
 assembled top's 77.5% whitespace. Folded into 32 serpentine legs, `RPU` is a
-44.772 x 43.704 µm block and the cell is 1.6:1. The `MSENSE`/`MKFB` cluster
+44.772 x 43.704 µm block and the cell is 1.6:1 (issue #573's grid-constrained
+fold later widened the block to 48.74 x 43.58 µm — gap 0.54 on the 5 nm
+manufacturing grid — and the cell to 88.6 x 53.4 µm, 1.7:1; issue #907's
+PDK-convention fold then shortened the block to 48.74 x 43.535 µm and the
+cell to 88.6 x 52.3 µm, with the stripes sized to the PDK's serpentine
+model — see "The PDK's serpentine convention"). The `MSENSE`/`MKFB` cluster
 moved 1340 µm left with it, keeping every one of its own internal clearances
 unchanged (it used to sit under the bar's far end; it now sits just past the
 folded block's right edge, the same relative topology). See
@@ -2064,7 +3030,7 @@ boundary-port escape (added for the `bandgap_top` assembly, see below) does
 cross `det`'s Metal1 lane, and that one crossing is resolved in poly rather
 than on a second metal.
 
-### Boundary ports for `bandgap_top` assembly (issue #76)
+### Boundary ports for `bandgap_top` assembly (issue #76) — `sg13cmos5l-bandgap_startup`
 
 `vdd` (`RPU`'s own left head) and `vss` (the merged NMOS source rail) already
 sat flush against this cell's own edges; `sns1`/`fb` were interior gate tabs
@@ -2208,20 +3174,56 @@ committed `extract_report.json` records `net_count: 13`, `pin_count: 13` —
 `device_count` (17) and `device_counts` are still unchanged from this
 paragraph's own re-verification.)
 
-### DRC — clean
+**Port names, on two layers (issue #937).** The three external ports are
+named by `Builder.port_label`, which writes the same text at the same point
+on `Metal1.pin` (8, 2) — where every other net name in this layout sits,
+the layer `klt`'s curated `sg13cmos5l` deck reads — and on `Metal1.text`
+(8, 25), the layer the PDK's own KLayout LVS runset reads (`metal1_text =
+labels(8, 25)` in
+`ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/rule_decks/layers_definitions.lvs`,
+joined to the metal by `connect(metal1_con, metal1_text)`). Named on 8/2
+alone the runset extracts this top with zero pins and its strict-port
+compare fails an otherwise-correct compare with `port.name_mismatch` on
+every port (klayout-tools#9438). The 8/25 entries are three texts on
+`Metal1` the assembly already draws — `vdd` (90.25, 65), `vss` (165.25,
+67.5) on their buses, `vref` (225, 78) on its riser's top pad — and nothing
+else in the stream moved: `measurements/2026-12-top-port-texts/README.md`
+records the KLayout comparison (3036 non-text shapes, 3 instances and the
+three (8, 2) texts identical before and after) and the runset compare
+before/after. `generate.py`'s own `_assert_top_ports` fails the generator
+unless the top cell's (8, 25) texts are exactly those three, each beside an
+identical (8, 2) text and on a `Metal1.drawing` shape. The curated-deck
+evidence was re-minted under the DR-0016 pin on the new GDS: DRC `clean`/0,
+curated LVS finding-for-finding identical, the plain and parasitic
+extractions byte-identical to their predecessors (`netlist_sha256`
+unchanged — the curated deck reads nothing from 8/25, and both reports now
+list it under `ignored_layers` with its 3 texts), ERC `violations` with the
+same 10 `erc.missing_tie` findings.
+
+### DRC — clean (`sg13cmos5l-bandgap_top`)
 
 | Cell | Report | Status | Deck (content hash) |
 | --- | --- | --- | --- |
-| `sg13cmos5l-bandgap_top` | `layout/sg13cmos5l-bandgap_top/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:1912f174…` (same content hash as `bandgap_core` and `bandgap_amp`; `bandgap_startup` alone still records the older `sha256:5b5309ec…` — see the per-cell table under "LVS" below) |
+| `sg13cmos5l-bandgap_top` | `layout/sg13cmos5l-bandgap_top/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint; all four cells share this one deck hash again — see the per-cell table under "LVS" below; #633 re-mint on the base-contact-repair GDS — still `clean`/0; #937 re-mint on the port-text GDS — still `clean`/0, with `8/25` now listed under `coverage.layers_in_stream_without_rules`, the curated deck having no rule on `Metal1.text`) |
 
 Reproduce: `klt drc --check layout/sg13cmos5l-bandgap_top/drc_report.json`
 (or `--rerun` for a full re-check).
 
 ### LVS — `mismatch`, four causes re-derived against the current report (#174 audit, refreshed after #244/#245 by #252)
 
+> **#561 step 2 (2026-11-18):** the committed report is now the
+> `klt 0.8.0` re-mint (17 findings / 15 error-severity). Devices and nets
+> matched are identical to the `0.6.0` mint the cause narrative below was
+> derived against (14/17 devices, 5/13 nets), so the four causes and their
+> attribution carry over unchanged; where the prose below says "the report's
+> 14 findings" it is quoting that 0.6.0-era mint, and the 0.8.0 comparer
+> prints the same mismatch set as 6 `device.unmatched` + 9 `topology`
+> errors + 2 `device.geometry_not_compared` warnings (the 0.6.0 mint's
+> 9 `device.unmatched` + 2 `net.merged` + 2 `net.split` + 1 `topology`).
+
 | Report | Status | Engine | nets | devices | pins |
 | --- | --- | --- | --- | --- | --- |
-| `layout/sg13cmos5l-bandgap_top/lvs_report.json` | `mismatch` (14 findings, all error-severity) | `klayout` | layout=13, reference=13, matched=5 | layout=17, reference=20, matched=14 | layout=13, reference=0, matched=13 |
+| `layout/sg13cmos5l-bandgap_top/lvs_report.json` | **#937 (2026-12-21):** re-minted under the same pin on the port-text GDS — finding-for-finding identical to #907's mint (16/14, the same 9 + 2 + 2 + 1 errors and 2 warnings, devices 14/17, nets 5/13); only `environment.layout_sha256` moved, the curated deck reading nothing from `Metal1.text`. **#907 (2026-12-08):** `mismatch` (16 findings, 14 error-severity — re-minted under the same pin on the PDK-convention fold: 9 `device.unmatched` + 2 `net.merged` + 2 `net.split` + 1 `topology` error, 2 `device.geometry_not_compared` warnings; devices 14/17, nets 5/13 unchanged. The folded `R1`/`R2`/`RPU` now extract at `L = area/W` -- 642.6 / 82.3 / 1407.86 um, the curated deck's missing bend model, klayout-tools#9428 -- and drop out of candidate pairing with their straight-bar reference cards). Pre-#907: `mismatch` (17 findings, 15 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.6.0` mint it retires read 14/14. Devices/nets matched are identical — 14/17 and 5/13 — so the mismatch set is unchanged; the 0.8.0 comparer reclassifies: 6 `device.unmatched` + 9 `topology` errors + 2 `device.geometry_not_compared` warnings, where the 0.6.0 mint printed 9 `device.unmatched` + 2 `net.merged` + 2 `net.split` + 1 `topology`. #633 re-minted it on the base-contact-repair GDS under the same pin: finding-for-finding identical — 17/15, the same 6+9+2, devices 14/17, nets 5/13 — the deck recognises the n-well and n+ tap but has no PNP device class) | `klayout` | layout=13, reference=13, matched=5 | layout=17, reference=20, matched=14 | layout=13, reference=0, matched=13 |
 
 Reproduce: `klt lvs lvs_request.json` from `layout/sg13cmos5l-bandgap_top/`
 (run against `lvs_reference.flatten()`'s own output — `python3
@@ -2261,7 +3263,9 @@ each commit:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | as #174 audited it (report state through `a19b60b`) | 22 | 15 | 2 | 4 | 1 | 2 of 15 | 8 of 17 |
 | after #240's well taps (`c6998b0`, PR #244) | 15 | 9 | 2 | 3 | 1 | 5 of 14 | 14 of 17 |
-| after #243's `e2` trunk fix (`b1d5425`, PR #245) — **current** | **14** | **9** | **2** | **2** | **1** | **5 of 13** | **14 of 17** |
+| after #243's `e2` trunk fix (`b1d5425`, PR #245) | **14** | **9** | **2** | **2** | **1** | **5 of 13** | **14 of 17** |
+| after #633's pnpMPA base-contact repair — **current until #907's re-mint** (the 0.8.0 comparer's shape: 17 findings / 15 error-severity = 6 `device.unmatched` + 9 `topology` + 2 `device.geometry_not_compared` warnings) | **17** (same mismatch set) | **6** | 0 | 0 | **9** | **5 of 13** | **14 of 17** |
+| **#907 (2026-12-08) re-mint — current** (16 findings / 14 error-severity, read from the committed `lvs_report.json`: 9 `device.unmatched` + 2 `net.merged` + 2 `net.split` + 1 `topology`, plus 2 warning-severity findings) | **16** | **9** | 2 | 2 | **1** | **5 of 13** | **14 of 17** |
 
 Neither step is a deck or engine drift: both are geometry changes in this
 repo, and each re-minted this cell's own evidence against the toolchain of
@@ -2283,6 +3287,11 @@ its day. What they did, in the terms of the four causes below:
 - **#243 then fixed that defect** (the Q2 emitter trunk's `route_h` span now
   reaches `R2`'s real drop x). `net_count` 14 → 13 — exactly one `e2` net —
   and the duplicate `net.split` entry is gone. 15 → **14**.
+- **#633 drew the pnpMPA base-ring contacts.** The pinned deck recognises
+  n-wells and taps, but its `EXTRACTION_DECK.bipolars` is empty. The three
+  schematic PNPs still have no layout device to pair with. The regenerated
+  top LVS report had the same 17 findings, including 15 errors (pre-#907;
+  the #907 re-mint reads 16 findings, including 14 errors).
 
 **Cause 1 — no bipolar device class (`klayout-tools#1242`) — still fully
 open, unchanged.** The three bipolar instances the composed netlist declares
@@ -2325,8 +3334,9 @@ attributes none of this report's 14 findings.** `klayout-tools#1416` is
 **closed as completed** (2026-08-26), fixed by merged PR
 `klayout-tools#1428` ("feat(decks): add sg13cmos5l HV (ThickGateOx) MOS
 flavour"), and the deck that produced this very report
-(`content_hash sha256:1912f174…`, the deck's own `release: 0.6.0` build —
-`sha256:5b5309ec…` when #174 audited it, two deck bumps back) carries that
+(`content_hash sha256:5a43b8eb…` at the `klt 0.8.0` pin it is committed
+under today, #561 step 2 — `sha256:1912f174…` at #252 and
+`sha256:5b5309ec…` when #174 audited it, deck bumps in between) carries that
 fix: `decks/
 sg13cmos5l.py` declares a one-entry `mos_flavours=(MOSFlavour(marker=(44,
 0), flavour="hv", …),)` citing `mos_extraction.lvs`'s own `sg13_hv_nmos`/
@@ -2478,8 +3488,11 @@ above). Cause 4's zero is newer and different in kind: it *did* own 8 of the
 `status: "mismatch"` is reported honestly, per `CLAUDE.md`'s "Verification
 is the product" — no reference device was dropped and no net was renamed to
 manufacture a `match`. The residue is Causes 1 and 2 only. The committed
-`lvs_report.json` was produced by deck `sg13cmos5l` `content_hash
-sha256:1912f174…` on `klayout 0.30.10` / `klt 0.6.0`; both this assembly's
+`lvs_report.json` is the #561 step-2 re-mint: deck `sg13cmos5l`
+`content_hash sha256:5a43b8eb…` on `klayout 0.30.13` / `klt 0.8.0`
+(2026-11-18), retiring the `sha256:1912f174…` / `klt 0.6.0` mint quoted
+here by #252 — same mismatch set (identical devices/nets matched), see the
+dated note under the four-causes table; both this assembly's
 GDS and `bandgap_core`'s changed since #174 (#240's taps, #243's `e2` trunk
 fix), and every affected report was re-minted alongside them, so
 `environment.layout_sha256`/`reference_sha256` are current and the report is
@@ -2501,10 +3514,17 @@ committed reports for #252 rather than carried forward:
 
 | Cell | `extract`/`drc` deck `content_hash` | engine / `klt` | `voltage_domain_warnings` (extract) |
 | --- | --- | --- | --- |
-| `sg13cmos5l-bandgap_core` | `sha256:1912f174…` | `0.30.10` / `0.6.0` | `[]` |
-| `sg13cmos5l-bandgap_amp` | `sha256:1912f174…` | `0.30.12` / `0.5.0+g32f69f81` | `[]` |
-| `sg13cmos5l-bandgap_startup` | `sha256:5b5309ec…` | `0.30.12` / `0.3.0` | `[]` |
-| `sg13cmos5l-bandgap_top` | `sha256:1912f174…` | `0.30.10` / `0.6.0` | `[]` |
+| `sg13cmos5l-bandgap_core` | `sha256:5a43b8eb…` | `0.30.13` / `0.8.0` | `[]` |
+| `sg13cmos5l-bandgap_amp` | `sha256:5a43b8eb…` | `0.30.13` / `0.8.0` | `[]` |
+| `sg13cmos5l-bandgap_startup` | `sha256:5a43b8eb…` | `0.30.13` / `0.8.0` | `[]` |
+| `sg13cmos5l-bandgap_top` | `sha256:5a43b8eb…` | `0.30.13` / `0.8.0` | `[]` |
+
+(The #252-era rows this table replaced — `1912f174…` on `0.6.0`/`0.5.0+g…`
+for core/amp/top, `5b5309ec…` on `0.3.0` for startup — were the mixed-build
+state #561 step 2 retired: the 2026-11-18 re-mint put all four cells on one
+deck hash and one `klt` build again, and `bandgap_startup`'s long-standing
+"refreshing it is a follow-up" laggard status closed with it. The
+`voltage_domain_warnings` residue below is unchanged by the re-mint.)
 
 So the `44/0` entry is gone from **every** cell's committed extract evidence —
 `bandgap_amp` included, which is the one #174 still had carrying it — while
@@ -2533,7 +3553,13 @@ not a new gap.
 | Report | Status | Engine | nets | devices | pins |
 | --- | --- | --- | --- | --- | --- |
 | `layout/bandgap_top/lvs_report.json` | `mismatch` | `klayout` (curated deck) | — | — | — |
-| `layout/bandgap_top/lvs_report.runset.json` | `mismatch` (810 findings, all error-severity) | `klayout-runset` | layout=253, reference=22, matched=1 | layout=257, reference=33, matched=2 | layout=253, reference=3, matched=0 |
+| `layout/bandgap_top/lvs_report.runset.json` | `mismatch` (#561 step-2 `klt 0.8.0` mint: 808 findings / 808 error-severity; current counts in the note below — the retired `0.9.3.dev663` mint read 808/552: identical findings and device/net counts, the newer build's comparer reclassifies severity) | `klayout-runset` | layout=253, reference=22, matched=1 | layout=257, reference=33, matched=2 | layout=253, reference=3, matched=0 |
+
+**Current mint (#947, 2026-12-26):** `klt 0.10.9` (record 0018), KLayout
+application 0.30.12, the same runset file: `mismatch`, 808 findings /
+**552 error-severity**, with the same net, device and pin counts. The 808/808
+figure in the table and the tool versions below describe the retired
+`0.8.0`-era mint and the original #352 run.
 
 The runset report is the one T1 items 4 and 11 (LVS half) now cite; the
 curated-deck report is kept alongside it, unchanged. Both are `mismatch`, so
@@ -2577,6 +3603,89 @@ root-caused here; fixing the layout is out of scope for #352 and is a follow-up.
 This is a true negative: it shows the T1 item 4 gap is the layout's device
 drawing, not the curated deck's lack of bipolar recognition alone.
 
+### LVS — PDK runset (`klayout-runset`) on `sg13cmos5l-bandgap_top`: the three ports pair; `mismatch` on three independent causes (issue #937)
+
+The same route as the section above, on this port's own top, for the reason
+it exists there: the curated `sg13cmos5l` deck declares no `pnpMPA` class.
+This section's first PDK-runset compare of the CMOS5L top was run for
+#937, which added the three `Metal1.text` (8/25) port texts the runset
+needs (klayout-tools#9438) — until then the runset extracted the top with
+zero pins.
+
+| Report | Status | Engine | nets | devices | pins |
+| --- | --- | --- | --- | --- | --- |
+| `layout/sg13cmos5l-bandgap_top/lvs_report.json` | `mismatch` (curated deck; 16 findings / 14 error-severity) | `klayout` | — | — | — |
+| `layout/sg13cmos5l-bandgap_top/lvs_report.runset.json` | `mismatch` (21 findings / 21 error-severity: 9 `device.unmatched` + 12 `net.unmatched`; before #937's texts the same compare read 24/21 with `counts.pins` 0/3/0) | `klayout-runset` | layout=13, reference=15, matched=5 | layout=17, reference=20, matched=14 | **layout=3, reference=3, matched=3** |
+
+- **Runset**: IHP-Open-PDK `f7bca32694fe` (`sim/pdk-sg13cmos5l.json`),
+  `ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs`, sha256
+  `0d91cb6e4c4aba974ffb07175614c183faab1cb8c6b7fab483e38d3cfcb5df5c`
+  (`provenance.runset.content_hash`; asserted by `--expect-deck-hash`, the
+  file is unmodified). The runset reads net names from `metal1_text =
+  labels(8, 25)` and never joins `metal1_pin` (8/2) to a net.
+- **Tools**: `klt 0.10.9` (PyPI, `uvx --from "klayout-tools==0.10.9" klt` —
+  since #947 also the evidence pin for the rest of this section's reports,
+  record 0018; at #937 it was ahead of the then-current `0.8.0` pin:
+  0.10.9 is the release the sibling port adopted for this same fix
+  (`2AMLogic/sg13cmos5l-bandgap` #36, which verified it carries the
+  native-card conversion for `sg13cmos5l.lvs`, klayout-tools#9448, and the
+  zero-pin disclosure of klayout-tools#9456/#9438)), KLayout application
+  0.30.12 (pip module 0.30.14). The runset's own strict-port mode was on
+  (`provenance.runset.strict_top_port_mode: true`).
+- **Reference**: `sg13cmos5l-bandgap_top.lvs_reference.runset.spice`,
+  generated by `layout/lvs_reference.py` (`pdk="sg13cmos5l-runset"`) from
+  `design/sg13cmos5l/netlist/bandgap_top.spice`: the same flattened card
+  list as the curated reference, each card in the runset's dialect (MOS
+  with `w`/`l`/`ng`/`m`, `pnpMPA` with `a`/`p`/`m` in metres, resistors as
+  3-terminal `R a b sub` cards carrying `w`/`l`/`m`/`b`/`ps` verbatim),
+  wrapped in `.subckt sg13cmos5l_bandgap_top vdd vss vref`.
+- **Reproduce**: from `layout/sg13cmos5l-bandgap_top/`,
+  `klt lvs lvs_request.runset.json --deck-file "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs" --expect-deck-hash sha256:0d91cb6e… --format json -o lvs_report.runset.json`
+  (exit 3), then `klt lvs --check lvs_report.runset.json` (exit 0: the
+  report records no timestamp and re-mints byte-identically). The complete
+  before/after record, its negative control and the attribution below are
+  `measurements/2026-12-top-port-texts/` (`README.md`,
+  `compare_streams.py`, `run_runset_lvs.sh` and the committed reports).
+
+**What the texts fixed.** Under the runset the top now extracts as
+`.SUBCKT sg13cmos5l_bandgap_top vdd vref vss`, and the three pins pair with
+the reference's ports: `counts.pins` 0/3/0 -> 3/3/3, the three
+`pin.unmatched` warnings and the zero-pin disclosure are gone. Against a
+reference with every independent cause below removed, the compare is
+clean except for the ports, and the strict-port check then says exactly
+what it exists to say: the before stream fails with three
+`port.name_mismatch` errors (`Port mismatch '$19' vs. 'VDD'`, `'$16' vs.
+'VREF'`, `'$1' vs. 'VSS'`) after every device (17/17) and net (13/13)
+pairs, and the after stream reaches **`match`**, 3 of 3 pins
+(`measurements/2026-12-top-port-texts/lvs_{before,after}.diag.json`).
+
+**What remains, and why it is not #937's** — three causes that predate the
+texts and read identically on both streams (the runset's
+`compare && flag_missing_ports` short-circuits, so no `port.name_mismatch`
+appears in the committed report either):
+
+1. **No `pnpMPA` is extracted from this layout** (0 against 3 in the
+   reference). The runset's marker is the hole in the collector ring's p+
+   with `nsd_drw` excluded (`bjt_derivations.lvs`, `pnp_exclude`), and the
+   base the n+ left inside it; `draw_pnpmpa`'s explicit `nSD` (7/0) base
+   ring — added by #240 so the *curated* deck sees a well tap — removes the
+   base from its own marker. Probe: erasing the 40 nSD walls of the ten
+   base rings from a copy of the stream makes the census read `pnpMPA 3`.
+2. **The poly-resistor cards are not what the runset measures.** It
+   compares `w l ps b m` exactly and reads `R1 l=38 ps=0.44`, `R2 l=12.05`,
+   `RPU l=42.535 ps=0.54` against cards stating `38.028/0.408`, `12.048`
+   and `42.657/0.412`: the drawn fold follows the PDK convention with the
+   gap #573 put on the 5 nm grid, and the cards predate it. `R1`/`R2` are
+   `device.unmatched` throughout.
+3. **The resistor body terminal.** The schematic puts the three bodies on
+   `sub!`, a local net of each leaf; the layout draws them on the
+   substrate, which the pnpMPA collector rings bring out as `vss`. Stating
+   that tie in the request pairs exactly one more device (`RPU`).
+
+Each is a layout/schematic decision with its own record to write, not a
+label; none was touched here, and `status: "mismatch"` is reported as the
+runset gave it.
+
 ### ERC supply spec — structural power delivery (T1 item 11, issue #225)
 
 `erc-supply-spec.json` (this directory) declares `vdd` and `vss` as
@@ -2595,8 +3704,17 @@ Reproduce (from the repo root):
 
 ```
 klt erc layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds \
-  layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --format json
+  layout/sg13cmos5l-bandgap_top/erc-supply-spec.json --deck sg13cmos5l --format json
 ```
+
+`--deck sg13cmos5l` is required (record 0018): without it `klt` 0.10.9
+cannot measure the isolation layers and reports `erc.supply_short` as
+`inapplicable` (`substrate_isolation_undecidable`). With it,
+`erc.supply_short` and `erc.supply_short.substrate` are both checked, with no
+findings and no inapplicable connectivity check. The deck also stops
+conducting through the poly-resistor bodies, so `gates[]` net names differ
+from earlier reports (`e2,in_p,sns2` is now `in_p,sns2`; `det,vdd` is now
+`det`). The history below describes the deck-less runs.
 
 Committed verdict (`erc_report.json`, re-run by issue #243 against a newer
 `klt 0.6.0`/`klayout 0.30.10` after that issue's `e2`-routing fix changed
@@ -2604,7 +3722,19 @@ this cell's own GDS — same `--check` freshness gate every other regenerated
 report here follows; originally run by issue #233 on `klt
 0.5.0+g32f69f811682`/`klayout 0.30.12`, pinned to the upstream `main` commit
 carrying the four tie fixes since no numbered release past v0.5.0 was tagged
-at the time): the supply-island half of the verdict is unchanged and clean —
+at the time; and re-minted under the `klt 0.8.0` pin by #561 step 2,
+2026-11-18 — verdict unchanged in kind: `status`/`erc_status` both still
+`violations`, the same 10 `erc.missing_tie` findings, supply-island counts
+identical; and re-minted again by #633, 2026-11-21, under the same pin
+after its base-contact repair regenerated this cell's GDS *and* the
+spec's `_comment` (the corrected tie narrative below) — verdict still
+unchanged in kind: `violations`/`violations`, the same 10 `erc.missing_tie`
+findings, supply-island counts identical; and re-minted by #937, 2026-12-21,
+under the same pin on the port-text GDS — verdict unchanged in kind:
+`violations`/`violations`, the same 10 `erc.missing_tie` findings, the same
+coverage, `8/25` joining `erc_coverage.layers_in_stream_without_declaration`
+since the spec's `label_layer` is 8/2): the supply-island half of the
+verdict is unchanged and clean —
 `erc.net_connectivity:["vdd"]` and `["vss"]` are both in
 `erc_coverage.checked` with **zero** findings naming either supply (each
 resolves to exactly one electrical island: no `erc.unconnected_net`, no
@@ -2635,7 +3765,10 @@ the upstream docs use — a bare `tap_layer` is the unfalsifiable form the
 degenerate-tie rule (klayout-tools#2199) rejects). Issue #233's original
 run reported 12 findings — every well failed with *no tap drawn at all*
 (`Activ ∩ nSD ∩ NWell = ∅` on the then-committed GDS). Issue #240
-resolved both of that run's causes geometrically, and the committed
+resolved the two MOS wells geometrically and drew the pnpMPA marker
+rings; issue #633 then drew the contacts those rings were missing (the
+second population's finding is *both* wrong-net and, until #633,
+no-drawn-contact — see its bullet). The committed
 report now reads **10 findings**, all one class:
 
 - **2 floating MOS wells — FIXED** (`draw_well_tap`,
@@ -2647,24 +3780,43 @@ report now reads **10 findings**, all one class:
   the PMOS bodies extract to `vdd` through the drawn tap (the LVS
   consequence is recorded in each cell's own section below: same four
   documented causes, strictly smaller finding counts).
-- **10 pnpMPA wells — geometry drawn, findings structurally
-  unresolvable on this `klt`**: `draw_pnpmpa` now draws an explicit
-  `nSD` ring over each n+ base ring (the one deviation from the PDK
-  PCell's own mask set #240's issue text sanctions), so the tie that was
-  always physically there — to `vss`, via the base `Metal1` ring — is
-  visible to any marker-keyed derivation. The findings remain because a
-  `ties[]` declaration names ONE net and `klt erc` evaluates every
-  declared tie against **every** `well_layer` island: a well whose
-  correct tie is `vss` can never satisfy a `net: "vdd"` tie, and the
-  symmetric declarations all fail too (verified empirically on this
-  stream: 10 findings with the single honest tie, 12 with a second
+- **10 pnpMPA wells — tie now physically drawn (#633), findings
+  structurally unresolvable on this `klt`**: this one took two issues,
+  and the first fixed only half of it. #240 drew the explicit `nSD` ring
+  over each n+ base ring (the one deviation from the PDK PCell's own mask
+  set #240's issue text sanctions) — which made the tap *region* visible
+  to marker-keyed derivations, but **no physical tie existed as drawn**:
+  the 0.29 µm ring wall was 0.01 µm below `cont_array`'s single-cut
+  minimum (`Cnt_a + 2·Cnt_c` = 0.30 µm), so its fit guard silently drew
+  zero contacts and the base `Activ` ring never touched its `Metal1`
+  ring. #633's census measured exactly that on the pre-fix stream (0
+  cuts on the nSD-marked base ring of all 10 wells; the ten
+  `erc.missing_tie` findings were correct on both counts — the
+  `net: "vdd"` declaration names the wrong net for this population
+  *and* no drawn contact sat under the tie boolean). **#633 drew the tie**
+  by widening the wall outward to 0.30 µm and reserving both bottom
+  corners for the horizontal contact row. On the regenerated core and
+  top GDS, each of the ten bases has 24 raw 0.16 µm square cuts, with
+  minimum edge spacing of 0.18 µm, at least 0.07 µm of active enclosure
+  and 0.05 µm of Metal1 cover. The collector uses the same corner rule
+  and has 48 cuts per ring. Run `python3 layout/test_sg13cmos5l_pnp_contacts.py`
+  with KLayout 0.30.13 to check both streams. On the top, the 27 `vss`
+  labels span four Metal1 polygons joined through contacted GatPoly into
+  one electrical island. Every base cut lands on that island. Both MOS taps
+  reach `vdd`, and the emitter islands `sns1`, `e2` and `e3` are distinct
+  from each other and from `vss`. The findings
+  remain because a `ties[]` declaration names ONE net and `klt erc`
+  evaluates every declared tie against **every** `well_layer` island: a
+  well whose correct tie is `vss` can never satisfy a `net: "vdd"` tie,
+  and the symmetric declarations all fail too (verified empirically on
+  this stream: 10 findings with the single honest tie, 12 with a second
   `net: "vss"` tie added — each population fails the other's — and 11
   with `tap_boxes` narrowing, which only changes the message). Each of
   the ten residual findings is individually justified by its own bbox:
-  every one is a pnpMPA well whose drawn, nSD-marked base-ring tap
-  verifiably reaches `vss`, the net the schematic ties that well to.
-  Expressing "this well population ties to `vss`, that one to `vdd`"
-  needs an upstream capability — filed as
+  every one is a pnpMPA well whose drawn, nSD-marked, #633-contacted
+  base-ring tie verifiably reaches `vss`, the net the schematic ties
+  that well to. Expressing "this well population ties to `vss`, that
+  one to `vdd`" needs an upstream capability — filed as
   [klayout-tools#2354](https://github.com/2AMLogic/klayout-tools/issues/2354)
   (the well-side, two-net analogue of the substrate-half gap #2255
   already tracks).
@@ -2679,23 +3831,25 @@ signoff job derives precisely `check_failed` from it (ERC findings + the
 unmet LVS half), which is the honest machine-graded state. The remaining
 well-tie evidence on record:
 
-- **PG pin labels in the merged GDS** — all 8 `vdd` and all 27 `vss`
-  `Metal1.pin` (8/2) texts land on the single supply island this very run
-  verified, including every leaf cell's own boundary port.
+- **PG pin labels in the merged GDS** — all 10 `vdd` and all 27 `vss`
+  `Metal1.pin` (8/2) texts reach their respective supply islands, including
+  every leaf cell's boundary port.
 - **Device-aware extraction** — this cell's committed
-  `extract_report.json` (curated `sg13cmos5l` deck) extracts a net named
-  `vdd` (pin, 7 attached device terminals) and a net named `vss` (pin, 15
-  attached device terminals): the rails reach real device taps through
-  drawn `Activ`/`nSD`/`pSD` contact geometry, not just labels.
+  `extract_report.json` (curated `sg13cmos5l` deck, #633 re-mint) extracts
+  a net named `vdd` (pin, 15 attached device terminals) and a net named
+  `vss` (pin, 15 attached device terminals): the rails reach real device
+  taps through drawn `Activ`/`nSD`/`pSD` contact geometry, not just
+  labels.
 - **The substrate half is undeclarable, not forgotten** — this block sits
   in native p-substrate with no drawn p-well/tub layer, and `klt erc`'s
   `ties[]` requires drawn well-layer geometry, so a substrate tie cannot
   be declared at all (open upstream as
   [klayout-tools#2255](https://github.com/2AMLogic/klayout-tools/issues/2255)).
-  The real substrate ties on record, counted on the committed GDS: the
-  ten pnpMPA collector rings — pSD-covered `Activ` outside every `NWell`
-  (the deck's own `tap_pplus` shape), each contacted up to a
-  `vss`-labelled Metal1 ring (10 polygons, 75.74 um^2 total).
+  The real substrate ties on record, re-counted unchanged on the
+  #633-regenerated GDS: the ten pnpMPA collector rings — pSD-covered
+  `Activ` outside every `NWell` (the deck's own `tap_pplus` shape), each
+  contacted up to a `vss`-labelled Metal1 ring (10 polygons,
+  75.74 um^2 total).
 - **No LVS `net_correspondence` evidence exists yet** — the ladder's
   Analog column additionally requires item 4's own LVS report to have
   carried the supply nets in its `net_correspondence`, and this cell's
@@ -2713,16 +3867,10 @@ unexpressible-tap disclosure (klayout-tools#2240, #2234, #2264's
 #225 to omit `ties[]` is gone — verified here by the byte-identical
 `gates[]`/nets findings above.
 
-One gate island in the report deserves a note so it is not misread as a
-short: `gates[]` contains an island whose expanded name is `det,vdd`. That
-is correct by design at this model's layer granularity — `XRPU vdd det`
-(the startup pull-up) is drawn as an `rhigh` poly resistor whose body is
-`GatPoly`, so the ERC wire model (no device recognition, per its Phase 1a
-posture) correctly sees the rail, the resistor body, and the `det` gates
-as one connected region. Electrically it is a 1.4 mm resistive poly run,
-not a short; the general false-short shape is already filed upstream as
-klayout-tools#2183 and the device-body carve-out (klayout-tools#2205)
-will express it properly on an upgraded `klt`.
+The deck-less reports named one gate island `det,vdd`: without device
+recognition, the `rhigh` body of `XRPU vdd det` (the startup pull-up) joined
+the rail to the `det` gates as `GatPoly` wire. With `--deck sg13cmos5l` the
+resistor body is no longer conducted through, and the island reads `det`.
 
 ## SG13CMOS5L layer numbers
 
@@ -2739,6 +3887,7 @@ from the SG13G2 table above and not assumed identical to it:
 | `nSD.drawing` | 7/0 | n+ implant: `rhigh` body marker (startup), the well taps' `Activ` cover (#240), the pnpMPA base-ring marker (#240), the tie declaration's `tap_requires` |
 | `Metal1.drawing` | 8/0 | all routing |
 | `Metal1.pin` | 8/2 | **net names** (`EXTRACTION_DECK.metal_labels`) |
+| `Metal1.text` | 8/25 | the top's three **port names** for the PDK's own LVS runset (`metal1_text = labels(8, 25)`); the curated deck reads nothing from it (issue #937) |
 | `pSD.drawing` | 14/0 | p+ implant (PMOS S/D, PNP emitter + collector ring, `rppd` body) |
 | `SalBlock.drawing` | 28/0 | `rppd` silicide block |
 | `NWell.drawing` | 31/0 | PMOS well, PNP base |
@@ -2753,7 +3902,13 @@ port**: this deck reads net names from `Metal1.pin` (8/2) and well names from
 `NWell.pin` (31/2), where the `sg13g2` deck reads `Metal1.text`/`Metal2.text`
 (8/25, 10/25) and declares no well label at all. Labelling the SG13G2 layers
 here would leave every net anonymous — the same class of mistake issue #20
-already made once in the other direction.
+already made once in the other direction. The reverse bites the PDK's own
+LVS runset, which reads net names from `Metal1.text` (8/25) and nothing
+from (8, 2): a top named on (8, 2) alone extracts there with zero pins
+(issue #937, klayout-tools#9438). That is why the assembly's three external
+ports — and only those — are named on both layers (`Builder.port_label`);
+every leaf-internal net name stays on (8, 2), which is what the curated
+deck and every committed report in this section read.
 
 Device geometry is likewise read from CMOS5L's **own** PyCell sources
 (`libs.tech/klayout/python/sg13cmos5l_pycell_lib/ihp/{pmosHV,nmosHV,pnpMPA,rppd,rhigh}_code.py`)
@@ -2764,9 +3919,9 @@ and its own `sg13cmos5l_tech.json` `techParams` table, cited per constant in
 
 | Cell | Report | Status | Deck (content hash) |
 | --- | --- | --- | --- |
-| `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:9a4e18f2fd7a…` |
-| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:9a4e18f2fd7a…` |
-| `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:9a4e18f2fd7a…` |
+| `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint; #633 re-mint on the base-contact-repair GDS — still `clean`/0) |
+| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint) |
+| `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint) |
 
 Reproduce: `klt drc --check layout/sg13cmos5l-bandgap_<cell>/drc_report.json`
 (or `--rerun` for a full re-check). All three cells were checked against the
@@ -2809,14 +3964,17 @@ two gate rectangles merge into one plain rectangle with no junction at all.
 
 | Cell | Report | Status | Engine |
 | --- | --- | --- | --- |
-| `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/lvs_report.json` | `mismatch` (24 findings, 23 error-severity) | `klayout` (`klayout.db.NetlistComparer`) |
-| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | `mismatch` (8 findings, 7 error-severity) | `klayout` (`klayout.db.NetlistComparer`) |
-| `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/lvs_report.json` | `mismatch` (17 findings, 15 error-severity) | `klayout` (`klayout.db.NetlistComparer`) |
+| `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (25 findings, 23 error-severity — re-minted under the same pin on the PDK-convention fold; `R1`/`R2` extract at `L = area/W`, 642.6 / 82.3 um against the schematic's 647 / 85.1, and leave candidate pairing: `device.unmatched` 8 → 10, klayout-tools#9428; matched counts unchanged at 0/8 and 2/8). Pre-#907: `mismatch` (23 findings, 21 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.6.0` mint read 24/23 with identical matched counts) | `klayout` (`klayout.db.NetlistComparer`) |
+| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | `mismatch` (8 findings, 7 error-severity — unchanged by the #561 step-2 `klt 0.8.0` re-mint, same categories) | `klayout` (`klayout.db.NetlistComparer`) |
+| `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (18 findings, 15 error-severity — re-minted under the same pin on the PDK-convention fold; `RPU` extracts at `L = area/W`, 1407.86 um against the schematic's 1411.3, and leaves candidate pairing: `device.unmatched` 3 → 4, klayout-tools#9428; matched counts unchanged at 0/3 and 0/5). Pre-#907: `mismatch` (17 findings, 14 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.3.0` mint read 17/15: one `device.unmatched` became a `device.geometry_not_compared` warning, matched counts identical) | `klayout` (`klayout.db.NetlistComparer`) |
 
 ```
 bandgap_core     nets: layout=8   reference=8  matched=2
                  devices: layout=5   reference=8  matched=0
-                 device.unmatched 10, net.unmatched 12, topology 2
+                 device.unmatched 8, net.unmatched 12, topology 2 (+1 error
+                 +1 warning vs the 0.6.0 mint's categories above: 10
+                 device.unmatched became 8 + 1 device.geometry_not_compared
+                 warning under the 0.8.0 comparer, #561 step 2)
 
 bandgap_amp      nets: layout=10  reference=9  matched=4
                  devices: layout=9   reference=9  matched=5
@@ -2825,8 +3983,8 @@ bandgap_amp      nets: layout=10  reference=9  matched=4
 
 bandgap_startup  nets: layout=6   reference=5  matched=0
                  devices: layout=3   reference=3  matched=0
-                 device.body_unverified 1, device.unmatched 4,
-                 net.unmatched 11, topology 1
+                 device.body_unverified 1, device.geometry_not_compared 1,
+                 device.unmatched 3, net.unmatched 11, topology 1
 ```
 
 Reproduce: `klt lvs lvs_request.json` from
@@ -3206,64 +4364,111 @@ on this cell therefore remains expected;
 the check that it is *only* the underpass is that `merged_net_labels` is
 empty and `klt lvs` finds no `net.merged` between two schematic nets.
 
-## SG13CMOS5L: Post-layout parasitic extraction (issue #84)
+## SG13CMOS5L: Post-layout parasitic extraction (issues #84, #480)
 
 Per issue #84's own dependency text, LVS's `mismatch` status above (fully
 attributed to the same four causes every leaf cell already carries) is the
 allowed extraction input, same convention issue #14 established for the
-SG13G2 side. **Device-level extraction succeeded, cleanly, against the
-assembled top cell**:
+SG13G2 side. **Parasitic extraction succeeds against the assembled top
+cell** — regenerated under the section's evidence-standard pin in issue #480
+(operator ruling 2026-11-23); that pin already carried the upstream fix
+(klayout-tools#1440), the earlier plain-extraction bytes simply predated a
+re-check of the section's stale "fails outright" narrative:
 
 ```bash
 cd layout/sg13cmos5l-bandgap_top
-klt extract --deck sg13cmos5l sg13cmos5l-bandgap_top.gds \
+klt extract --deck sg13cmos5l --parasitics sg13cmos5l-bandgap_top.gds \
   -o sg13cmos5l-bandgap_top.pex.spice --format json > pex_extract_report.json
 ```
 
-`status: "extracted"`, no errors, `device_count: 14` (`device_counts:
-{"nfet": 6, "pfet": 8}`, matching "Cell: `sg13cmos5l-bandgap_top`"'s own
-device-count accounting above). `sg13cmos5l-bandgap_top.pex.spice` and its
-`pex_extract_report.json` companion are committed as read-only extraction
-artifacts — see
+run via `uvx --from "klayout-tools==0.10.9"` (the current pin, record 0018).
+**#947 (2026-12-26) re-minted this pair under it:** `netlist_sha256` is
+`16697efc…` and `R2` reads `L=85.143243U` (0.8.0 gives `c68b7fe8…` and
+82.3 µm, so do not regenerate under the old pin). The rest of this paragraph
+describes the earlier 0.8.0 mints, which the committed `sim/` records were
+transcribed from. Under the DR-0016 pin, the then-committed
+report recorded `provenance.klt_version 0.8.0` and the same deck
+`content_hash sha256:5a43b8eb…` every #561-step-2/#633 mint in this section
+carries, so the verdict stays same-deck comparable). **Engine-version
+disclosure:** the committed report records `provenance.klayout_version
+0.30.14`, whereas every other `klayout_version` committed under `layout/**`
+(including this section's own evidence-standard text above) is `0.30.13`.
+`klayout-tools==0.8.0` does not pin its KLayout runtime, so a fresh
+`uvx --from "klayout-tools==0.8.0"` resolves whatever KLayout is current
+(0.30.14 at regeneration time); the klt pin plus deck `content_hash` therefore
+fixes the tool and deck but not the extraction engine, and these bytes are
+not guaranteed byte-reproducible across time (filed upstream as
+[klayout-tools#7824](https://github.com/2AMLogic/klayout-tools/issues/7824); see
+the last row of [Tooling friction filed
+upstream](#tooling-friction-filed-upstream)). (Re-derived independently under
+the same pin: byte-identical.) **#937 (2026-12-21) re-minted this pair on
+the port-text GDS under the same pin:** `sg13cmos5l-bandgap_top.pex.spice`
+is byte-identical to its predecessor (`netlist_sha256 c68b7fe8…` unchanged —
+the curated deck reads nothing from the three `Metal1.text` (8/25) port
+texts), so every `sim/` record transcribed from it still describes the
+committed netlist; the report differs only in `provenance.input.content_hash`,
+`timing`, and `ignored_layers`/`warnings`, which now list `8/25` with its 3
+texts beside `63/0`. `status: "extracted"`,
+no errors, `device_count: 17` (`device_counts: {"nfet": 6, "pfet": 8,
+"rhigh": 1, "rppd": 2}`, matching "Cell: `sg13cmos5l-bandgap_top`"'s own
+device-count accounting above — the stale count of `14` this paragraph
+carried before #480 predated the #177/#243 re-extraction and had never been
+refreshed). The netlist is 229 lines carrying **79 R/C device lines**
+(`grep -ciE '^[rc]'`): 65 lumped star wire resistors (`R<net>_tN` cards),
+13 net-to-substrate capacitors, and the 1 TΩ `Rvsubs_dctie` substrate DC
+tie — the same parasitic model shape the SG13G2 `.pex.spice` headers
+document (lumped single-R-per-net star, quasi-static, vertical-overlap
+coupling only). Reported totals: 835.0669 Ω summed wire resistance,
+272.6214 fF summed capacitance, zero coupling capacitors (`cc_count: 0` —
+no `--critical-net` was named). Determinism, checked: two consecutive runs
+under the pin produce a byte-identical netlist (sha256
+`df3f763ccc42574c1cc28581a67081b701a9f0c35018e057f66df96032fee66f`,
+recorded as the report's own `netlist_sha256`; the JSON report differs
+between runs only in its `timing` block).
+`sg13cmos5l-bandgap_top.pex.spice` and its `pex_extract_report.json`
+companion are committed as read-only extraction artifacts — see
 `sim/sg13cmos5l-closed-loop-startup-pex/README.md` for the full account of
 what this extraction does and does not model, and the resulting PVT-sweep
 evidence under `sim/`.
 
-**`--parasitics` does not work for this deck — found and filed this
-pass, not silently worked around.** The obvious next command,
-
-```bash
-klt extract --deck sg13cmos5l --parasitics sg13cmos5l-bandgap_top.gds \
-  -o sg13cmos5l-bandgap_top.pex.spice --format json
-```
-
-fails outright: `{"error": {"message": "unknown deck 'sg13cmos5l'
+**History: `--parasitics` used to fail outright for this deck — found and
+filed that pass, not silently worked around (issue #84).** The original mint
+of this pair ran the plain extraction because the obvious next command
+failed outright: `{"error": {"message": "unknown deck 'sg13cmos5l'
 (available: gf180mcu, sg13g2, sky130)"}}`, exit 1 — even though `klt deck
-info --deck sg13cmos5l` reports the deck installed and `klt extract --deck
-sg13cmos5l` (no `--parasitics`) succeeds normally, as above. Root cause,
-traced directly in the installed package source:
-`klayout_tools.decks.__init__._parasitics_registry()` hardcodes its deck
-import/dict to three decks (`sky130`, `gf180mcu`, `sg13g2`) and never
-imports `sg13cmos5l` — every *other* per-deck lookup table in that same
-file (the extraction-deck registry, the layer-name table, the
-unmodelled-voltage-marker list, the nominal-DBU table) already includes
-`sg13cmos5l`; only this one function's import list was never updated when
-`decks/sg13cmos5l.py` was added. This directly contradicts that module's
-own comment above its `PARASITICS = ParasiticsDeck()` declaration, which
-documents `--parasitics` against `sg13cmos5l` as intended to succeed today
-(reporting zero R/C for every net, the same graceful degradation any deck
-with no curated sheet-resistance table gets) — not fail outright. Filed
-generically, per `CLAUDE.md`'s friction protocol, as
+info --deck sg13cmos5l` reported the deck installed and the plain
+extraction succeeded. Root cause, traced directly in the installed package
+source: `klayout_tools.decks.__init__._parasitics_registry()` hardcoded its
+deck import/dict to three decks (`sky130`, `gf180mcu`, `sg13g2`) and never
+imported `sg13cmos5l` — every *other* per-deck lookup table in that same
+file already included it. Filed generically, per `CLAUDE.md`'s friction
+protocol, as
 [klayout-tools#1440](https://github.com/2AMLogic/klayout-tools/issues/1440)
-— distinct from (and found on top of) the already-filed device-class gaps
-below, since even a fixed registry would still report zero R/C for this
-starter deck (no coefficient table exists yet), so this pass used the
-plain (working) extraction mode above rather than block on the registry
-fix. Consequence: `sim/sg13cmos5l-closed-loop-startup-pex/` (issue #84)
-extracts real device geometry (`w`/`l`/`as`/`ad`/`ps`/`pd`) but models zero
-wire (metal) parasitics — a materially weaker claim than the SG13G2 PEX
-pair's own wire-RC-inclusive evidence (issue #37). See that experiment's
-README for the full disclosure.
+— **closed/completed upstream 2026-09-19**; the `klayout-tools==0.8.0` pin
+(released 2026-10-24) carries the fix, which is what the regeneration above
+ran under. Consequence of that history: `sim/sg13cmos5l-closed-loop-startup-pex/`
+(issue #84) was minted against the pre-#480 plain-extraction bytes — its
+records extract real device geometry (`w`/`l`/`as`/`ad`/`ps`/`pd`) but
+model zero wire (metal) parasitics, a materially weaker claim than the
+SG13G2 PEX pair's own wire-RC-inclusive evidence (issue #37). That
+experiment's testbench is hand-transcribed geometry with no
+extraction-source binding, so re-running it against the parasitic-bearing
+netlist is template work plus a multi-corner PVT sweep — split out of #480
+as its own tracker, #698 (see that experiment's README for the full
+disclosure; `sim/` evidence is append-only and is not edited by #480).
+
+**Post-regeneration duplication re-assessment (#480's ruling, step two).**
+The cell's two extraction pairs are now legitimately distinct, and both
+stay: `sg13cmos5l-bandgap_top.extracted.spice` + `extract_report.json` are
+the plain device extraction the uniform seven-file convention above
+mandates for every cell in this section, and
+`sg13cmos5l-bandgap_top.pex.spice` + `pex_extract_report.json` are the
+parasitic extraction of that same GDS. Before #480 the two netlists were
+byte-identical — the `pex`-named pair was a plain extraction wearing the
+name, because `--parasitics` could not run — so the duplication was a
+symptom of klayout-tools#1440, and it dissolves with the regeneration: no
+cited evidence is deleted, and the seven-file convention survives
+untouched.
 
 ## Reference netlist
 
@@ -3279,7 +4484,10 @@ form `klt lvs` requires. Two things it does that the SG13G2 path did not need:
 - **`rppd`'s value uses CMOS5L's own symbol formula**
   (`libs.tech/xschem/sg13cmos5l_pr/rppd.sym`'s `value=` expression: a
   `70 µΩ·m` end term plus 260 Ω/sq over the width-corrected `w + 6 nm`),
-  rather than the flat sheet approximation the SG13G2 path uses. Worth
+  rather than the flat sheet approximation the SG13G2 path used at the
+  time (the SG13G2 path evaluates its own PDK's symbol formula since
+  #563/#561 — the constants here and there are identical, same IHP
+  resistor family). Worth
   keeping separate: CMOS5L's `techParams` carries **two** sheet values
   (`rppd_rspec = 250.0`, `rppdG2_rspec = 260.0`) and it is the symbol, not
   the bare `rspec`, that says which one the schematic's own annotated value
@@ -3332,9 +4540,10 @@ generically against the tool, not worked around in this repo. The status
 column was re-checked live for issue #174 rather than left as filed —
 several of these have since been fixed upstream, and the LVS narratives
 above are written against what the deck does *today*, not what it did when
-each issue was filed:
+each issue was filed (the #1440 and #7824 rows' statuses were re-checked live in
+issue #480 / #700):
 
-| Gap | Upstream issue | Status (re-checked, issue #174) |
+| Gap | Upstream issue | Status (re-checked, issues #174/#480) |
 |---|---|---|
 | No well/substrate tap layers in the `sg13cmos5l` deck | [klayout-tools#1414](https://github.com/2AMLogic/klayout-tools/issues/1414) | **closed/completed** — deck declares `tap_nplus`/`tap_pplus`; this design still draws no tie |
 | No poly-resistor recognition; unmodelled body shorts its terminals | [klayout-tools#1415](https://github.com/2AMLogic/klayout-tools/issues/1415) | **closed/completed** — `rppd`/`rhigh` now extracted as real devices; they still do not pair here |
@@ -3342,7 +4551,8 @@ each issue was filed:
 | Only `Metal1` modelled, no via — forces planar single-metal layout | [klayout-tools#1417](https://github.com/2AMLogic/klayout-tools/issues/1417) | **closed/completed** — deck now declares `Metal2`–`TopMetal1` + vias |
 | `sg13cmos5l` missing from `--deck` help text and from `drc.md`/`lvs.md`/`pdk.md` | [klayout-tools#1418](https://github.com/2AMLogic/klayout-tools/issues/1418) | **closed/completed** |
 | An intentional poly underpass is reported as an unmodelled resistor body, with no way to annotate it | [klayout-tools#1425](https://github.com/2AMLogic/klayout-tools/issues/1425) (issue #74) | **closed/completed** — an `ExtractionDeck.poly_interconnect` annotation layer now exists, but `sg13cmos5l` declares none, so the behaviour here is unchanged |
-| `--parasitics` fails outright for `sg13cmos5l` (`_parasitics_registry()` never registers this deck) | [klayout-tools#1440](https://github.com/2AMLogic/klayout-tools/issues/1440) (issue #84) | open |
+| `--parasitics` fails outright for `sg13cmos5l` (`_parasitics_registry()` never registers this deck) | [klayout-tools#1440](https://github.com/2AMLogic/klayout-tools/issues/1440) (issue #84) | **closed/completed** (2026-09-19) — the `klt 0.8.0` pin carries the fix, and #480 regenerated the top's `.pex.spice` with real wire R/C under it |
+| A pinned `klayout-tools` release does not pin its KLayout runtime (`klayout>=0.30`, no upper bound), so evidence produced under the pin is not byte-reproducible over time | [klayout-tools#7824](https://github.com/2AMLogic/klayout-tools/issues/7824) (issue #480 / PR #699) | **closed/completed** (2026-11-24) — upstream now warns on an engine mismatch in `klt extract` and documents replaying a report with its recorded engine; this repo's pin is unchanged (DR-0016) and the committed `klayout_version` values still differ, as disclosed in the ["Engine-version disclosure" paragraph](#sg13cmos5l-post-layout-parasitic-extraction-issues-84-480) of the PEX section |
 
 Bipolar (`pnpMPA`) recognition is deliberately **not** re-filed: see cause 1
 above — it is the same source file, and the same finding, klayout-tools#1242
@@ -3359,11 +4569,11 @@ above), so nothing further is owed upstream on this cause; the residual
 `vsubs`/anonymous-well bodies in these reports are now this repo's own
 missing tie geometry, tracked here rather than as an upstream gap.
 
-## What this layout is / is not
+## What this layout is / is not (SG13CMOS5L)
 
-Everything the SG13G2 section's "What this layout is / is not" says applies
-here too (simplified representative footprints, not PCell-exact stacks;
-no guard rings, fill or seal ring;
+Everything the SG13G2 section's "What this layout is / is not (SG13G2)" says
+applies here too (simplified representative footprints, not PCell-exact
+stacks; no guard rings, fill or seal ring;
 no analog matching structures — no common-centroid mirror interdigitation, no
 dummy devices). Two CMOS5L-specific additions:
 

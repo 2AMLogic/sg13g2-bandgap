@@ -1,0 +1,69 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- `klt sim` request template for closed-loop-vref-boxtc-trim's `.op` GRID (issue #229; converted to `klt sim` by issue #973, split from #946).",
+    "One `.op` per (process, supply, temperature, trim code). The code rides `corners.params.trim_code` (a top-level `.param` in the body; klayout-tools #3035) and the temperature rides `corners.temperature_c` natively inside a seed-temperature variant. The supply and the `.nodeset` seeds are baked into a per-(process, supply, seed temperature) body variant, exactly as sim/trim-coverage bakes them, because the seeds differ per variant (the legacy bench's nearest-seeded-temperature mapping: -20/-40 and 0 from the -40 C seed, 50 from the 27 C seed, 75/100/125 from the 125 C seed).",
+    "The runner image's single models.lib carries one process per request (klayout-tools#2668), so --batch writes one request per (process, supply, seed temperature): 45 for the +/-1-code band {127, 128, 129} on the full corner x supply grid and 9 for the far codes {0, 64, 192, 255} on {typ, bcs, wcs} x 3.30 V -- 54 requests, 456 points. sim/harness/boxtc_trim_klt.py writes them.",
+    "Measurements are `expr` figures (an operating point has no `.meas` search); values arrive as `print` output at ngspice's default precision. dvsns_v and the closed-loop verdict are formed by sim/harness/boxtc_trim_klt.py from the reported operands, the same practice the committed records use."
+  ],
+  "engine": "ngspice",
+  "netlist": "@@BODY@@",
+  "netlist_source": "schematic",
+  "models": {
+    "lib": "@@CORNER_BUNDLE@@"
+  },
+  "corners": {
+    "process": [
+      "typ"
+    ],
+    "temperature_c": [
+      -40,
+      -20,
+      0
+    ],
+    "params": {
+      "trim_code": [
+        127,
+        128,
+        129
+      ]
+    }
+  },
+  "analysis": {
+    "kind": "op",
+    "args": ""
+  },
+  "measurements": [
+    {
+      "name": "fb_v",
+      "expr": "v(fb)"
+    },
+    {
+      "name": "sns1_v",
+      "expr": "v(sns1)"
+    },
+    {
+      "name": "sns2_v",
+      "expr": "v(sns2)"
+    },
+    {
+      "name": "vref_v",
+      "expr": "v(vref)"
+    },
+    {
+      "name": "det_v",
+      "expr": "v(det)"
+    },
+    {
+      "name": "vbeq3_v",
+      "expr": "v(cb3)"
+    },
+    {
+      "name": "i_mkfb_a",
+      "expr": "i(vmkfb)"
+    }
+  ],
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true
+  }
+}

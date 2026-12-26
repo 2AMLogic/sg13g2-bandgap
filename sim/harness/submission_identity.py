@@ -82,6 +82,23 @@ def snapshot_dir(report: Path) -> Path:
     return report.with_name(report.stem + ".submitted")
 
 
+def require_submitted_as_bound(report: Path, sid: str, body_name: str, binding: dict, *,
+                                tool: str, binding_file: str) -> None:
+    """The shard's submission identity (#332) must name the bound request, body
+    and seed record."""
+    want = binding["shards"].get(sid)
+    side = sidecar_path(report)
+    if want is None or not side.is_file():
+        raise SystemExit(f"{tool}: {sid}: no bound submission identity ({side.name})")
+    ident = json.loads(side.read_text(encoding="utf-8"))
+    got = (ident.get("request_sha256"), (ident.get("closure") or {}).get(body_name),
+           (ident.get("extras") or {}).get(binding["seed_name"]))
+    if got != (want["request_sha256"], want["body_sha256"], binding["seed_sha256"]):
+        raise SystemExit(
+            f"{tool}: {sid}: the submitted request/body/seed are not the ones "
+            f"{binding_file} binds -- the work directory was re-prepared after submission")
+
+
 def _walk_includes(path: Path, root: Path, closure: dict[str, str], external: set[str]) -> None:
     rel = os.path.relpath(path, root)
     if rel in closure:

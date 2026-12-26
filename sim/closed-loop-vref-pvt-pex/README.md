@@ -129,10 +129,12 @@ simulation.
   c_count: 13, cc_count: 22` (`total_resistance_ohm: 869.74`,
   `total_capacitance_ff: 261.13`) — the largest wire-parasitic set of any
   experiment in this tree, being the whole block rather than one leaf cell.
-  Every card is spliced into
-  `testbench/tb_closed_loop_vref_pex.spice.tmpl` verbatim (after the
-  merged-net-label rename below), wired through the same per-terminal hub
-  node names the extraction itself uses.
+  Every card was once hand-spliced into the legacy hand-transcribed
+  closed-loop Vref PEX template (removed in #727; recoverable from git
+  history). It is now generated from the committed extraction on every run
+  by `sim/tools/gen_pex_netlist_body.py` (after the merged-net-label rename
+  below), wired through the same per-terminal hub node names the extraction
+  itself uses.
 - **Merged-net labels, named explicitly.** `pex_extract_report.json` reports
   three top-level pins as merged labels — `FB|OUT` (10 device terminals),
   `IN_N|SNS1` (3), `IN_P|SNS2` (4) — because `design/bandgap_top.sch` ties
@@ -188,9 +190,9 @@ What changed about how this experiment's evidence is minted:
   netlists on every run (hub tags read off each device card, the merged
   tap net renamed to `tn0`, the 255 ladder units under their `XRU<n>`
   names for D2, the three subckts are flattened through the design netlist's own instance lines, and the `FB|OUT`/`IN_N|SNS1`/`IN_P|SNS2` merged label nets are renamed to their schematic names `fb`/`sns1`/`sns2`). The hand-transcribed
-  `testbench/*.spice.tmpl` files remain for history; the bench body
-  (`testbench/*.body.spice.tmpl`) now carries only fixtures and includes
-  the generated DUT.
+  `testbench/*.spice.tmpl` files were removed in #727 and remain in git
+  history only; the bench body (`testbench/*.body.spice.tmpl`) now carries
+  only fixtures and includes the generated DUT.
 - **The grid runs as per-process x supply `klt sim --backend batch` requests**
   (one fleet job each), merged deterministically
   (`sim/harness/merge_batch_shards.py`) before the adapter mints one
@@ -230,19 +232,14 @@ If re-running, confirm `pex_extract_report.json`'s `provenance.klt_version`
 and `parasitics.r_count`/`c_count`/`cc_count` still match the values quoted
 above before trusting a refreshed template — same staleness caveat every
 other PEX experiment's README in this tree carries. If the extraction
-changes, regenerate this template's device cards and wire-parasitics block
-from the new file with:
-
-```bash
-python3 sim/tools/dump_pex_wire_parasitics.py --devices-only layout/bandgap_top/bandgap_top.pex.spice
-python3 sim/tools/dump_pex_wire_parasitics.py --wires-only layout/bandgap_top/bandgap_top.pex.spice
-```
-
-then reapply the `FB|OUT`/`IN_N|SNS1`/`IN_P|SNS2` -> `fb`/`sns1`/`sns2`
-rename and the per-device `ng=1`/`m=1`/`b=0` restoration the template's own
-header documents (both hand steps — the dump tool intentionally does not
-try to infer testbench-specific re-encoding decisions, see its own module
-docstring).
+changes, no template edit is needed: the runner regenerates the DUT body
+from the refreshed extraction on every run, with
+`python3 sim/tools/gen_pex_netlist_body.py --cell top -o pex_body.inc`
+(see `pex_vref_main` in `sim/harness/pex_vref_runner.sh`), so the device
+cards, wire-parasitic block, node renames and device parameters all flow
+through from the new file. The hand-splice procedure (dump tool, rename,
+`ng=1`/`m=1`/`b=0` restoration) belonged to the retired hand-transcribed
+template and no longer applies.
 
 Then:
 

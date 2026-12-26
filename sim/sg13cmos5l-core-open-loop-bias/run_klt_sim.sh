@@ -25,14 +25,19 @@ EXP="sg13cmos5l-core-open-loop-bias"
 STEM="sg13cmos5l_core_open_loop_bias"
 KIND="core-open-loop"
 FAMILIES="pnp,mos,res"
-# Sanity anchors: newest committed legacy record's typ/27C/3.30V row. The
-# tolerances absorb the klt-vs-legacy measurement path (6 s.f. `.meas`,
-# transient-vs-op, a newer PDK pin), not a design change: a point farther off
-# means the bench, not the PDK, is wrong, and no grid is dispatched.
+# Sanity anchors: newest committed record's typ/27C/3.30V row (#917:
+# records/20261210-015529-73c71972.csv, the gate's own corner on the
+# installed target pin). The tolerances absorb the measurement path (6 s.f.
+# `.meas`, transient-vs-op), NOT a design change and NOT a PDK pin change:
+# the legacy row this replaces (94869af, historical pin) is 0.3 % off in
+# r1_ohm because the target pin draws rppd with weff=w instead of w+0.006u.
+# A point farther off means the bench or the PDK pin moved -- compare the
+# installed .pdk-store.json version with the record's, then re-stamp from a
+# new record (README, "Re-stamping the anchors"); never widen a tolerance.
 ANCHORS=(
-  "vref_v=1.204891:0.001"       # records/20260829-085010-94869af.csv
-  "dveb_ptat_v=0.0553653:0.0005"
-  "r1_ohm=83643.6:100"
+  "vref_v=1.20615:0.001"        # records/20261210-015529-73c71972.csv
+  "dveb_ptat_v=0.0553654:0.0005"
+  "r1_ohm=83893.7:100"
 )
 
 cmos5l_main "$@"

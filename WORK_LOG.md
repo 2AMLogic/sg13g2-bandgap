@@ -6,6 +6,563 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 <!-- Maintained automatically by the Guide triage agent. Manual edits are fine but may be overwritten. -->
 
+## Archives
+
+- [2026-10](work_log/WORK_LOG_2026-10.md)
+- [2026-09](work_log/WORK_LOG_2026-09.md)
+
+## Entries
+
+### 2026-12-26
+
+- **PR #978**: sim(closed-loop-psrr): amplifier sizing screen on the 40u/4u baseline -- stage 1, 45-point grids, sensitivity lists queued (#971)
+- **PR #977**: sim: convert closed-loop-vref-boxtc-trim to the klt sim harness on the resized amplifier (issue #973, part 1: harness)
+
+### 2026-12-25
+
+- **PR #962**: sim: re-run the five T1 item 5/6 benches on the resized amplifier (issue #957)
+- **Issue #957** (closed): sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948
+- **PR #968**: docs(sim): record cross-platform seed mismatch in closed-loop-vref-mc
+- **PR #966**: sim: retire the single-record vsubs tie sensitivity script and its awk summariser
+- **PR #969**: chore(loom): resync installed Loom to v0.20.184
+- **PR #965**: chore: retire the tracker-state comment helper for closed tracker #4
+- **PR #948**: layout: fresh bandgap_top PEX for the resized mirror, folded resistors keyed by terminal net
+- **PR #964**: Retire run_probe.sh --batch and its klt 0.5.0 bridge
+- **Issue #440** (closed): Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run
+- **Issue #961** (closed): Retire the single-record vsubs tie sensitivity script and its only-consumer awk summariser
+- **Issue #955** (closed): Retire the tracker-state comment helper for closed tracker #4
+- **Issue #436** (closed): Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails
+- **Issue #959** (closed): Retire the klt 0.5.0 batch mode from the sim harness probe (run_probe.sh --batch)
+
+### 2026-12-24
+
+- **PR #958**: chore(loom): resync installed Loom to v0.20.176
+
+### 2026-12-23
+
+- **PR #945**: Bump Repo Skills 0.29.20 -> 0.29.29
+
+### 2026-12-22
+
+- **PR #953**: fix: drop hard-coded point and job counts from PEX dispatch messages
+- **Issue #951** (closed): Simplify PEX dispatch messages by dropping hard-coded point and job counts
+- **PR #950**: fix: render PEX local sanity bodies through the shared deck renderer
+- **PR #949**: chore(loom): resync installed Loom to v0.20.165
+- **PR #943**: chore(loom): resync installed Loom to v0.20.164
+- **Issue #944** (closed): Use the shared template renderer for PEX local sanity bodies
+
+### 2026-12-21
+
+- **PR #940**: docs: refresh the roadmap to 2026-12-21
+- **PR #939**: fix(layout): name CMOS5L top ports on Metal1.text for the PDK runset
+- **Issue #937** (closed): SG13CMOS5L bandgap_top: name the top ports on Metal1.text (8/25) beside Metal1.pin (8/2) so the PDK LVS runset's strict-port compare can match
+
+### 2026-12-20
+
+- **Issue #653** (closed): Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
+
+### 2026-12-19
+
+- **PR #935**: chore(sim): remove five retired hand-transcribed PEX templates
+- **Issue #727** (closed): Remove the five retired hand-transcribed legacy PEX templates (1,427 LOC)
+
+### 2026-12-16
+
+- **PR #930**: Bump Repo Skills 0.27.3 -> 0.29.20
+- **PR #928**: chore(loom): resync installed Loom to v0.20.144
+- **PR #927**: chore(loom): resync installed Loom to v0.20.136
+
+### 2026-12-14
+
+- **PR #926**: fix: drive PEX dispatch, fixup, and merge from generated shard plan
+- **Issue #924** (closed): Use the generated PEX shard plan in dispatch, fixup, and merge
+- **PR #923**: docs(guide): update comment-posting reference path in pinned skill
+- **Issue #922** (closed): Update the pinned Guide link to the relocated comment-posting reference
+
+### 2026-12-13
+
+- **PR #921**: chore(loom): resync installed Loom to v0.20.125
+
+### 2026-12-10
+
+- **PR #919**: fix(sim): re-stamp CMOS5L open-loop sanity anchors on the target pin
+- **PR #915**: feat(sg13cmos5l): restate R1/R2/RPU as (l, b, ps) serpentines for LVS pairing
+- **Issue #902** (closed): chore(sim): update as-built PSRR body header that still cites retired tb_*.spice.tmpl templates
+- **Issue #917** (closed): sim: sg13cmos5l-core-open-loop-bias --sanity anchors are out of tolerance on main
+- **Issue #914** (closed): SG13CMOS5L: restate R1/R2/RPU cards as (l, b, ps) serpentines so LVS can pair them (from sg13cmos5l-bandgap#291)
+
+### 2026-12-08
+
+- **PR #910**: chore(loom): resync installed Loom to v0.20.112
+- **PR #912**: fix(ci): unconsulted report-regression waivers are notes, not failures
+- **PR #909**: fix(layout): draw the folded poly resistors in the PDK's serpentine convention
+- **Issue #911** (closed): main is red: the three standing #907 LVS regression waivers fail check_report_regression on every diff that does not re-mint their reports
+- **Issue #907** (closed): layout: the shared serpentine fold double-counts every bend under the PDK's serpentine model — redraw in the PCell's convention (finding from sg13cmos5l-bandgap#286)
+
+### 2026-12-07
+
+- **PR #906**: docs(guide): drop retired probe-protocol pointer from pinned files
+- **PR #904**: chore(loom): resync installed Loom to v0.20.108
+- **PR #903**: docs(psrr): reword stale tb_* citations; regenerate 17 probe decks
+- **PR #898**: chore(sim): remove six retired schematic tb_*.spice.tmpl templates
+- **PR #900**: chore(loom): resync installed Loom to v0.20.103
+- **PR #901**: fix: share the PEX shard supply suffix across dispatch, fixup and merge
+- **Issue #905** (closed): Pinned Guide surfaces keep the retired probe-protocol.md pointer: check-links goes red after the v0.20.108 resync
+- **Issue #896** (closed): Remove the six retired SG13G2 schematic tb_*.spice.tmpl legacy templates (2,816 LOC): the kept "point-definition reference" has already drifted on two benches
+- **Issue #899** (closed): Share PEX batch shard naming across dispatch, report fixup, and merge
+- **Issue #829** (closed): Share the temporary-directory fixture across five sim harness test suites
+- **PR #895**: chore(loom): resync installed Loom to v0.20.101
+
+### 2026-12-06
+
+- **PR #894**: test: share one TempDirCase across the sim harness suites
+- **Issue #414** (closed): sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup (Part of #412)
+- **PR #890**: chore(loom): resync installed Loom to v0.20.95
+
+### 2026-12-05
+
+- **PR #888**: chore(loom): resync installed Loom to v0.20.92
+
+### 2026-12-04
+
+- **PR #886**: docs: pin second-knob note repro command to its evidence revision
+- **PR #884**: fix: pass the vref Monte Carlo probe its pre-trim record by name
+- **PR #883**: fix: select Monte Carlo batch requests from the stage manifest
+- **Issue #885** (closed): Pin the trim design note’s reproduction command to its evidence revision
+- **Issue #882** (closed): Use the fixed pre-trim reference only in the Vref Monte Carlo sanity probe
+- **Issue #881** (closed): Use the Monte Carlo stage manifest to select batch requests on resume
+- **Issue #792** (closed): Guide's WORK_PLAN receipt line drifts off the #15220 anchored shape, defeating the docs-only fast path
+- **Issue #879** (closed): Route PR #877 amplifier verification to a batch submit worker
+- **PR #876**: fix: publish MC draw companions exclusively in klt_sim_evidence
+- **Issue #874** (closed): Publish Monte Carlo draw CSVs through the existing append-only record writer
+- **PR #872**: chore(loom): resync installed Loom to v0.20.87
+- **PR #869**: chore(loom): resync installed Loom to v0.20.86
+
+### 2026-12-03
+
+- **PR #868**: chore(loom): resync installed Loom to v0.20.84
+- **PR #865**: chore(loom): resync installed Loom to v0.20.82
+- **PR #863**: docs(layout): condense obsolete riser crossing notes in bandgap_top
+- **Issue #862** (closed): Condense the obsolete riser crossing notes in the SG13G2 top generator
+- **PR #858**: chore(loom): resync installed Loom to v0.20.78
+- **PR #861**: fix: reuse staged-include matcher in trim-axis snapshot_text
+- **Issue #860** (closed): Reuse the staged-include matcher so trim-axis snapshots preserve auxiliary netlists
+- **PR #856**: fix: pick newest record in project_trim_strategies, drop dead bindings
+- **Issue #853** (closed): Simplify project_trim_strategies.py: drop dead bindings, fix oldest-record pick, and hoist inner-loop parse
+- **PR #855**: refactor: skip the core parse for top-cell PEX and share netlist assembly
+- **Issue #852** (closed): Simplify gen_pex_netlist_body.generate(): drop dead bindings, unused top-cell parse, and duplicated header tail
+- **PR #854**: fix: grade trim-axis reports against the prepared startup seed
+- **Issue #849** (closed): Reuse the prepared startup seed when grading trim-axis runs
+- **Issue #738** (closed): Retire scheduled sticky-label checks for closed tracker #4
+- **PR #826**: ci: run sticky-label repair on dispatch and qualifying pushes
+- **Issue #797** (closed): Run the three pinned Guide shell suites in hygiene CI and test Step 5 receipt rejection
+- **PR #805**: ci: run pinned Guide shell suites in hygiene and test Step 5 receipt refusal
+- **Issue #844** (closed): Share the staged netlist include rewrite so the batch probe accepts quoted paths
+- **PR #847**: fix: share the staged-include rewrite so the batch probe accepts quoted paths
+- **Issue #846** (closed): Derive LVS internal net scopes from the existing ownership map
+- **PR #850**: refactor: derive LVS internal net scopes from the ownership map
+- **Issue #836** (closed): Retire ls -t record selection in pex_vref_runner.sh onto a shared C-locale helper in klt_sim_preamble.sh
+- **PR #840**: fix: pick the TC companions' record by filename through the shared preamble lookup
+- **Issue #841** (closed): Condense stale pre-fold floorplan and LVS notes in the SG13CMOS5L startup generator
+- **PR #845**: docs: condense stale pre-fold notes in CMOS5L startup generator
+- **Issue #837** (closed): Condense the SG13G2 startup generator’s obsolete LVS and routing notes
+- **PR #843**: docs(layout): condense SG13G2 startup generator's LVS/routing notes
+- **Issue #835** (closed): Condense the caller documentation in pvt_preflight.sh, msense_width.sh, and nodeset_seed.sh
+- **PR #839**: docs: condense sim/lib shell comments to per-helper contracts
+- **Issue #834** (closed): Condense the caller documentation in pvt_verdict_common.sh
+- **PR #838**: docs: condense pvt_verdict_common.sh comments to per-helper contracts
+- **Issue #830** (closed): Render the remaining sim/harness request templates through seed_deck.fill_deck
+- **PR #832**: fix: reject unfilled tokens in trim and PEX sanity requests
+
+### 2026-12-02
+
+- **Issue #708** (closed): Remove the unusable dpkg-deb recovery recipe from the Linux OSDI bootstrap
+- **PR #833**: fix: explain how to install the missing OSDI extractor
+- **PR #828**: test: detect Python verdict constant assignments with the AST
+- **Issue #718** (closed): Simplify the Python verdict-constant guard with ast.Store
+- **PR #825**: refactor: share the Monte Carlo klt-sim runner body and CLI plumbing
+- **Issue #816** (closed): Consolidate remaining Monte Carlo klt-sim runner and harness plumbing
+- **PR #824**: refactor(sim): render PEX batch bodies and requests through seed_deck.fill_deck
+- **Issue #818** (closed): Use the shared template renderer for PEX batch decks and requests
+- **PR #823**: docs: condense pvt_sed_common.sh comments to per-helper contracts
+- **Issue #820** (closed): Condense the caller documentation in pvt_sed_common.sh
+- **PR #817**: test: guard single-point runner's corner->section map against drift
+- **Issue #814** (closed): Guard the single-point runner’s SG13G2 corner-to-section mapping against drift
+- **PR #815**: refactor(sim): write trim-coverage's batch sanity point with the grid's batch writer
+- **Issue #813** (closed): Retire inline batch-sanity heredoc from sim/trim-coverage/run_klt_sim.sh into trim_coverage_klt.py
+- **Issue #810** (closed): TC companion seam test: bench-delegation assertIn is satisfied by the hook's comment, not only its call
+- **PR #812**: test: assert TC bench delegation as a command line, not a comment
+- **Issue #807** (closed): Share TC companion CLI/CSV plumbing and deduplicate method-symmetric companion tests
+- **PR #811**: refactor: share the TC companion CSV/CLI plumbing and dedupe method-symmetric tests
+- **PR #809**: Bump Repo Skills 0.26.1 -> 0.27.3
+- **Issue #802** (closed): Share the final trim-net alias pass in the LVS reference generator
+- **PR #806**: refactor: share the net-merge alias pass in LVS reference generation
+- **Issue #796** (closed): guide-work-plan.sh verify-body does not validate its HASH argument
+- **PR #803**: fix: validate HASH format in guide-work-plan verify-body
+- **Issue #799** (closed): Hoist inline re-derivation blocks from the active characterization spotcheck into spotcheck_common.py
+- **PR #800**: refactor: hoist inline re-derivation blocks from active spotcheck into spotcheck_common
+- **Issue #798** (closed): Split check_evidence_formats.py into sibling layout and sim-freshness modules
+- **PR #801**: refactor: split evidence checker into waiver, layout and sim-freshness modules
+- **Issue #788** (closed): Keep the tracker-state test offline when its mock GitHub CLI cannot execute
+- **PR #794**: fix: verify the tracker test mock before calling the helper
+- **Issue #790** (closed): Simplify the append-only fixture so both valid-base tests catch a missed edit
+- **PR #795**: test: require append-only diagnostics for the edited evidence CSV
+- **PR #793**: fix(guide): refuse docs PR bodies with an off-shape WORK_PLAN receipt
+
+### 2026-12-01
+
+- **PR #776**: chore(loom): resync installed Loom to v0.20.59
+
+### 2026-11-30
+
+- **PR #780**: docs: record pin-skew Guide test suites as expected red in resync-ignore
+- **PR #768**: test: split shell runner and submission identity tests into their own suite
+- **Issue #777** (closed): Record that test-guide-docs-pinned-paths.sh is an expected red while the .loom/resync-ignore Guide pins stand
+- **Issue #766** (closed): Move the shell-runner and submission-identity tests out of test_harness_transformers.py
+- **Issue #755** (closed): Refresh the dispatch checkout’s Loom resolver so large defaults no longer break issue filing
+- **PR #773**: chore: restate the unmet upstream gate on the Guide resync pins
+- **PR #770**: chore: resync installed Loom surfaces
+- **Issue #771** (closed): Re-evaluate the .loom/resync-ignore Guide pins — #754 is closed and the installed daemon is 0.20.37
+
+### 2026-11-29
+
+- **PR #752**: test(sim): move the TC companion tests into their own module
+- **Issue #774** (closed): Record the #14785 open-PR-inventory drift (and one remote spelling) in the .loom/resync-ignore Guide-pin block
+- **Issue #751** (closed): Move the temperature-coefficient companion tests out of the harness transformer suite
+
+### 2026-11-27
+
+- **Issue #767** (closed): Remove stale pre-fold floorplan notes from the SG13CMOS5L core generator
+- **PR #769**: docs(layout): describe the folded CMOS5L core routing
+- **Issue #764** (closed): Consolidate the nine LVS reference output calls
+- **PR #765**: refactor: share the LVS writer and derive paths from cell names
+- **Issue #758** (closed): Guide defers a WORK_LOG update when a plan retry returns to the committed snapshot
+- **PR #762**: fix(guide): restore base WORK_PLAN region on same-tick retry
+- **Issue #754** (closed): Update the installed Guide to emit a verifiable WORK_PLAN receipt on docs PRs
+- **Issue #759** (closed): Read the representative trim Monte Carlo log from its producing stage
+- **PR #760**: fix: index fit-stage results for failed draw-0 trim MC logs
+- **PR #756**: fix(guide): persist the WORK_PLAN receipt across docs PR steps
+- **Issue #745** (closed): Simplify the LVS resistor self-test with unittest subtests
+- **PR #749**: refactor: express the LVS resistor self-test as unittest subtests
+- **Issue #746** (closed): Test both TC companion CLIs directly and remove the duplicated exit checks
+- **PR #750**: test(sim): assert TC companion exit codes at the script entry point
+- **Issue #733** (closed): sim/harness: a merged batch report keeps one shard's diagnostic_counts and metrics
+- **PR #747**: fix(sim): rebuild batch diagnostic and metric counts from every corner
+- **Issue #739** (closed): Retire remaining enrich_supply_bench_report, sim/lib/, and shell seed-CSV stragglers across sim/
+- **PR #741**: refactor(sim): retire the enricher tail, bench shell blocks and seed-CSV lookup onto shared helpers
+- **PR #734**: sim(closed-loop-iq): record the grid with the signed graded average and re-cite item 5
+- **PR #743**: fix(sim): select the AC benches' startup seed record by name and read it by header
+- **Issue #740** (closed): pex_ac_runner.sh SEEDS_OF reads the startup seed record positionally; 73c420a2's msense_w-column drop strands closed-loop-psrr/-psrr-pex/-zout-pex
+- **PR #737**: fix(sim): make pre_osdi paths under the PDK root portable in snapshots
+- **Issue #735** (closed): klt_sim_evidence.py: netlist snapshots still carry absolute pre_osdi paths under the PDK root
+- **PR #736**: fix(sim): keep the klt-sim probe's evidence step off the fleet store
+- **Issue #728** (closed): sim/harness: run_probe.sh fails its assertion 5 on main and stores scratch objects in the fleet evidence store
+- **PR #732**: fix(sim): hash seeded deck generation in PEX shard identities
+- **Issue #729** (closed): sim/harness: the shard identity does not hash seed_deck.py, which renders the seeded runners' decks (#661's class)
+
+### 2026-11-26
+
+- **PR #730**: refactor(sim): share the anchor gate, deck fill and enricher tail
+- **Issue #725** (closed): Remove leftover inline anchor gate and duplicate preflight, placeholder, and enricher-output helpers in sim/harness/
+- **PR #726**: refactor(sim): reuse the shared corner tally in batch shard reports
+- **Issue #722** (closed): Reuse the shared corner tally when merging batch shards
+- **PR #724**: fix(sim): derive Iq settle delta before the magnitude rewrite
+- **Issue #720** (closed): Keep the Iq settle delta independent of which time sample carries limits
+- **Issue #723** (closed): Assign the Iq evidence refresh to a batch-authorized worker
+- **PR #648**: fix: skip the magnitude rewrite for limit-graded supply-bench measurements
+- **Issue #646** (closed): Item-5 iq citation pairs a signed limit with an enricher-magnitude value, so its bound is not re-derivable from the envelope
+
+### 2026-11-25
+
+- **PR #715**: refactor: share LVS resistor formulas across IHP PDKs
+- **Issue #714** (closed): Remove unreachable flat-sheet fallback and duplicate resistor formula helpers in layout/lvs_reference.py
+- **PR #711**: docs(layout): add unpinned-KLayout-runtime row to the friction table
+- **Issue #700** (closed): Record klayout-tools#7824 (pinned klt does not pin its KLayout runtime) in layout/README.md's friction table
+
+### 2026-11-24
+
+- **PR #710**: refactor(sim): dedupe remaining seed_deck, pex_vref_runner, AC/probe parser, and preamble stragglers
+- **Issue #707** (closed): Dedupe remaining seed_deck, pex_vref_runner, AC/probe parser, and preamble stragglers across sim/
+- **PR #705**: fix(sim): catch missing batch-set reports with the no-local-fallback diagnostic
+- **Issue #704** (closed): check-batch-set refuses a missing --batch-set report with a traceback instead of its no-local-fallback diagnostic
+- **PR #703**: refactor(sim): dedupe the Monte Carlo klt-sim plumbing and preamble guards
+- **Issue #702** (closed): Dedupe remaining Monte Carlo klt-sim plumbing and shared runner preamble guards
+- **PR #699**: layout: regenerate sg13cmos5l-bandgap_top PEX with real wire R/C under the 0.8.0 pin
+- **Issue #480** (closed): Regenerate real parasitic extraction for sg13cmos5l-bandgap_top (pex.spice carries no R/C)
+- **PR #692**: test: catch multi-char augmented ops and name-first tuple targets in Python one-home guard
+- **Issue #690** (closed): One-home guard (Python): multi-char augmented ops and name-first tuple targets escape the matcher
+- **PR #689**: test: make Python one-home guard recursive and form-aware
+- **Issue #688** (closed): One-home drift guard: Python pass still column-one-only and non-recursive (shell pass is now neither)
+- **PR #664**: sim: source shared verdict constants in boxtc-pretrim-aidsfree run_one_point
+- **Issue #660** (closed): Shell bench run_one_point.sh keeps a 5th unguarded copy of the four closed-loop verdict constants
+- **PR #686**: chore(layout): remove the superseded one-point PEX probe
+- **PR #684**: refactor(sim): dedupe gen_probe_deck onto shared harness and collapse resize variants
+- **Issue #682** (closed): Deduplicate gen_probe_deck.py onto shared sim/harness modules and collapse per-instance _sub resize tables
+- **Issue #656** (closed): Remove superseded one-point PEX probe (layout/bandgap_core/probe): its #275 stopgap condition is met
+
+### 2026-11-23
+
+- **PR #685**: test(sim): fail loudly when a harness source escapes the shell-closure regex
+- **PR #683**: docs(sim): describe the pre-open refusal in the preserved-companion tests
+- **PR #679**: refactor(sim): refuse empty TC companion derivations before opening output
+- **PR #678**: fix: resolve nested-quote source paths in runner_shell_closure
+- **PR #674**: fix(sim): make the schematic-DUT render source and record spec explicit flags
+- **PR #665**: sim: drop logic-free psrr/zout summary wrappers, invoke db_summary_common.awk directly
+- **Issue #681** (closed): TC companion preservation tests still document the removed write-and-restore mechanism
+- **Issue #680** (closed): runner_shell_closure: line-start anchor is an unchecked assumption about how runners source harness scripts
+- **Issue #675** (closed): Remove write-and-restore handling from both TC companion commands
+- **Issue #670** (closed): Shared schematic-DUT helpers read DUT_TEMPLATE/RECORD_SPEC from the environment without binding them to the submission identity
+- **Issue #663** (closed): EnricherIdentityCoverageTests' shell closure misses pex_runner.sh (source-line regex)
+- **Issue #460** (closed): Remove two logic-free awk wrappers (zout_summary.awk, psrr_summary.awk) left behind by the klt sim conversion
+- **PR #669**: fix(sim): state measured probe-fleet bounds in psrr attribution record
+- **Issue #667** (closed): sim(psrr): tighten five claim-precision items in the #631 attribution bench and DR-0017
+- **PR #673**: docs: correct klayout-tools#6974 status in closed-loop MC README
+- **PR #651**: refactor: share the schematic-DUT setup and record mint across the six klt sim wrappers
+- **PR #640**: Pass the untrimmed 3-sigma gate at N=1200: re-run the vref mismatch MC, re-mint the yield evidence, rotate the item-8 report
+- **Issue #672** (closed): Declare item-6's negative control once a PyPI release carries the klayout-tools#6974 CSV-control fix (and correct the 'still unlanded' note)
+- **Issue #671** (closed): Judge docs-only fast path is permanently NOT ELIGIBLE on gh 2.102.0 (unsupported `baseRepository` field)
+- **Issue #650** (closed): Deduplicate schematic-DUT setup across 6 run_klt_sim.sh wrappers and share schematic_ac_main in pex_ac_runner.sh
+- **Issue #635** (closed): Untrimmed MC 3-sigma gate fails at the 125 C corners (sigma LB 2.8845 / 2.8632 vs 3): size and run the follow-up campaign
+- **PR #639**: sim(psrr): attribute the DC-PSRR miss at bcs/125C/3.63V and grid-verify the p12-w2 input-pair candidate (45/45 above 60 dB)
+- **Issue #631** (closed): design: PSRR @ DC misses the > 60 dB row at bcs/125 C/3.63 V (59.685 dB schematic); attribute the limit and propose a bounded fix
+- **PR #658**: docs(sim): document runner-function call shape and msense failure paths
+- **PR #662**: fix: hash enrich_pvt_report.py in affected runners' submission identity
+- **PR #659**: refactor: consolidate the closed-loop verdict constants, 3-criteria check and recount into enrich_pvt_report
+- **PR #655**: refactor: dedupe klt_trim_axis.py onto the shared sim/harness modules
+- **PR #649**: manifests: point the item-8 bullet at the pinned report and CI-check it
+- **Issue #654** (closed): Document read_msense_width caller attribution and parse failures in shared runners
+- **Issue #661** (closed): Submission identity does not hash enrich_pvt_report.py, which five enrichers now depend on
+- **Issue #657** (closed): Consolidate closed-loop verdict constants, 3-criteria check, report recount, and dead/redundant code across sim/harness enrichers
+- **Issue #652** (closed): Deduplicate klt_trim_axis.py onto shared sim/harness modules (CORNER_SECTIONS, seed_deck, klt_sim_evidence, provision default)
+- **Issue #647** (closed): manifests/README.md item-8 paragraph links a superseded report: heading cites the pinned rotation, body still points at 2026-11-18
+
+### 2026-11-22
+
+- **PR #645**: Cite the four klt sim corner-matrix envelopes for T1 item 5, grading each row's bound in the run itself
+- **PR #644**: test: fold TC golden append-only check into one byte-exact regeneration per fixture
+- **Issue #629** (closed): T1 item 5 (corner verification): cite the klt sim corner-matrix envelopes per spec row and declare the row set, so the item grades on evidence instead of no_evidence
+- **Issue #643** (closed): Compare TC companion fixtures byte-for-byte in one regeneration per fixture
+- **PR #637**: fix: draw pnpMPA base-ring contacts by widening the wall to 0.30 um
+- **Issue #633** (closed): sg13cmos5l-bandgap_top: pnpMPA base rings carry zero contacts (draw_pnpmpa cont_array underflow at w=1u l=2u) — the base tie does not exist as drawn
+
+### 2026-11-21
+
+- **PR #636**: Mint klt yield evidence for the untrimmed Output-reference MC line (T1 item 6)
+- **Issue #630** (closed): T1 item 6 (Monte Carlo): produce and cite a klt yield report for the untrimmed Output-reference line, with a real negative control and the statistical row set declared
+- **Issue #628** (closed): Rebase PR #383 (runset recognition layers, #380 + #387) onto current main: resolve 38 conflicts, regenerate layout, re-mint evidence, re-run the three PEX benches
+
+### 2026-11-19
+
+- **PR #596**: docs: document merge-time staleness hazard for layout evidence
+- **Issue #587** (closed): Layout evidence can go stale against a concurrently-merged GDS change, and PR CI never re-checks it
+
+### 2026-11-18
+
+- **PR #624**: fix: end build-osdi.sh help at header terminator
+- **Issue #623** (closed): build-osdi.sh -h prints 6 lines past the end of the header; sim/README.md has a stray short line
+- **Issue #622** (closed): Post-merge: file the build-osdi.sh re-vendor follow-up for the 9 remaining consumer repos
+- **PR #621**: build-osdi.sh: embed toolchain pins as JSON and add --print-pins
+- **Issue #620** (closed): build-osdi.sh: carry the pins as embedded JSON and print them, so consumers stop restating them
+- **PR #617**: ci: report hygiene's base-diff gates on merge_group commits (merge queue step 1)
+- **PR #616**: fix: correct klu-retime README log claims and un-ignore measurements logs
+- **Issue #615** (closed): measurements/2026-11-klu-retime README promises per-run ngspice.log files that .gitignore's *.log rule silently dropped
+- **Issue #614** (closed): Merge queue: add the merge_group trigger to the required-check workflow(s)
+- **PR #613**: sim: adopt the klu direct solver on both supply benches (measured 1.44x/1.36x hot-corner wins)
+- **PR #612**: fix(layout): refresh bandgap_top leaf_inputs.json to the post-#572 core GDS hash
+- **PR #611**: refactor: hoist shared git capture and waiver-file preamble into _ci_common
+- **Issue #610** (closed): Dedupe .github/scripts: _git and the waiver-file loader are copied between check_report_regression and check_evidence_formats
+- **PR #608**: fix: report a malformed leaf sidecar entry instead of crashing the evidence checker
+- **Issue #607** (closed): main is red: bandgap_top leaf_inputs.json leaf binding stale after #588's hygiene run (non-waived STALE)
+- **Issue #595** (closed): check_evidence_formats: malformed leaf_inputs.json entry crashes with KeyError instead of the intended failure report
+- **PR #589**: fix(layout): put fold_plan's inter-leg gap on the 5 nm manufacturing grid
+- **Issue #573** (closed): layout: cont.ongrid.1 x4 in bandgap_startup under the current sg13g2 deck
+- **Issue #518** (closed): sim: re-time closed-loop-iq / closed-loop-startup under KLU on an uncontended host (#489 left the number undetermined)
+
+- **PR #593**: layout: bind assembly tops to the leaf GDS hashes they embed via leaf_inputs.json
+- **Issue #588** (closed): layout: bind bandgap_top.gds (and CMOS5L top) to the leaf GDS hashes it embedded — a stale leaf can hide in a committed top for weeks
+- **PR #605**: fix: fail closed on non-integer per-class counts in report regression guard
+- **PR #604**: fix(layout): cite #557, not #552, in bandgap_top's DRC waiver comment
+- **PR #602**: docs: sync item-8 citation to the 2026-11-18 report and bandgap_top LVS prose to the committed 8-finding mint
+- **PR #600**: ci: guard DRC/LVS re-mints against outcome regressions vs the merge base
+- **PR #591**: fix(layout): land Metal1 on draw_npn13g2's base-contact Cont rows
+- **Issue #601** (closed): check_report_regression: a non-integer per-class count is dropped silently, so the per-class comparison can read as a pass
+- **Issue #598** (closed): Docs drift in layout/README.md and manifests/README.md: wrong klayout version on the DRC/ERC mints, stale characterization-report date and top-LVS finding count
+- **Issue #594** (closed): Evidence ladder has no regression guard: a re-minted DRC/LVS report that gets worse passes every checker
+- **Issue #584** (closed): layout: bandgap_top/drc_waivers.json _comment cites #552 (unrelated) where it means #557
+- **Issue #572** (closed): layout: metal1.enclosing.cont.1 x18 in bandgap_core under the require_containment sg13g2 deck
+- **PR #599**: docs: disclose the 0.8.0 deck's Offgrid/containment scope narrowing in DR-0016
+- **PR #592**: test: pin _sg13g2_rppd_ohms at R1's (2u, 37.2u) in the lvs_reference self-test
+- **PR #586**: layout: re-mint all committed layout evidence under the klt 0.8.0 pin (#561 step 2)
+- **PR #583**: fix: enforce b=0/m=1 precondition of lvs_reference's formula resistor paths
+- **PR #576**: fix(layout): raise TAP_NWELL_MARGIN_UM to the deck's 0.24um nwell.enclosing.nactiv.1 floor
+- **Issue #597** (closed): DR-0016: disclose that the pinned 0.8.0 deck cannot see the containment rule families #572/#573 are filed against
+- **Issue #590** (closed): lvs_reference self-test: _sg13g2_rppd_ohms is the one formula helper whose value is not pinned
+- **Issue #582** (closed): lvs_reference.py: the PDK symbol-formula resistor paths silently assume b=0 and m=1
+- **Issue #579** (closed): Rebase PR #576 (#571 tap-margin fix) onto post-#574 main: layout regen + evidence re-mint
+- **Issue #571** (closed): layout: nwell.enclosing.nactiv.1 (amp 5, core 6, top 11) under the require_containment sg13g2 deck
+- **Issue #561** (closed): Evidence backlog: 20 committed layout reports predate the DR-0016 evidence standard (klt 0.8.0)
+- **PR #580**: layout: derive SG13G2 rppd reference values from the PDK's own rppd.sym formula (issue #561 step 1)
+- **PR #578**: fix(layout): drop double-applied CORE_DX in bandgap_top vref column x
+- **Issue #577** (closed): layout: bandgap_top's vref column double-applies CORE_DX (latent; harmless only while CORE_DX == 0)
+- **PR #574**: fix(layout): enclose core/top Via1 landings in Metal2 at the deck's fixed 0.19 um
+- **Issue #557** (closed): layout: remaining via1 end-cap/size defects in bandgap_core, bandgap_startup, bandgap_top under the current sg13g2 deck
+
+### 2026-11-17
+
+- **PR #569**: docs: correct rhigh trace narrative (schematic path, unmatched split)
+- **PR #566**: layout: value SG13G2 rhigh reference from the PDK symbol formula, trace the 0.8.0 deck r delta
+- **Issue #568** (closed): docs: two precision fixes in the #563 rhigh trace narrative (wrong schematic path, unmatched-finding attribution)
+- **Issue #563** (closed): trace: bandgap_top rhigh X3_RPU `r` delta +4.2% (1999501.7 Ω layout vs 1919368.0 Ω reference) — the 1019th LVS error-severity finding
+- **PR #565**: docs: root README status block matches committed DRC/LVS reports after the DR-0016 re-mint
+- **PR #560**: evidence: re-mint bandgap_top LVS under pinned klt 0.8.0; add DR-0016 evidence standard
+- **PR #559**: fix(layout): enclose bandgap_amp Via1 landings in Metal2 at the deck's fixed 0.19 um
+- **Issue #564** (closed): docs: root README status block attributes bandgap_top's LVS mismatch to the 3 NPN13G2 devices — stale after the DR-0016 re-mint
+- **Issue #558** (closed): tool drift: top-level LVS findings explode 10/4 -> 1023/1019 under klt 0.9.3 deck; signoff manifest ROTTED on main
+- **Issue #556** (closed): layout: bandgap_amp has 12 Via1 shapes half outside Metal2 (metal2.enclosing.via1.1)
+- **PR #554**: chore(loom): resync installed Loom to v0.19.1306
+- **PR #550**: chore(sim): remove closed-loop-vref-pvt run_pvt_sweep.sh, superseded by run_klt_sim.sh twin
+- **PR #546**: ci: gate characterization spot-check output blocks on live re-run
+- **Issue #519** (closed): Remove closed-loop-vref-pvt run_pvt_sweep.sh: superseded by the new run_klt_sim.sh twin
+- **Issue #516** (closed): No gate re-derives the characterization reports' committed "Spot-check output" blocks
+- **PR #552**: fix(harness): companions remove the refused CSV instead of leaving it header-only
+- **PR #551**: fix: derive boxtc-trim mint block's shared-grid literals from CORNER_LABELS/VDDS
+- **PR #548**: fix: derive boxtc-trim mint block's grid cardinality from TEMPS
+- **PR #547**: docs: source the 100 °C fleet-timing claim to the committed record
+- **Issue #549** (closed): boxtc-trim mint block still restates two shared-grid cardinalities as literals ("5 transient validation points", the {typ,bcs,wcs,sf,fs} x {2.97,3.30,3.63} V grid)
+- **Issue #544** (closed): Trim bench mint block still restates the TEMPS cardinality as "8-temperature grid" (sixth instance, missed by #530's table)
+- **Issue #536** (closed): TC companions leave a header-only CSV on disk when main() refuses (#510 residual)
+- **Issue #515** (closed): closed-loop-vref-pvt-boxtc README quotes a per-100 °C-point timing range the committed record cannot source
+- **PR #543**: fix(sim): derive boxtc-trim record grid prose from array constants
+- **PR #542**: docs: document batch PDK-root precedence in trim-axis env header; reflow harness README
+- **Issue #530** (closed): The trim bench's array-valued constants (NEAR_CODES, FAR_CODES, FAR_CORNERS, FAR_VDDS, TEMPS count) are still restated as record prose
+- **Issue #524** (closed): Docs nit: name the generic KLT_SIM_BATCH_PDK_ROOT in run_klt_trim_axis.sh's Environment header; re-wrap sim/harness/README.md:634
+
+### 2026-11-16
+
+- **PR #540**: refactor: hoist seed_row and fill_deck into seed_deck.py
+- **PR #513**: chore(loom): resync installed Loom to v0.19.1302
+- **Issue #487** (closed): render_deck() in the two MC harnesses carries 11 more byte-identical lines, and the 3-line half already has a factored helper in trim_coverage_klt
+- **PR #538**: chore(sim): delete startup-time-to-release run_pvt_sweep.sh, superseded by run_klt_sim.sh
+- **Issue #520** (closed): Remove startup-time-to-release run_pvt_sweep.sh: superseded by its run_klt_sim.sh twin
+
+- **PR #535**: fix(harness): TC companions refuse an empty derivation instead of exiting 0
+- **Issue #510** (closed): sim/harness: a TC companion that derives zero rows should be loud, not a header-only CSV
+- **PR #529**: fix(sim): derive trim bench WORST_NEAR span label and headroom prose from constants
+- **Issue #527** (closed): Two more box-TC record-prose literals in the trim bench sit outside #517's fix (headroom pct, WORST_NEAR span)
+- **PR #526**: fix(sim): derive box-TC trim record span prose from span constants
+- **Issue #517** (closed): The box span's prose restatements (165) sit outside #474's tripwire, including one that lands in minted evidence
+- **PR #511**: docs: record cited_envelopes() full-consumption contract in its docstring
+- **Issue #500** (closed): cited_envelopes()'s docstring does not record the full-consumption contract its generator conversion introduced
+- **Issue #273** (closed): Finish the #264 refresh: closed-loop-vref-mc (1800 draws) and closed-loop-vref-pvt-boxtc (120 transient points)
+- **PR #523**: refactor: route the standalone batch submitters through klt_sim_batch_defaults
+- **PR #521**: refactor: share schematic_vref_main in the vref PEX runner
+- **Issue #512** (closed): Dedupe sim wrapper leftovers after #465: endpoint-method TC companion and schematic_vref_main are each copy-pasted across two benches
+- **Issue #503** (closed): run_klt_trim_axis.sh keeps a third copy of the batch provision-script default
+- **PR #508**: evidence: trim-bearing 120-point box-TC record, retire the #273 waiver
+- **PR #504**: test: tripwire the trim bench's awk box-TC copy to boxtc_companion
+- **PR #501**: docs: record measured KLU-vs-SPARSE solve times for closed-loop-iq and closed-loop-startup
+- **PR #494**: refactor: hoist the duplicated klt-sim runner preamble into one shared file
+- **PR #482**: feat(sim): klt sim wrapper for startup-time-to-release, with a ladder enricher mode
+- **Issue #489** (closed): Consider the KLU direct solver on the sibling klt sim benches that share the boxtc DUT
+- **Issue #481** (closed): Hoist the duplicated klt-sim runner preamble shared by pex_runner.sh and cmos5l_runner.sh
+- **Issue #474** (closed): A third box-method TC implementation survives #465: closed-loop-vref-boxtc-trim's awk copy
+- **Issue #468** (closed): sim: add a klt sim wrapper for startup-time-to-release (Startup row)
+- **Issue #402** (closed): sim: refresh closed-loop-vref-pvt-boxtc (120 points) via concurrent klt sim shard submission (Part of #273)
+- **PR #509**: refactor: share the endpoint-method TC companion via sim/harness/tc_companion.py
+- **PR #498**: refactor(sim): hoist SEED_FIELDS and load_seeds into one shared seed_deck module
+- **PR #490**: refactor: drop last hand-rolled MSENSE parse; de-enumerate sim/lib caller headers
+- **PR #499**: fix: yield cited_envelopes() lazily so walk diagnostics interleave with each caller's tail
+- **Issue #496** (closed): sim/harness: factor the endpoint-method TC companion into a shared helper (and fix its vdd_v formatting)
+- **Issue #486** (closed): Hoist the triplicated nodeset-seed loader and SEED_FIELDS token map into one harness module
+- **Issue #473** (closed): Drop the last hand-rolled MSENSE-width parse and fix sim/lib/msense_width.sh's stale caller list
+- **Issue #493** (closed): _ci_common.cited_envelopes() batches its diagnostics ahead of each caller's tail, reordering multi-problem failure output
+
+### 2026-11-15
+
+- **PR #495**: pex: share one vref DUT body template between the pex and pex-boxtc benches
+- **PR #491**: sim: add the klt sim wrapper for closed-loop-vref-pvt
+- **PR #488**: sim: adopt KLU direct solver on closed-loop-vref-pvt-boxtc (3643s -> 211s hot corner)
+- **PR #492**: refactor: dedupe the manifest-to-envelope citation resolver into _ci_common
+- **PR #479**: refactor(ci): fold two checkers into _ci_common's shared scaffolding
+- **PR #476**: refactor: give the MC harness family one copy of its corner-section mapping
+- **PR #485**: docs(layout): one complete SG13G2 build recipe, unique section headings
+- **Issue #472** (closed): Dedupe the PEX vref DUT wrapper: closed_loop_vref_pvt_pex_boxtc.body.spice.tmpl is byte-identical to its sibling, and the harness already has the BODY_TEMPLATE override
+- **Issue #467** (closed): sim: add a klt sim wrapper for closed-loop-vref-pvt (Output-reference nominal row)
+- **Issue #469** (closed): sim: get the box-TC 100 C corner to solve inside the batch job limit (unblocks #402)
+- **Issue #477** (closed): Dedupe .github/scripts: the two dependency checkers each carry the same manifest-to-envelope citation resolver
+- **Issue #475** (closed): Dedupe .github/scripts: check_artifact_manifests.py re-grows _ci_common's Report, resolve_root and ls-files reader
+- **Issue #478** (closed): layout/README.md: consolidate the three colliding "Reproducing" sections — neither SG13G2 recipe regenerates all four cells
+- **Issue #463** (closed): Dedupe the Monte Carlo klt-sim harnesses: PDK corner-section maps, sections(), make_ctx() and load_seeds() re-typed instead of imported
+- **PR #497**: docs: align README status, maturity ladder and measurements/ line with committed evidence
+- **PR #505**: refactor: extract shared spotcheck bodies into measurements/lib/spotcheck_common.py
+- **PR #506**: test: pin the shared PEX body-template contract in SetDispatchWiringTests
+- **Issue #470** (closed): docs: bring the README status and maturity-ladder lines in line with the signoff verdict
+- **Issue #484** (closed): Deduplicate the characterization reports' spotcheck.py: 186 of 201 lines are identical in all four copies
+- **Issue #502** (closed): Harness tests do not pin the shared PEX body-template contract (#472 / PR #495)
+
+### 2026-11-14
+
+- **PR #471**: refactor(sim): one home for the box-method TC derivation
+- **PR #466**: docs: roadmap as of 2026-11-13
+- **PR #462**: sim: gate every grid dispatch through one anchor-check implementation
+- **Issue #465** (closed): Dedupe the box-method TC companion: pex_record_companion() is byte-identical in two experiments, with a shared runner already sourced by both
+- **Issue #458** (closed): Consolidate six copies of the --sanity anchor gate into one tested harness helper
+
+### 2026-11-13
+
+- **PR #461**: docs: drop seven converted experiments from sim/README.md unconverted list
+- **PR #457**: sim: submit batch campaign shards concurrently via klt --batch-set
+- **PR #456**: sim: drop two uncalled awk helpers from pvt_sed_common.sh
+- **PR #455**: chore(sim): remove legacy run_trim_coverage.sh hand-launched ngspice loop
+- **PR #453**: sim: record closed-loop-psrr 45-point batch grid
+- **Issue #459** (closed): Remove seven converted experiments from the 'Still unconverted' list in sim/README.md
+- **Issue #454** (closed): Remove dead is_new_max() and latest_records_csv() from sim/lib/pvt_sed_common.sh
+- **Issue #452** (closed): Remove legacy run_trim_coverage.sh: superseded by run_klt_sim.sh
+- **Issue #415** (closed): sim: add klt sim wrapper for schematic closed-loop-psrr (Part of #412)
+
+### 2026-11-12
+
+- **PR #451**: Bump Repo Skills 0.25.10 -> 0.26.1
+
+### 2026-11-10
+
+- **PR #450**: chore(sim): remove legacy run_mc.sh and run_trim_mc.sh ngspice loops
+- **Issue #448** (closed): Remove legacy run_mc.sh / run_trim_mc.sh: superseded by run_klt_sim.sh
+- **Issue #371** (closed): Live --batch run of the shared PEX runner driver (sim/harness/pex_runner.sh)
+
+### 2026-11-07
+
+- **PR #449**: Bump Repo Skills 0.25.1 -> 0.25.10
+
+### 2026-11-06
+
+- **PR #447**: ci: run orphaned harness self-tests in hygiene and guard against new orphans
+- **PR #446**: chore(sim): delete 9 legacy run_pvt_sweep.sh superseded by run_klt_sim.sh
+- **PR #445**: chore(sim): remove 4 SG13CMOS5L legacy run_pvt_sweep.sh runners
+- **Issue #444** (closed): ci: run the three orphaned sim/harness self-tests in hygiene.yml, and guard against new orphans
+- **Issue #443** (closed): Remove 4 SG13CMOS5L legacy run_pvt_sweep.sh runners (split from #438)
+- **Issue #441** (closed): Classify the sg13cmos5l bandgap_amp netlist port-order drift (committed vs schematic)
+- **Issue #438** (closed): Remove 13 legacy run_pvt_sweep.sh runners superseded by run_klt_sim.sh
+
+### 2026-11-04
+
+- **PR #439**: feat(sim): run closed-loop-vref-mc on the klt sim fleet with a trim-bearing record
+- **Issue #403** (closed): sim: closed-loop-vref-mc klt sim monte_carlo seeding design and 1800-draw refresh (Part of #273)
+- **Issue #299** (closed): signoff: bind T1 items 9 and 10 (and re-bind item 1) to audited artifacts (klayout-tools#2718 landed)
+
+### 2026-11-01
+
+- **PR #437**: Bump Repo Skills 0.24.7 -> 0.25.1
+
+### 2026-10-30
+
+- **PR #434**: measurements: re-mint trim records on the fleet and add the November characterization report
+- **PR #433**: fix: write PEX batch .lib cards under the submitting PDK root
+- **PR #425**: sim: run the trim-domain mismatch Monte Carlo on klt sim decks
+- **Issue #432** (closed): pex_runner.sh: stop emitting absolute /opt/pdk .lib paths in batch requests (klt 0.8.x refuses them)
+- **Issue #427** (closed): Re-mint trim-coverage and trim-mc records and publish a new dated characterization report
+- **Issue #423** (closed): sim: add klt sim decks wrapper for closed-loop-vref-trim-mc (split from #416)
+
 ### 2026-10-29
 
 - **Issue #416** (closed): sim: add klt sim wrappers for the Trim benches (trim-mc, trim-coverage) (Part of #412)
@@ -29,250 +586,3 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **PR #406**: docs: classify archived-pin mm_ok netlist delta in drift check
 - **Issue #405** (closed): SG13CMOS5L committed netlists drift from schematics at the dev PDK pin
 
-### 2026-10-25
-
-- **PR #400**: refactor(sim): remove uncalled helpers from enrich_ac_report
-- **Issue #399** (closed): Remove dead helpers _interp_log and _fmt_vdd from enrich_ac_report.py
-- **PR #398**: feat(sim): convert closed-loop-vref-pvt-boxtc to the klt sim fleet harness
-
-### 2026-10-24
-
-- **Issue #385** (closed): Remove dead riser 'bridge' machinery in sg13cmos5l-bandgap_top generate.py
-
-### 2026-10-23
-
-- **PR #393**: docs(sim): list all 18 experiments without run_klt_sim.sh as unconverted
-- **Issue #389** (closed): sim/README: list the 6 other manifest-less experiments with non-run_pvt_sweep runners
-- **PR #388**: ci(sim): fail manifest-less evidence records dated on/after DR-0015
-- **Issue #386** (closed): Follow-on from PR #382: convert legacy corners/-writing sim runners to the artifact store
-- **PR #391**: fix(sim): make PEX klt-sim record step work cold; add partial item-9 audit log
-- **Issue #310** (closed): signoff: execute the deferred cold-start testbench audit for T1 item 9
-- **PR #382**: feat(sim): store new klt-sim evidence in the artifact store, commit manifests
-
-### 2026-10-21
-
-- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
-- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
-- **PR #375**: docs: condense resolved-blocker history in layout/README.md
-- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
-- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
-- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
-- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
-
-### 2026-10-18
-
-- **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards
-- **Issue #360** (closed): Consolidate PEX klt-sim batch runners: zout-pex duplicates psrr-pex, three bypass pex_merge_call.sh
-- **PR #353**: feat(lvs): grade bandgap_top with the PDK LVS runset for T1 items 4 and 11
-- **Issue #352** (closed): layout: close T1 items 4 and 11 with a klayout-runset LVS report (PDK runset recognizes NPN13G2)
-
-### 2026-10-17
-
-- **PR #357**: refactor(ci): single-source path containment and sha256 pin check in _ci_common
-- **Issue #356** (closed): Consolidate duplicated sha256-pin validation in CI evidence checkers
-
-### 2026-10-16
-
-- **PR #350**: Bump Repo Skills 0.24.1 -> 0.24.3
-
-### 2026-10-15
-
-- **PR #347**: Bump Repo Skills 0.19.5 -> 0.24.1
-
-### 2026-10-13
-
-- **PR #346**: sim: convert the four SG13CMOS5L experiments to the klt sim harness (#337)
-- **Issue #337** (closed): sim: convert the four SG13CMOS5L experiments to the klt sim harness (Part of #322)
-- **PR #344**: ci: hoist duplicated checker scaffolding into _ci_common
-- **Issue #342** (closed): Simplify CI checkers: hoist duplicated manifest discovery, report printing and sha256: wrapper into _ci_common
-- **PR #343**: docs(sim): index five missing experiments, enforce index completeness
-- **Issue #341** (closed): docs: add the five unindexed sim/ experiments to sim/README.md and enforce index completeness
-- **PR #340**: sim: reject unresolved local include closures before minting snapshots
-- **Issue #333** (closed): sim: reject unresolved local include closures before minting snapshots
-- **PR #338**: sim: bind resumed batch reports to the exact submitted inputs
-- **Issue #332** (closed): sim: bind resumed batch reports to the exact submitted inputs
-- **PR #334**: sim: repair PEX batch callers missing the mandatory expected-grid arguments
-- **Issue #331** (closed): sim: repair PEX batch callers missing the mandatory expected-grid arguments
-
-### 2026-10-12
-
-- **PR #330**: sim: enforce append-only staged publication in the evidence adapter
-- **Issue #328** (closed): sim: enforce append-only staged publication in the evidence adapter
-- **PR #329**: sim: reject incomplete and malformed batch shard grids before publishing evidence
-- **Issue #327** (closed): sim: reject incomplete and malformed batch shard grids before publishing evidence
-- **PR #326**: ci: detect stale inputs behind the active T1 design-source audit
-- **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
-- **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
-- **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
-
-### 2026-10-09
-
-- **PR #316**: ci: detect dependency drift in the active characterization report (#315)
-- **Issue #315** (closed): ci: detect dependency drift in the active characterization summary
-- **PR #314**: design: opt-in netlist drift check (#312)
-- **Issue #312** (closed): design: add a netlist-vs-schematic drift check and fix the regen docs (trim missing, author paths embedded)
-- **PR #311**: sim: bind PEX simulation records to their consumed extraction hashes
-- **Issue #309** (closed): sim: bind PEX simulation records to their consumed extraction hashes
-
-### 2026-10-08
-
-- **PR #307**: measurements: October characterization report bound to T1 item 8 (#300)
-- **Issue #300** (closed): measurements: refresh the aggregated characterization report against the current spec and trim-bearing core, and wrap it for T1 item 8
-
-- **PR #306**: signoff: bind T1 items 1 and 10 to audited artifacts, bump klt pin to 3a75c3ae (#299)
-- **PR #305**: docs(readme): Trim-row disposition now tracked in #303
-- **PR #301**: ci: run solve-quality and harness-transformer self-tests in hygiene
-- **PR #296**: chore: pin tracker-state-comment helper as repo-owned (#295)
-- **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
-- **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
-- **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
-
-### 2026-10-04
-
-- **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)
-
-### 2026-10-03
-
-- **PR #288**: spec(0014): keep the 1-point 27 °C Trim row explicitly (no hot insertion, no CTAT knob)
-- **PR #290**: sim(loop-gain): trim-code axis of phase margin; 36.3 deg is a corrupted AC solve, accept and disclose (#271)
-- **PR #291**: sim(loop-gain): solve-quality gate and guarded 45-point record (#289)
-- **PR #292**: sim(tools): PEX netlist-body generator for bandgap_core (part of #278)
-- **Issue #289** (closed): loop-gain bench: a single AC sweep can return a numerically corrupted solve that PASSes (36.3 deg / 43.9 deg were artifacts); add a solve-quality guard
-- **Issue #285** (closed): Trim row: should the ratified 1-point 27 °C trim become 2-point (room+hot) with the CTAT knob? It is the only measured path to ±0.5%
-- **Issue #271** (closed): Trim ladder costs real loop phase margin at wcs/125C/2.97V (36.3 deg vs 88.5 deg pre-trim)
-
-### 2026-10-02
-
-- **PR #281**: docs(sim/harness): disclose the .meas 6-s.f. precision ceiling and accept it
-- **PR #283**: docs: attribute the ±0.5% trimmed budget to DR-0011 in boxtc-trim README
-- **PR #284**: sim(269): aids-free pre-trim box-TC A/B — the ladder, not the aids, drives the <20 ppm/°C stretch miss
-- **PR #286**: sim(267)+spec(0013): measure every candidate second-trim knob's column, and decline the knob under the ratified 1-point Trim row
-- **PR #287**: feat: run the klt sim probe on the batch fleet (--batch)
-- **Issue #282** (closed): sim/closed-loop-vref-boxtc-trim/README.md attributes the ±0.5% budget to DR-0010 in one line and DR-0011 in another
-- **Issue #280** (closed): sim/harness: the klt sim path records one fewer significant figure than run_pvt_sweep.sh, undisclosed
-- **Issue #277** (closed): Infra: the EDA batch fleet image carries no ihp-sg13g2 PDK (and no OSDI build step), so klt sim cannot run this repo's corner grids
-- **Issue #269** (closed): TC row: the trim-bearing, aids-free core reads 20.2-45.7 ppm/C box TC - target still met, <20 ppm/C stretch is not
-- **Issue #267** (closed): Second trim degree of freedom: the 1-point R1 trim converts offset into TC at a measured 0.058%/code, which is what sets the trimmed line
-
-### 2026-10-01
-
-- **PR #266**: feat: trim network for the core's R1/R2 divider (DR-0011 Trim row) + evidence
-- **PR #274**: test(sim): refresh 9 schematic-DUT experiments against the trim-bearing core
-- **PR #276**: layout: re-draw the summing resistor as #229's trim ladder, re-run DRC/LVS/PEX
-- **PR #279**: sim: settle the corner-grid harness (klt sim) and the D2 mask-option disposition (#275)
-- **Issue #275** (closed): Re-run the five PEX experiments against the trim-bearing extraction (#272's scope item 3/4) — needs a corner-grid harness this host may run
-- **Issue #272** (closed): Re-layout and re-extract the block against the trim-bearing core, then refresh the 5 PEX experiments
-- **Issue #264** (closed): Refresh sim/ evidence against the trim-bearing core netlist (post-#229)
-- **Issue #229** (closed): Design the trim network obligated by the re-cast Output-reference row (DR-0009: range >= +/-15%, <= 0.25%/step, 1-point @ 27C)
-
-### 2026-09-30
-
-- **PR #230**: ratification: re-cast the Output-reference row (DR-0010)
-- **PR #263**: spec: renumber duplicate decision record 0010 -> 0011
-- **Issue #262** (closed): spec: duplicate decision-record number 0010 on main (hygiene CI failing since PR #230 merge)
-- **Issue #231** (closed): Apply the two ratification keys to PR #230 (DR-0009, Output-reference re-cast) — non-author
-- **Issue #221** (closed): Output-reference row: decide its disposition (re-target vs. defend ±1% untrimmed) — both ratification keys escalated it
-
-### 2026-09-29
-
-- **PR #259**: chore: resync installed Loom surfaces (--force past obsolete local edits)
-- **PR #261**: Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
-- **Issue #260** (closed): Remove duplicated Report/sha256_file scaffolding across .github/scripts CI checkers
-
-### 2026-09-27
-
-- **PR #251**: docs(layout): condense SG13CMOS5L resolved-issue narrative in README to pointers
-- **PR #254**: docs(layout): re-derive the #174 LVS section from the current 14-finding report
-- **PR #256**: docs: fix false "no underpass needed" claim for bandgap_startup
-- **PR #257**: docs(layout): re-derive SG13CMOS5L cause-4 pfet/well half and net_count from committed evidence
-- **Issue #255** (closed): docs(layout): SG13CMOS5L cause-4 item still says PMOS bodies are unbiased; committed reports say vdd (plus stale net_count)
-- **Issue #253** (closed): docs(layout): two stale "no underpass needed" claims for sg13cmos5l-bandgap_startup
-- **Issue #252** (closed): docs(layout): #174 LVS section quotes 22 findings; committed sg13cmos5l-bandgap_top report says 14
-- **Issue #250** (closed): docs: condense SG13CMOS5L half of layout/README.md — closed-issue narrative duplicated in generate.py docstrings, with stale LVS counts (follow-up to #189)
-
-### 2026-09-26
-
-- **PR #249**: Add pinned-comment convention for tracker issues at the addComment cap
-- **Issue #248** (closed): Issue #4 hit GitHub's 2500-comment hard cap: addComment now permanently disabled
-
-### 2026-09-23
-
-- **PR #244**: fix: draw the CMOS5L well taps (2 floating MOS wells fixed, 10 pnpMPA base rings nSD-marked; ERC 12 -> 10)
-- **PR #245**: fix(sg13cmos5l-bandgap_core): extend Q2 emitter trunk to reach R2's e2 drop
-- **PR #247**: feat(loom): sticky-blocked registry with atomic settle and drift repair for issue #4
-- **Issue #246** (closed): loom:blocked silently lost on issue #4 across claim/settle cycles
-- **Issue #243** (closed): sg13cmos5l-bandgap_core: R2's e2 drop (x=58) lands in free field, disjoint from the Q2 emitter trunk (x=123.6..165.9) — the e2 net is split as drawn
-- **Issue #240** (closed): Zero out the 12 erc.missing_tie findings on sg13cmos5l-bandgap_top (2 floating MOS wells + 10 marker-less pnpMPA base rings)
-
-### 2026-09-22
-
-- **PR #238**: chore: add reuse.lock.json in_tree entry for bandgap_amp (evaluate)
-- **PR #239**: feat: register T1 item 11 compound ERC+LVS citation in the signoff manifest
-- **PR #241**: feat: declare checked nwell tie in erc-supply-spec under upgraded klt
-- **Issue #235** (closed): 2am: reuse rule 9 — in-tree bandgap amplifier duplicates sibling canary sg13g2-opamp — add reuse.lock.json in_tree entry (evaluate), then adopt or record
-- **Issue #233** (closed): Declare a checked klt erc tie on an upgraded klt (completes item 11's missing_tie half, follows up #225)
-
-### 2026-09-21
-
-- **PR #227**: docs: add aggregated per-spec-row characterization report under measurements/
-- **PR #228**: spec: renumber duplicate 0007 to 0009, resolve DR-0001/0002 statuses, add CI duplicate-number check
-- **PR #232**: feat: grade T1 state mechanically via klt signoff block manifest
-- **PR #234**: feat: add ERC supply spec + report for sg13cmos5l-bandgap_top
-- **PR #236**: feat: add committed box-method TC testbenches (schematic + PEX) on the 8-point grid
-- **Issue #226** (closed): Commit a klt signoff block manifest so this block's T1 state is graded, not hand-read
-- **Issue #225** (closed): T1 item 11 (power delivery, structural): no klt erc supply spec or report in this repo
-- **Issue #223** (closed): spec: duplicate decision-record number 0007 on main, and DR-0001/DR-0002 left 'proposed' after the table they feed was ratified
-- **Issue #222** (closed): sim: commit a box-method TC testbench (endpoint method understates TC post-retune; box worst corner ~20.2 ppm/°C vs the < 20 stretch)
-- **Issue #15** (closed): Publish an aggregated characterization report under measurements/
-
-### 2026-09-19
-
-- **PR #224**: ratification: run the two-key review of the target-spec table and record its outcome
-- **Issue #125** (closed): Cut the spec-ratification PR now that #13 is resolved (two-key mechanism)
-
-### 2026-09-15
-
-- **PR #219**: docs(spec): DR-0007 — keep sim/ evidence logs verbatim and uncompressed
-- **PR #220**: ratification: ratify target-spec table with current R1=511um/N=300-MC evidence (supersedes #128)
-- **Issue #150** (closed): PR #128's ratification evidence is stale relative to main's R1=511um TC retune (#139's fix didn't touch it)
-- **Issue #118** (closed): Recurring redispatch-race churn on #4 (loom-daemon, cf. rjwalters/loom#6685)
-- **Issue #26** (closed): Decide evidence-log verbosity policy for sim/ records (6.4 MB per sweep after OSDI conversion)
-
-### 2026-09-12
-
-- **PR #218**: fix: normalize GraphQL/REST merge-state shapes in dep-recheck-fingerprint.sh
-- **Issue #217** (closed): dep-recheck-fingerprint.sh produces non-deterministic CONCLUSION_HASH for an unchanged blocked PR (spam on #125)
-
-### 2026-09-10
-
-- **Issue #167** (closed): Champion: Merge-Risk Hold Digest
-
-### 2026-09-09
-
-- **PR #216**: sim: add closed-loop-vref-mc device-mismatch Monte Carlo campaign
-- **Issue #215** (closed): sim: untrimmed `vref` mismatch Monte Carlo (`hbt_typ_mismatch` + `mos_tt_mismatch` + `res_typ_mismatch`, seeded, N≥300, negative control) — T1 item 6 evidence for the ±1 % untrimmed Output-reference row
-
-### 2026-09-08
-
-- **PR #203**: refactor(sim): dedupe trip-point verdict awk block into sim/lib/pvt_verdict_common.sh
-- **PR #205**: refactor(sim): extend abs_diff() to 10 remaining inline call sites
-- **PR #208**: refactor(sim): use abs_diff() helper in run_offset_check.sh (#206)
-- **PR #209**: refactor: dedupe _shift/_assert_column_pitch into _klayout_builder_base
-- **PR #212**: refactor(layout): dedupe poly-resistor core geometry into _klayout_builder_base
-- **PR #213**: refactor(sim): derive startup-time-to-release checkpoint ladder from template
-- **Issue #211** (closed): Dedupe poly-resistor leg/bbox geometry: identical arithmetic in common.py and common_sg13cmos5l.py
-- **Issue #210** (closed): Dedupe startup-time-to-release checkpoint ladder: hardcoded in both run_pvt_sweep.sh and its .spice.tmpl
-- **Issue #207** (closed): Dedupe _shift() / _assert_column_pitch() across the two bandgap_top generate.py modules
-- **Issue #206** (closed): Extend abs_diff() to the one remaining inline call site in sim/closed-loop-offset/run_offset_check.sh
-- **Issue #204** (closed): Extend abs_diff() to 10 remaining inline call sites in run_pvt_sweep.sh
-- **Issue #202** (closed): Dedupe trip-point verdict awk block into sim/lib/pvt_verdict_common.sh
-
-### 2026-09-07
-
-- **PR #197**: refactor(sim): dedupe .measure grep/awk extraction idiom into sim/lib
-- **PR #199**: refactor(sim): dedupe .op voltage-extraction idiom into sim/lib
-- **PR #201**: refactor(sim): dedupe cross-bench comparison idioms in *-pex run_pvt_sweep.sh into sim/lib
-- **Issue #200** (closed): Consolidate duplicated cross-bench comparison idioms in *-pex run_pvt_sweep.sh scripts
-- **Issue #198** (closed): sim: dedupe .op voltage-extraction idiom across 3 run_pvt_sweep.sh scripts
-- **Issue #196** (closed): sim: dedupe .measure grep/awk extraction idiom across run_pvt_sweep.sh into sim/lib
-- **Issue #55** (closed): Champion: Merge-Risk Hold Digest

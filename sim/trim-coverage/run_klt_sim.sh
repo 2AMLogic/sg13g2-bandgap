@@ -13,8 +13,8 @@
 # supply and the .nodeset seeds are baked into a per-variant body (the seeds
 # differ per variant); the runner image's single-models.lib carries one process
 # per request (klayout-tools#2668). Mechanics: sim/harness/trim_coverage_klt.py.
-# The old run_trim_coverage.sh is kept as the point-definition reference only:
-# it must not be run as a grid on a dispatch host.
+# The old run_trim_coverage.sh looped `ngspice -b`; it was removed after
+# 29036349; see git history.
 #
 # SANITY GATE. One typ/27C/3.30V/code-128 point must land on the newest
 # committed record's vref (1.047278 V); no grid is dispatched before it does.
@@ -43,87 +43,48 @@ source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_runner.sh"
 
 TC_PY="${HARNESS_DIR}/trim_coverage_klt.py"
 BATCH_OSDI_ROOT="${KLT_SIM_BATCH_OSDI_ROOT:-/opt/pdk}"
-SEED_CSV="$(ls -1 "${SIM_DIR}/closed-loop-startup/records/"*.csv | sort | tail -1)"
+klt_sim_newest_seed_csv || exit $?
 ANCHOR_VREF_V="1.047278"   # records/20260930-195507-9530863.csv typ_code128 27C 3.30V
 ANCHOR_TOL_V="0.0005"
 
 # XMSENSE's width from the live startup netlist, as every closed-loop bench does.
-# shellcheck source=../lib/msense_width.sh
-source "${SIM_DIR}/lib/msense_width.sh"
-if [[ "${MODE}" == "--record" && -f "${WORK}/msense_w.txt" ]]; then
-  MSENSE_W="$(<"${WORK}/msense_w.txt")"
-else
-  ( cd "${REPO_ROOT}" && read_msense_width "design/netlist/bandgap_startup.spice" \
-      && printf '%s' "${MSENSE_W}" > "${WORK}/msense_w.txt" )
-  MSENSE_W="$(<"${WORK}/msense_w.txt")"
-fi
+klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
 IDENT_ARGS+=(--extra "${TC_PY}" --extra "${SEED_CSV}" --declare "msense_w=${MSENSE_W}"
+  --extra "${HARNESS_DIR}/enrich_pvt_report.py"
   --extra "${REPO_ROOT}/design/netlist/bandgap_core.spice"
   --extra "${REPO_ROOT}/design/netlist/bandgap_trim.spice"
   --extra "${REPO_ROOT}/design/netlist/bandgap_amp.spice"
   --extra "${REPO_ROOT}/design/netlist/bandgap_startup.spice")
 
 tc_sanity() {
-  python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
-  python3 "${TC_PY}" prepare --mode sanity \
-    --request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" \
-    --body-template "${EXP_DIR}/testbench/${STEM}.body.spice.tmpl" \
-    --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" \
-    --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
   local backend="${KLT_SIM_SANITY_BACKEND:-local}"
+  local prep=(--mode sanity --sanity-backend "${backend}"
+    --request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl"
+    --body-template "${EXP_DIR}/testbench/${STEM}.body.spice.tmpl"
+    --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}")
   if [[ "${backend}" == batch ]]; then
-    # One point on the fleet needs the batch-shaped request (baked PDK root).
-    python3 - "${WORK}" "${BATCH_LIB_ROOT}" "${PDK}" "${BATCH_PROVISION_SCRIPT}" "${BATCH_OSDI_ROOT}" <<'PY'
-import json, pathlib, re, sys
-work, root, pdk, prov, osdi_root = (pathlib.Path(sys.argv[1]), *sys.argv[2:6])
-body = (work / "body.spice").read_text()
-osdi_local = re.search(r"pre_osdi\s+(\S+)/psp103\.osdi", body).group(1)
-body = body.replace(osdi_local, f"{osdi_root}/{pdk}/libs.tech/ngspice/osdi")
-models = f"{root}/{pdk}/libs.tech/ngspice/models"
-body += f'\n.lib "{models}/cornerMOShv.lib" mos_tt\n.lib "{models}/cornerRES.lib" res_typ\n'
-(work / "body-sanity-batch.spice").write_text(body)
-req = json.loads((work / "request.json").read_text())
-req["netlist"] = str(work / "body-sanity-batch.spice")
-req["backend"] = "batch"
-req["models"] = {"pdk": pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
-req["corners"]["process"] = ["hbt_typ"]
-req["batch"] = {"provision_script_path": prov}
-(work / "request.json").write_text(json.dumps(req, indent=2) + "\n")
-PY
+    # One point on the fleet needs the batch-shaped request (baked PDK root):
+    # trim_coverage_klt.py writes it with the --mode batch writer, so no local
+    # corner bundle is rendered.
+    python3 "${TC_PY}" prepare "${prep[@]}" \
+      --pdk "${PDK}" --batch-pdk-root "${BATCH_LIB_ROOT}" \
+      --batch-osdi-root "${BATCH_OSDI_ROOT}" --provision "${BATCH_PROVISION_SCRIPT}"
     ( cd "${WORK}" && "${KLT_SIM_SUBMIT_KLT:-${KLT_BIN}}" sim request.json --backend batch \
         --format json -o artifacts > report.json ) || true
   else
+    python3 "${HARNESS_DIR}/klt_corner_bundle.py" -o "${WORK}/sg13g2_corners.lib"
+    python3 "${TC_PY}" prepare "${prep[@]}" \
+      --osdi-dir "${OSDI_DIR}" --bundle "${WORK}/sg13g2_corners.lib"
     ( cd "${WORK}" && "${KLT_BIN}" sim request.json --backend local --format json \
         -o artifacts > report.json ) || true
   fi
-  python3 - "${WORK}/report.json" "${ANCHOR_VREF_V}" "${ANCHOR_TOL_V}" <<'PY'
-import json, pathlib, sys
-report = json.loads(pathlib.Path(sys.argv[1]).read_text())
-anchor_v, tol_v = float(sys.argv[2]), float(sys.argv[3])
-if report.get("status") != "pass":
-    raise SystemExit(f"sanity gate: klt sim graded the run {report.get('status')!r}: "
-                     f"{[c.get('diagnostics') for c in report.get('corners', [])]}")
-(corner,) = report["corners"]
-got = {m["name"]: m.get("value") for m in corner["measurements"]}
-value = got.get("vref_v")
-if value is None:
-    raise SystemExit("sanity gate: vref_v did not come back")
-delta = abs(value - anchor_v)
-print(f"  sanity vref(code 128) = {value!r} (anchor {anchor_v}, delta {delta:.3g}) "
-      f"{'ok' if delta <= tol_v else 'FAIL'}")
-if delta > tol_v:
-    raise SystemExit("sanity gate: off the committed typ/27C/3.30V code-128 record -- "
-                     "the bench is wrong; no grid is dispatched")
-print("  sanity gate: PASS")
-PY
+  python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report.json" \
+    --anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}" \
+    --hint "off the committed typ/27C/3.30V code-128 record -- the bench is wrong"
 }
 
 tc_batch() {
-  if [[ ! -x "${BATCH_PROVISION_SCRIPT}" ]]; then
-    echo "run_klt_sim.sh: batch provision script not executable at ${BATCH_PROVISION_SCRIPT}" >&2
-    echo "             (KLT_BATCH_PROVISION_SCRIPT) -- see klt sim docs, 'Batch backend'." >&2
-    exit 3
-  fi
+  klt_sim_require_provision || exit $?
   echo "run_klt_sim.sh: sanity gate before dispatch"
   tc_sanity
 
@@ -140,11 +101,15 @@ tc_batch() {
   done < "${WORK}/manifest.tsv"
 
   # Record-side fixup: repoint each report's decks at locally resolvable files.
+  # The manifest's body column is the unbound fallback's destination: fixup
+  # writes it from the regenerated body, only when --allow-unbound takes that
+  # branch (#980); a bound shard never reads the regenerated one.
   while IFS=$'\t' read -r sid label vdd temp req rep art body fixed decks codes; do
-    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${sid}.spice" > "${WORK}/${body}"
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
+      --body-source "${WORK}/body-${sid}.spice" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"
   done < "${WORK}/manifest.tsv"
 

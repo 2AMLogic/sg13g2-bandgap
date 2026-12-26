@@ -12,15 +12,19 @@ nothing under sim/ is written.
 
 from __future__ import annotations
 
+import ast
+import contextlib
+import io
 import json
-import os
-import subprocess
+import re
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import enrich_ac_report as ear  # noqa: E402
 import enrich_pvt_report as epr  # noqa: E402
 import enrich_supply_bench_report as esb  # noqa: E402
 import extraction_binding as xb  # noqa: E402
@@ -28,27 +32,7 @@ import fixup_batch_report as fbr  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
-import submission_identity as si  # noqa: E402
-
-
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        # resolve(): inline_deck compares resolved include targets against
-        # the PDK root, so the fixture root must already be canonical.
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
-
-    def write_json(self, rel: str, obj: dict) -> Path:
-        return self.write(rel, json.dumps(obj))
+from _test_support import TempDirCase  # noqa: E402
 
 
 # --------------------------------------------------------------------------
@@ -148,6 +132,72 @@ class MergeTests(TempDirCase):
         all_local = mbs.merge([str(local)], want("typ", 1))
         self.assertNotIn("remote", all_local["environment"])
 
+    def test_diagnostics_and_metrics_cover_all_shards(self) -> None:
+        first = shard("typ", ["pass", "pass"])
+        warning = {"code": "singular_matrix", "severity": "warning"}
+        first["corners"][0]["diagnostics"] = [warning]
+        first["corners"][1]["diagnostics"] = []
+        first["diagnostic_counts"] = {
+            "by_code": {"singular_matrix": 1},
+            "by_severity": {"warning": 1},
+            "corners_with_diagnostics": 1,
+        }
+        first["metrics"] = {"sim__corner__count": 2, "shard_only": 12}
+        second = shard("wcs", ["fail", "error"])
+        second["corners"][1]["diagnostics"] = [
+            warning,
+            {"code": "simulation_failed", "severity": "error"},
+        ]
+        a = self.write_json("first.json", first)
+        b = self.write_json("second.json", second)
+        merged = mbs.merge([str(a), str(b)], want("typ", 2) + want("wcs", 2))
+        self.assertEqual(
+            merged["diagnostic_counts"],
+            {
+                "by_code": {"singular_matrix": 2, "simulation_failed": 1},
+                "by_severity": {"warning": 2, "error": 1},
+                "corners_with_diagnostics": 2,
+            },
+        )
+        self.assertEqual(
+            merged["metrics"],
+            {
+                "sim__corner__count": 4,
+                "sim__corner__passed_count": 2,
+                "sim__corner__failed_count": 1,
+                "sim__corner__errored_count": 1,
+                "sim__corner__inconclusive_count": 0,
+            },
+        )
+
+    def test_refresh_after_regrade_without_declared_measurements(self) -> None:
+        path = self.write_json("typ.json", shard("typ", ["pass"]))
+        merged = mbs.merge([str(path)], want("typ", 1))
+        self.assertEqual(
+            merged["diagnostic_counts"],
+            {"by_code": {}, "by_severity": {}, "corners_with_diagnostics": 0},
+        )
+        epr.enrich(merged)  # missing operands turn the pass into a fail
+        mbs.refresh_rollup(merged)
+        self.assertEqual(merged["metrics"]["sim__corner__passed_count"], 0)
+        self.assertEqual(merged["metrics"]["sim__corner__failed_count"], 1)
+        self.assertEqual(
+            merged["diagnostic_counts"],
+            {
+                "by_code": {"derived_columns_missing": 1},
+                "by_severity": {"unknown": 1},
+                "corners_with_diagnostics": 1,
+            },
+        )
+
+    def test_refresh_counts_inconclusive_from_corner_status(self) -> None:
+        path = self.write_json("typ.json", shard("typ", ["pass"]))
+        merged = mbs.merge([str(path)], want("typ", 1))
+        merged["corners"][0]["status"] = "inconclusive"
+        mbs.refresh_rollup(merged)
+        self.assertEqual(merged["metrics"]["sim__corner__passed_count"], 0)
+        self.assertEqual(merged["metrics"]["sim__corner__inconclusive_count"], 1)
+
     def test_provenance_note_counts_shards_and_keeps_existing_fields(self) -> None:
         paths = [str(self.write_json(f"{n}.json", shard(n, ["pass"]))) for n in ("a", "b", "c")]
         prov = mbs.merge(paths, want("a", 1) + want("b", 1) + want("c", 1))["provenance"]
@@ -162,6 +212,114 @@ class MergeTests(TempDirCase):
         p = self.write_json("p.json", shard("typ", ["pass"]))
         with self.assertRaises(SystemExit):
             mbs.merge([str(p)], None)
+
+
+class RollupMergeTests(TempDirCase):
+    """Issue #629: the merged report re-aggregates the request-declared
+    measurements[] rollup across every corner, by klt sim's own rule, so the
+    committed report is a citable grid envelope."""
+
+    @staticmethod
+    def rollup_shard(process: str, points: list[tuple[int, str, dict]]) -> dict:
+        corners = []
+        for temp, status, m in points:
+            corners.append(
+                {
+                    "corner_id": f"{process}/3.300V/{temp}C",
+                    "process": process,
+                    "temperature_c": temp,
+                    "supply_v": {"Vvdd": 3.3},
+                    "status": "fail" if m.get("status") == "fail" else status,
+                    "measurements": [dict(m, name="vref_v")],
+                }
+            )
+        n = lambda s: sum(1 for c in corners if c["status"] == s)  # noqa: E731
+        return {
+            "schema_version": 3,
+            "status": "fail" if n("fail") else ("error" if n("error") else "pass"),
+            "corner_count": len(corners),
+            "passed": n("pass"),
+            "failed": n("fail"),
+            "errored": n("error"),
+            "corners": corners,
+            "measurements": [
+                {
+                    "name": "vref_v",
+                    "unit": "V",
+                    "limits": {"min": 0.882, "max": 1.218},
+                    "status": "pass",
+                    "spec_row": "output-reference-nominal",
+                }
+            ],
+            "coverage": {"measurements_declared": 1, "measurements_with_limits": 1},
+        }
+
+    def test_rollup_reaggregates_across_shards_with_worst_case(self) -> None:
+        a = self.write_json(
+            "a.json",
+            self.rollup_shard("typ", [(-40, "pass", {"value": 1.05, "status": "pass", "margin": 0.168}),
+                                      (27, "pass", {"value": 1.06, "status": "pass", "margin": 0.158})]),
+        )
+        b = self.write_json(
+            "b.json",
+            self.rollup_shard("wcs", [(-40, "fail", {"value": 1.30, "status": "fail", "margin": -0.082})]),
+        )
+        merged = mbs.merge(
+            [str(a), str(b)], ["typ_-40c_3.30v", "typ_27c_3.30v", "wcs_-40c_3.30v"]
+        )
+        (entry,) = merged["measurements"]
+        self.assertEqual(entry["name"], "vref_v")
+        self.assertEqual(entry["status"], "fail")
+        self.assertEqual(entry["spec_row"], "output-reference-nominal")
+        self.assertEqual(entry["limits"], {"min": 0.882, "max": 1.218})
+        self.assertEqual(
+            entry["worst_case"],
+            {"corner_id": "wcs/3.300V/-40C", "value": 1.30, "margin": -0.082},
+        )
+        cov = merged["coverage"]
+        self.assertEqual(cov["corners_simulated"], 3)
+        self.assertEqual(cov["measurements_declared"], 1)
+        self.assertEqual(cov["measurements_with_limits"], 1)
+        self.assertFalse(cov["nothing_checked"])
+        self.assertEqual(len(cov["checked"]), 6)  # 3 corners x 2 bounds
+
+    def test_all_passing_corners_roll_up_pass(self) -> None:
+        a = self.write_json(
+            "a.json",
+            self.rollup_shard("typ", [(-40, "pass", {"value": 1.05, "status": "pass", "margin": 0.1})]),
+        )
+        b = self.write_json(
+            "b.json",
+            self.rollup_shard("wcs", [(125, "pass", {"value": 1.04, "status": "pass", "margin": 0.09})]),
+        )
+        merged = mbs.merge([str(a), str(b)], ["typ_-40c_3.30v", "wcs_125c_3.30v"])
+        self.assertEqual(merged["measurements"][0]["status"], "pass")
+        self.assertEqual(
+            merged["measurements"][0]["worst_case"]["corner_id"], "wcs/3.300V/125C"
+        )
+
+    def test_shards_disagreeing_on_declaration_refuse_the_merge(self) -> None:
+        a = self.write_json(
+            "a.json",
+            self.rollup_shard("typ", [(-40, "pass", {"value": 1.05, "status": "pass", "margin": 0.1})]),
+        )
+        other = self.rollup_shard(
+            "wcs", [(125, "pass", {"value": 1.04, "status": "pass", "margin": 0.1})]
+        )
+        other["measurements"][0]["limits"] = {"max": 1.218}
+        b = self.write_json("b.json", other)
+        with self.assertRaises(mbs.ShardError) as ctx:
+            mbs.merge([str(a), str(b)], ["typ_-40c_3.30v", "wcs_125c_3.30v"])
+        self.assertIn("disagree on the declared measurements", "\n".join(ctx.exception.problems))
+
+    def test_unlimited_rollup_counts_zero_limited(self) -> None:
+        shard = self.rollup_shard("typ", [(-40, "pass", {"value": 1.05, "status": "pass", "margin": None})])
+        del shard["measurements"][0]["limits"]
+        a = self.write_json("a.json", shard)
+        merged = mbs.merge([str(a)], ["typ_-40c_3.30v"])
+        self.assertEqual(merged["coverage"]["measurements_with_limits"], 0)
+        self.assertEqual(merged["coverage"]["checked"], [])
+        self.assertFalse(merged["coverage"]["nothing_checked"])
 
 
 class GridContractTests(TempDirCase):
@@ -326,7 +484,8 @@ class AdapterGridTests(TempDirCase):
 
 
 class FixupTests(TempDirCase):
-    def run_fixup(self, deck_text: str, *, relative: bool = False) -> tuple[dict, str]:
+    def run_fixup(self, deck_text: str, *, relative: bool = False,
+                  body: Path = Path("/local/body-typ.spice")) -> tuple[dict, str]:
         deck = self.write("work/decks/typ_27.cir", deck_text)
         ref = "decks/typ_27.cir" if relative else str(deck)
         report = self.write_json(
@@ -334,7 +493,7 @@ class FixupTests(TempDirCase):
             {"corners": [{"corner_id": "typ/3.300V/27C", "artifacts": {"deck": ref}}]},
         )
         out = fbr.fixup(
-            report, Path("/local/body-typ.spice"), "/opt/pdk", "/home/u/pdk", self.tmp / "fixed"
+            report, body, "/opt/pdk", "/home/u/pdk", self.tmp / "fixed"
         )
         new_deck = Path(out["corners"][0]["artifacts"]["deck"])
         return out, new_deck.read_text(encoding="utf-8")
@@ -355,10 +514,49 @@ class FixupTests(TempDirCase):
             text, '.lib "/home/u/pdk/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib" mos_tt\n'
         )
 
+    def test_quoted_model_path_rewritten_once_when_local_root_is_under_runner_root(self) -> None:
+        runner = self.tmp / "pdk"
+        local = runner / "releases" / "pinned"
+        model = self.write("pdk/releases/pinned/chip/model.osdi", "")
+        card = f'pre_osdi "{runner}/chip/model.osdi"\n'
+        want = f'pre_osdi "{model}"\n'
+        for osdi_root in (None, str(runner)):
+            self.assertEqual(fbr.repoint_body(card, str(runner), str(local), osdi_root), want)
+        # the fallback body and a deck carrying the card go through the same pass
+        body = fbr.fallback_body(self.write("source.spice", card), self.tmp / "fixed.spice",
+                                 str(runner), str(local))
+        self.assertEqual(body.read_text(), want)
+        deck = self.write("deck.cir", card)
+        report = self.write_json("report.json", {"corners": [
+            {"corner_id": "c", "artifacts": {"deck": str(deck)}}]})
+        out = fbr.fixup(report, body, str(runner), str(local), self.tmp / "decks")
+        self.assertEqual(Path(out["corners"][0]["artifacts"]["deck"]).read_text(), want)
+
+    def test_model_operand_is_rewritten_whole_when_local_root_has_whitespace(self) -> None:
+        local = "/home/u/PDK releases"
+        for card, want in (
+            ("pre_osdi /opt/pdk/a.osdi", f'pre_osdi "{local}/a.osdi"'),
+            ('pre_osdi "/opt/pdk/my models/a.osdi"', f'pre_osdi "{local}/my models/a.osdi"'),
+            ("  PRE_OSDI '/opt/pdk/a.osdi'", f"  PRE_OSDI '{local}/a.osdi'"),
+        ):
+            with self.subTest(card):
+                self.assertEqual(fbr.repoint_body(card + "\n", "/opt/pdk", local), want + "\n")
+
     def test_other_includes_untouched(self) -> None:
         deck = '.include "/somewhere/else.cir"\n.include "/opt/pdkx/foo.lib"\n'
         _, text = self.run_fixup(deck)
         self.assertEqual(text, deck)
+
+    def test_local_body_under_runner_pdk_root_is_preserved(self) -> None:
+        body = Path("/opt/pdk/work/body.spice")
+        _, text = self.run_fixup(
+            '.include "/job/inputs/netlist.cir"\n'
+            '.include /job/inputs/netlist.cir\n'
+            '.lib /opt/pdk/models.lib typ\n',
+            body=body,
+        )
+        self.assertEqual(text, f'.include "{body}"\n.include {body}\n'
+                               '.lib /home/u/pdk/models.lib typ\n')
 
     def test_relative_deck_resolved_against_report_dir_and_artifact_repointed(self) -> None:
         out, text = self.run_fixup(
@@ -386,6 +584,46 @@ class FixupTests(TempDirCase):
         out = fbr.fixup(report, Path("/b.spice"), "/opt/pdk", "/p", self.tmp / "fixed")
         self.assertEqual(out["corners"][0]["artifacts"]["deck"], str(self.tmp / "nope.cir"))
         self.assertEqual(out["corners"][1]["artifacts"], {})
+
+
+class RepointStagedIncludeTests(unittest.TestCase):
+    """The staged-include rewrite `fixup` applies (#844)."""
+
+    def test_both_spellings_repointed_at_the_body(self) -> None:
+        deck = ('.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'
+                "  .include /var/tmp/eda-job-42/inputs/netlist.cir\n")
+        self.assertEqual(fbr.repoint_staged_include(deck, "/local/body.spice"),
+                         '.include "/local/body.spice"\n  .include /local/body.spice\n')
+
+    def test_body_may_be_a_path(self) -> None:
+        self.assertEqual(fbr.repoint_staged_include(".include /j/inputs/netlist.cir\n",
+                                                    Path("/local/body.spice")),
+                         ".include /local/body.spice\n")
+
+    def test_case_and_comments_in_both_spellings(self) -> None:
+        deck = ('  .Include "/job dir/inputs/netlist.cir" $ quoted\n'
+                '\t.INCLUDE /job/inputs/netlist.cir $ bare\n')
+        self.assertEqual(fbr.repoint_staged_include(deck, "/local/body.spice"),
+                         '  .Include "/local/body.spice" $ quoted\n'
+                         '\t.INCLUDE /local/body.spice $ bare\n')
+
+    def test_unrelated_targets_are_preserved(self) -> None:
+        deck = ('.include "calibration.cir" $ replaces "/job/inputs/netlist.cir"\n'
+                '.include /job/Inputs/netlist.cir\n'
+                '.include "/job/inputs/NETLIST.CIR"\n')
+        self.assertEqual(fbr.repoint_staged_include(deck, "/local/body.spice"), deck)
+
+    def test_only_the_include_target_is_substituted(self) -> None:
+        """PDK paths and other includes are the caller's to handle."""
+        deck = ('.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'
+                '.include "/somewhere/else.cir"\n'
+                '.lib "/opt/pdk/ihp-sg13g2/models/cornerHBT.lib" hbt_typ\n')
+        self.assertEqual(
+            fbr.repoint_staged_include(deck, "/local/body.spice"),
+            '.include "/local/body.spice"\n'
+            '.include "/somewhere/else.cir"\n'
+            '.lib "/opt/pdk/ihp-sg13g2/models/cornerHBT.lib" hbt_typ\n',
+        )
 
 
 # --------------------------------------------------------------------------
@@ -549,6 +787,121 @@ class EnrichSupplyBenchTests(unittest.TestCase):
         self.assertEqual(c["status"], "fail")
         self.assertEqual(c["diagnostics"][0]["message"], "not_settled")
 
+    @staticmethod
+    def graded_iq_report(
+        value: float, margin: float, corner_status: str = "pass",
+        graded_sample: str | None = None,
+    ) -> dict:
+        """A merged iq report whose request grades ``iq_avg_a`` against limits.
+
+        The shape klt sim plus the shard merger produce since issue #629:
+        corner measurements carry klt's own grading (``status``/``margin``
+        derived from the *signed* value against the request's limits) and the
+        declared rollup carries those ``limits``. Issue #646: the enricher
+        must leave such a measurement's value exactly as graded, so value,
+        limits, margin and status keep re-deriving each other in the
+        committed envelope.
+
+        ``graded_sample`` (issue #720) also grades ``iq_2ms_a`` or
+        ``iq_3ms_a`` against the same limits, as a request that limits a time
+        sample does; all three readings share ``value``.
+        """
+        meas_status = "pass" if margin >= 0 else "fail"
+        measurements = [
+            {"name": "fb_v", "value": 1.0, "unit": None, "status": "pass", "margin": None},
+            {"name": "sns1_v", "value": 0.700, "unit": None, "status": "pass", "margin": None},
+            {"name": "sns2_v", "value": 0.695, "unit": None, "status": "pass", "margin": None},
+            {"name": "det_v", "value": 0.1, "unit": None, "status": "pass", "margin": None},
+            {"name": "i_mkfb_a", "value": 1e-9, "unit": None, "status": "pass", "margin": None},
+            {"name": "iq_2ms_a", "value": value, "unit": None, "status": "pass", "margin": None},
+            {"name": "iq_3ms_a", "value": value, "unit": None, "status": "pass", "margin": None},
+            {"name": "iq_avg_a", "value": value, "unit": "A", "status": meas_status, "margin": margin},
+        ]
+        rollup = [{
+            "name": "iq_avg_a", "unit": "A", "limits": {"min": -5e-05},
+            "status": meas_status, "spec_row": "iq",
+            "worst_case": {"corner_id": "bcs/3.63V/125C", "value": value, "margin": margin},
+        }]
+        if graded_sample is not None:
+            reading = next(m for m in measurements if m["name"] == graded_sample)
+            reading.update(unit="A", status=meas_status, margin=margin)
+            rollup.append(dict(rollup[0], name=graded_sample))
+        return {
+            "status": corner_status,
+            "corners": [{"corner_id": "bcs/3.63V/125C", "status": corner_status,
+                         "measurements": measurements}],
+            "measurements": rollup,
+        }
+
+    def test_iq_limit_bearing_measurement_keeps_graded_sign(self) -> None:
+        report = self.graded_iq_report(-4.2e-5, margin=-4.2e-5 - (-5e-5))
+        out = esb.enrich(report, "iq")
+        c = out["corners"][0]
+        self.assertEqual(c["status"], "pass", c.get("diagnostics"))
+        m = [m for m in c["measurements"] if m["name"] == "iq_avg_a"][0]
+        # the graded value ships as klt sim reported it -- sign kept
+        self.assertAlmostEqual(m["value"], -4.2e-5, places=15)
+        self.assertNotIn("magnitude", m.get("spice", ""))
+        # value/limits/margin re-derive the status: margin == value - min >= 0
+        self.assertAlmostEqual(m["margin"], m["value"] - (-5e-5), places=15)
+        self.assertGreaterEqual(m["margin"], 0.0)
+        self.assertEqual(m["status"], "pass")
+        # the limit-less magnitude behaviour is unchanged in the same report
+        self.assertAlmostEqual(meas(c)["iq_2ms_a"], 4.2e-5, places=15)
+        self.assertAlmostEqual(meas(c)["iq_3ms_a"], 4.2e-5, places=15)
+        # end to end: the adapter re-derives the committed rollup from these
+        # corners, and it stays as re-derivable as the corner itself
+        mbs.refresh_rollup(out)
+        entry = out["measurements"][0]
+        self.assertEqual(entry["limits"], {"min": -5e-05})
+        self.assertEqual(entry["status"], "pass")
+        worst = entry["worst_case"]
+        self.assertAlmostEqual(worst["value"], -4.2e-5, places=15)
+        self.assertAlmostEqual(worst["margin"], worst["value"] - entry["limits"]["min"], places=15)
+
+    def test_iq_limit_bearing_envelope_re_derives_a_fail(self) -> None:
+        # the same fixture 10x over the bound, as klt would have graded it:
+        # corner fail, and value + limits still re-derive that verdict
+        report = self.graded_iq_report(-5e-4, margin=-5e-4 - (-5e-5), corner_status="fail")
+        out = esb.enrich(report, "iq")
+        c = out["corners"][0]
+        self.assertEqual(c["status"], "fail")
+        self.assertNotIn("dvsns_v", meas(c))  # a graded-fail corner is not regraded
+        m = [m for m in c["measurements"] if m["name"] == "iq_avg_a"][0]
+        self.assertAlmostEqual(m["value"], -5e-4, places=15)
+        self.assertAlmostEqual(m["margin"], m["value"] - (-5e-5), places=15)
+        self.assertLess(m["margin"], 0.0)  # the derived check fails
+        self.assertEqual(m["status"], "fail")
+
+    def test_iq_settle_delta_is_independent_of_the_graded_sample(self) -> None:
+        for graded in (None, "iq_2ms_a", "iq_3ms_a"):
+            with self.subTest(graded=graded):
+                report = self.graded_iq_report(-42e-6, 8e-6, graded_sample=graded)
+                c = esb.enrich(report, "iq")["corners"][0]
+                self.assertEqual(c["status"], "pass", c.get("diagnostics"))
+                self.assertEqual(meas(c)["iq_settle_delta_a"], 0.0)
+                self.assertAlmostEqual(meas(c)["iq_avg_a"], -42e-6, places=15)
+                for name in ("iq_2ms_a", "iq_3ms_a"):
+                    m = next(m for m in c["measurements"] if m["name"] == name)
+                    if name == graded:
+                        self.assertAlmostEqual(m["value"], -42e-6, places=15)
+                        self.assertEqual(m["margin"], 8e-6)
+                    else:
+                        self.assertAlmostEqual(m["value"], 42e-6, places=15)
+
+    def test_iq_graded_sample_settle_delta_is_the_signed_difference(self) -> None:
+        for graded, other in (("iq_2ms_a", "iq_3ms_a"), ("iq_3ms_a", "iq_2ms_a")):
+            for drift, status in ((5e-8, "pass"), (2e-7, "fail")):
+                with self.subTest(graded=graded, drift=drift):
+                    report = self.graded_iq_report(-42e-6, 8e-6, graded_sample=graded)
+                    reading = next(m for m in report["corners"][0]["measurements"] if m["name"] == other)
+                    reading["value"] = -42e-6 - drift
+                    c = esb.enrich(report, "iq")["corners"][0]
+                    self.assertAlmostEqual(meas(c)["iq_settle_delta_a"], drift, places=15)
+                    self.assertEqual(c["status"], status, c.get("diagnostics"))
+                    if status == "fail":
+                        self.assertEqual(c["diagnostics"][0]["message"], "not_settled")
+
     def test_startup_verdict_criteria(self) -> None:
         self.assertEqual(self.run_one("startup")["status"], "pass")
         self.assertAlmostEqual(meas(self.run_one("startup"))["dvsns_final_v"], 0.005, places=12)
@@ -562,6 +915,625 @@ class EnrichSupplyBenchTests(unittest.TestCase):
         corner["measurements"] = [m for m in corner["measurements"] if m["name"] != "fb_final_v"]
         c = esb.enrich({"status": "pass", "corners": [corner]}, "startup")["corners"][0]
         self.assertEqual(c["diagnostics"][0]["code"], "derived_columns_missing")
+
+
+class EnrichStartupReleaseLadderTests(unittest.TestCase):
+    """enrich_supply_bench_report, `--bench startup_release` (issue #468).
+
+    The checkpoint-ladder mode: per-checkpoint verdicts, `dvsns_<N>u_v` at
+    every checkpoint, and `release_time_us` under the suffix-of-PASS rule
+    `sim/startup-time-to-release/README.md` defines. The reference
+    implementation these replace is that bench's own
+    `run_pvt_sweep.sh` (lines 108-163), which stays in the tree.
+    """
+
+    LADDER = (100, 200, 2000)
+
+    @staticmethod
+    def ladder_corner(
+        checkpoints: tuple[int, ...] = LADDER,
+        cid: str = "typ/3.30V/27C",
+        status: str = "pass",
+        **over: float | None,
+    ) -> dict:
+        """A ladder corner whose every checkpoint PASSes, plus `over`.
+
+        `over` keys are measurement names (`det_200u_v`, ...); a `None` value
+        drops that measurement, which is how a non-convergent corner's
+        unprinted `meas` line is modelled.
+        """
+        values: dict[str, float | None] = {}
+        for checkpoint in checkpoints:
+            values[f"det_{checkpoint}u_v"] = 0.10      # <= 0.2 * 3.30
+            values[f"i_mkfb_{checkpoint}u_a"] = 1e-9   # <= 50 nA
+            values[f"fb_{checkpoint}u_v"] = 1.0        # inside [0.05, 3.25]
+            values[f"sns1_{checkpoint}u_v"] = 0.700
+            values[f"sns2_{checkpoint}u_v"] = 0.695    # dvsns 5 mV <= 20 mV
+        values.update(over)
+        return {
+            "corner_id": cid,
+            "status": status,
+            "measurements": [
+                {"name": k, "value": v} for k, v in values.items() if v is not None
+            ],
+        }
+
+    def run_one(self, **kwargs) -> dict:
+        corner = self.ladder_corner(**kwargs)
+        return esb.enrich({"status": "pass", "corners": [corner]}, "startup_release")["corners"][0]
+
+    # -- the ladder is read off the report, never hardcoded (issue #210) ----
+
+    def test_ladder_is_read_off_det_measurement_names_and_sorted_numerically(self) -> None:
+        corner = self.ladder_corner(checkpoints=(100, 900, 1000, 2000))
+        corner["measurements"].append({"name": "det_early_v", "value": 0.3})
+        # numeric sort, not lexical: a lexical sort would put 1000 before 900
+        self.assertEqual(esb.ladder_checkpoints(corner), [100, 900, 1000, 2000])
+
+    def test_a_report_with_no_ladder_is_refused(self) -> None:
+        corner = {"corner_id": "typ/3.30V/27C", "status": "pass",
+                  "measurements": [{"name": "fb_final_v", "value": 1.0}]}
+        c = esb.enrich({"status": "pass", "corners": [corner]}, "startup_release")["corners"][0]
+        self.assertEqual(c["status"], "fail")
+        self.assertEqual(c["diagnostics"][0]["code"], "derived_columns_missing")
+
+    # -- the ladder walk ---------------------------------------------------
+
+    def test_ladder_walk_derives_dvsns_at_every_checkpoint(self) -> None:
+        c = self.run_one()
+        got = meas(c)
+        self.assertEqual(c["status"], "pass", c.get("diagnostics"))
+        for checkpoint in self.LADDER:
+            self.assertAlmostEqual(got[f"dvsns_{checkpoint}u_v"], 0.005, places=12)
+        derived = [m for m in c["measurements"] if m["name"].startswith("dvsns_")]
+        self.assertEqual(len(derived), len(self.LADDER))
+        self.assertTrue(all(m["spice"].startswith("derived: ") for m in derived))
+
+    def test_checkpoint_verdicts_trajectory_spelling(self) -> None:
+        c = self.run_one(det_200u_v=3.0)
+        self.assertEqual(meas(c)["checkpoint_verdicts"], "100u:PASS;200u:FAIL;2000u:PASS")
+
+    # -- release_time_us: a suffix-of-PASS rule ----------------------------
+
+    def test_release_time_is_the_first_checkpoint_of_the_all_pass_suffix(self) -> None:
+        self.assertEqual(meas(self.run_one())["release_time_us"], 100)
+        # not released at 100u, released from 200u onward
+        self.assertEqual(meas(self.run_one(det_100u_v=3.0))["release_time_us"], 200)
+
+    def test_transient_pass_then_regression_is_not_reported_as_early_release(self) -> None:
+        """The whole point of the suffix rule: 100u PASSes but 200u does not."""
+        c = self.run_one(det_200u_v=3.0)
+        self.assertEqual(meas(c)["release_time_us"], 2000)  # NOT 100
+
+    def test_not_released_when_the_final_checkpoint_fails(self) -> None:
+        c = self.run_one(det_2000u_v=3.0)
+        self.assertEqual(meas(c)["release_time_us"], esb.NOT_RELEASED)
+        self.assertEqual(c["status"], "fail")
+        self.assertIn("never_released", c["diagnostics"][0]["message"])
+        self.assertIn("startup_not_released", c["diagnostics"][0]["message"])
+
+    def test_release_time_helper_is_pure_and_total(self) -> None:
+        self.assertEqual(esb.release_time_us([(100, "PASS"), (200, "PASS")]), 100)
+        self.assertEqual(esb.release_time_us([(100, "FAIL"), (200, "PASS")]), 200)
+        self.assertEqual(esb.release_time_us([(100, "PASS"), (200, "FAIL")]), esb.NOT_RELEASED)
+        self.assertEqual(esb.release_time_us([]), esb.NOT_RELEASED)
+
+    # -- a MISSING checkpoint ---------------------------------------------
+
+    def test_missing_checkpoint_is_named_and_fails_the_corner(self) -> None:
+        """A corner that did not converge that far leaves a `meas` line unprinted."""
+        c = self.run_one(sns2_200u_v=None)
+        got = meas(c)
+        self.assertEqual(got["checkpoint_verdicts"], "100u:PASS;200u:MISSING;2000u:PASS")
+        self.assertNotIn("dvsns_200u_v", got)        # no operands, no derived column
+        self.assertIn("dvsns_100u_v", got)           # the rest of the ladder still walks
+        self.assertEqual(c["status"], "fail")
+        self.assertIn("checkpoint_missing at 200u", c["diagnostics"][0]["message"])
+
+    def test_missing_checkpoint_does_not_break_the_later_suffix(self) -> None:
+        """Documented divergence from the legacy bash, which reported NOT_RELEASED here.
+
+        `run_pvt_sweep.sh` let a MISSING checkpoint pass through its
+        running-start tracker without resetting it, so `PASS;MISSING;PASS`
+        reported `NOT_RELEASED`. The rule README.md states -- the earliest
+        checkpoint with an all-PASS suffix -- gives 2000u. The corner is
+        graded `fail` either way, so only the reported number differs.
+        """
+        c = self.run_one(sns2_200u_v=None)
+        self.assertEqual(meas(c)["release_time_us"], 2000)
+        self.assertEqual(c["status"], "fail")
+
+    # -- the criteria are pvt_closed_loop_verdict's, per checkpoint ---------
+
+    def assert_checkpoint_verdict(self, expected: str, **over: float) -> None:
+        got = meas(self.run_one(**over))
+        self.assertEqual(got["checkpoint_verdicts"].split(";")[0], f"100u:{expected}")
+
+    def test_startup_release_uses_corner_vdd_at_each_checkpoint(self) -> None:
+        self.assert_checkpoint_verdict("PASS", det_100u_v=0.65)   # 0.2 * 3.30 = 0.66
+        self.assert_checkpoint_verdict("FAIL", det_100u_v=0.67)
+        self.assert_checkpoint_verdict("FAIL", i_mkfb_100u_a=-60e-9)
+        self.assert_checkpoint_verdict("PASS", i_mkfb_100u_a=-40e-9)  # magnitude
+        # the same det at a 3.63 V corner is released (0.726 V threshold)
+        got = meas(self.run_one(cid="typ/3.63V/27C", det_100u_v=0.67))
+        self.assertEqual(got["checkpoint_verdicts"].split(";")[0], "100u:PASS")
+
+    def test_loop_closure_and_rail_window_boundaries(self) -> None:
+        self.assert_checkpoint_verdict("PASS", sns1_100u_v=0.7199, sns2_100u_v=0.700)
+        self.assert_checkpoint_verdict("FAIL", sns1_100u_v=0.7201, sns2_100u_v=0.700)
+        self.assert_checkpoint_verdict("FAIL", fb_100u_v=0.049)
+        self.assert_checkpoint_verdict("PASS", fb_100u_v=0.051)
+        self.assert_checkpoint_verdict("FAIL", fb_100u_v=3.30 - 0.049)
+
+    def test_constants_are_the_shared_closed_loop_ones(self) -> None:
+        self.assertEqual(
+            (epr.DET_RELEASE_FRAC, epr.I_MKFB_RELEASE_A, epr.DVSNS_CLOSE_V, epr.FB_RAIL_MARGIN_V),
+            (0.2, 50e-9, 0.020, 0.05),
+        )
+
+    # -- supply resolution -------------------------------------------------
+
+    def test_unresolvable_supply_is_refused_rather_than_graded(self) -> None:
+        """The release threshold IS a fraction of vdd; without it there is no verdict."""
+        c = self.run_one(cid="typ/novdd/27C")
+        self.assertEqual(c["status"], "fail")
+        self.assertEqual(c["diagnostics"][0]["code"], "derived_columns_missing")
+        self.assertIn("supply not resolvable", c["diagnostics"][0]["message"])
+
+    def test_non_pass_corner_is_not_regraded(self) -> None:
+        c = self.run_one(status="error")
+        self.assertEqual(c["status"], "error")
+        self.assertNotIn("release_time_us", meas(c))
+
+    def test_top_level_counts_recomputed(self) -> None:
+        report = esb.enrich(
+            {
+                "status": "pass",
+                "passed": 99,
+                "corners": [
+                    self.ladder_corner(),
+                    self.ladder_corner(cid="wcs/2.97V/125C", det_2000u_v=3.0),
+                    self.ladder_corner(cid="bcs/3.63V/-40C", status="error"),
+                ],
+            },
+            "startup_release",
+        )
+        self.assertEqual(
+            {k: report[k] for k in ("corner_count", "passed", "failed", "errored", "status")},
+            {"corner_count": 3, "passed": 1, "failed": 1, "errored": 1, "status": "fail"},
+        )
+
+
+# --------------------------------------------------------------------------
+# enrich_pvt_report's shared verdict check and recount (issue #657)
+# --------------------------------------------------------------------------
+
+
+class ClosedLoopVerdictHelperTests(unittest.TestCase):
+    """enrich_pvt_report.closed_loop_verdict_failures: the one copy of
+    pvt_closed_loop_verdict's 3-criteria form that every klt-path enricher
+    calls, so the constants' drift guard covers all of them."""
+
+    def failures(self, det: float | None = 0.10, i_mkfb: float | None = 1e-9,
+                 dvsns: float | None = 0.005, fb: float | None = 1.0,
+                 vdd: float | None = 3.30) -> list[str]:
+        return epr.closed_loop_verdict_failures(det, i_mkfb, dvsns, fb, vdd)
+
+    def test_healthy_point_passes(self) -> None:
+        self.assertEqual(self.failures(), [])
+
+    def test_each_criterion_is_named_in_the_standard_order(self) -> None:
+        self.assertEqual(self.failures(det=3.0, i_mkfb=1e-6, dvsns=0.1, fb=0.0),
+                         ["startup_not_released", "loop_not_closed", "fb_railed"])
+        self.assertEqual(self.failures(det=3.0), ["startup_not_released"])
+        self.assertEqual(self.failures(dvsns=0.1), ["loop_not_closed"])
+        self.assertEqual(self.failures(fb=0.0), ["fb_railed"])
+
+    def test_release_scales_with_supply_and_tolerates_sign(self) -> None:
+        self.assertEqual(self.failures(det=0.66), [])                 # 0.2 * 3.30, inclusive
+        self.assertEqual(self.failures(det=0.67), ["startup_not_released"])
+        self.assertEqual(self.failures(det=0.67, vdd=3.63), [])        # 0.726 at 3.63 V
+        self.assertEqual(self.failures(i_mkfb=-50e-9), [])             # magnitude, inclusive
+        self.assertEqual(self.failures(i_mkfb=-60e-9), ["startup_not_released"])
+
+    def test_closure_and_rail_boundaries_are_inclusive(self) -> None:
+        self.assertEqual(self.failures(dvsns=0.020), [])
+        self.assertEqual(self.failures(dvsns=0.0201), ["loop_not_closed"])
+        self.assertEqual(self.failures(fb=0.05), [])
+        self.assertEqual(self.failures(fb=0.049), ["fb_railed"])
+        self.assertEqual(self.failures(fb=3.25), [])
+        self.assertEqual(self.failures(fb=3.2501), ["fb_railed"])
+
+    def test_a_none_operand_skips_only_its_own_criterion(self) -> None:
+        # Every caller's own null-guard, in one place: a criterion with no
+        # operand is not graded, and does not stop the others being graded.
+        self.assertEqual(self.failures(det=None, i_mkfb=None), [])
+        self.assertEqual(self.failures(dvsns=None), [])
+        self.assertEqual(self.failures(fb=None), [])
+        self.assertEqual(epr.closed_loop_verdict_failures(None, None, None, None, None), [])
+        # an unresolvable supply skips the two vdd-dependent criteria only
+        self.assertEqual(self.failures(det=3.0, fb=0.0, vdd=None), [])
+        self.assertEqual(self.failures(dvsns=0.1, vdd=None), ["loop_not_closed"])
+
+    _SHELL_TOKEN_RE = re.compile(
+        r'''("(?:\\.|[^"\\])*")|('[^']*')|((?:^|(?<=[ \t;&|()]))#[^\n]*)''',
+        re.M,
+    )
+    _QUOTED_ASSIGN_RE = re.compile(
+        r'''^['"]([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?\+?=).*['"]$''',
+        re.S,
+    )
+    _QUOTED_IDENT_RE = re.compile(
+        r'''^['"]([A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?)['"]$''',
+    )
+
+    @classmethod
+    def _has_shell_constant_assignment(cls, text: str, name: str) -> bool:
+        """True if shell source *text* assigns or declares *name* anywhere
+        (indented blocks, compound lines, readonly/export/declare/typeset/local/
+        unset, parameter default-assignment, printf -v / read, or (( ... )))."""
+        def scrub_no_single(m: re.Match[str]) -> str:
+            dq, sq, _comment = m.groups()
+            if dq is not None:
+                return dq
+            if sq is not None:
+                qa = cls._QUOTED_ASSIGN_RE.match(sq)
+                if qa:
+                    return f'"{qa.group(1)}"'
+                qi = cls._QUOTED_IDENT_RE.match(sq)
+                return f'"{qi.group(1)}"' if qi else "''"
+            return ""
+
+        def scrub_both(m: re.Match[str]) -> str:
+            dq, sq, _comment = m.groups()
+            q = dq or sq
+            if q is not None:
+                qa = cls._QUOTED_ASSIGN_RE.match(q)
+                if qa:
+                    return f'"{qa.group(1)}"'
+                qi = cls._QUOTED_IDENT_RE.match(q)
+                return f'"{qi.group(1)}"' if qi else '""'
+            return ""
+
+        no_single = re.sub(r"\\\n[ \t]*", " ", cls._SHELL_TOKEN_RE.sub(scrub_no_single, text))
+        if re.search(rf"\$\{{{name}:?=(?!=)", no_single):
+            return True
+
+        unquoted = re.sub(r"\\\n[ \t]*", " ", cls._SHELL_TOKEN_RE.sub(scrub_both, text))
+        stmt = r"(?:^|[;&|(){}]|\b(?:then|do|else|elif)\b)[ \t]*"
+        val = r"[^ \t;&|()\n]*"
+        lhs = rf"{name}(?:\[[^\]\n]+\])?"
+        patterns = (
+            stmt + rf"(?:env[ \t]+)?(?:[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?\+?={val}[ \t]+)*{lhs}\+?=(?!=)",
+            stmt
+            + r"(?:(?:builtin|command)[ \t]+)?(?:readonly|export|declare|typeset|local|unset)\b"
+            + rf'(?:[ \t]+(?:[-+][a-zA-Z]+|--|"?[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]\n]+\])?(?:\+?={val})?"?))*'
+            + rf'[ \t]+"?{lhs}(?:\+?=(?!=)"?|"?(?=$|[ \t;&|()]))',
+            stmt + rf"(?:printf[ \t]+-v[ \t]+{name}\b|read\b[^;&|()\n]*[ \t]+{name}\b)",
+            rf"\(\([^)\n]*\b{name}[ \t]*[-+*/%&|^]?=(?!=)",
+        )
+        return any(re.search(p, unquoted, re.M) for p in patterns)
+
+    @staticmethod
+    def _has_python_constant_assignment(
+        text: str, name: str, filename: str = "<string>"
+    ) -> bool:
+        """Return whether Python source stores a value in the bare name."""
+        tree = ast.parse(text, filename=filename)
+        return any(
+            isinstance(node, ast.Name)
+            and node.id == name
+            and isinstance(node.ctx, ast.Store)
+            for node in ast.walk(tree)
+        )
+
+    @classmethod
+    def _python_constant_homes(cls, sim: Path, name: str) -> list[str]:
+        return [
+            str(p.relative_to(sim))
+            for p in sorted(sim.rglob("*.py"))
+            if cls._has_python_constant_assignment(
+                p.read_text(encoding="utf-8"), name, filename=str(p)
+            )
+        ]
+
+    @classmethod
+    def _shell_constant_homes(cls, sim: Path, name: str) -> list[str]:
+        return [
+            str(p.relative_to(sim))
+            for p in sorted(sim.rglob("*.sh"))
+            if cls._has_shell_constant_assignment(p.read_text(encoding="utf-8"), name)
+        ]
+
+    def test_the_constants_have_one_home(self) -> None:
+        """Both drift tests pin enrich_pvt_report's constants against
+        pvt_verdict_common.sh; a second assignment elsewhere sits outside them."""
+        harness = Path(__file__).resolve().parent
+        sim = harness.parent
+        for name in ("DET_RELEASE_FRAC", "I_MKFB_RELEASE_A", "DVSNS_CLOSE_V", "FB_RAIL_MARGIN_V"):
+            with self.subTest(constant=name):
+                self.assertEqual(self._python_constant_homes(sim, name),
+                                 ["harness/enrich_pvt_report.py"])
+            with self.subTest(constant=name, surface="shell"):
+                self.assertEqual(self._shell_constant_homes(sim, name),
+                                 ["lib/pvt_verdict_common.sh"])
+
+    def test_shell_one_home_guard_catches_indented_and_declared_assignments(self) -> None:
+        constants = ("DET_RELEASE_FRAC", "I_MKFB_RELEASE_A", "DVSNS_CLOSE_V", "FB_RAIL_MARGIN_V")
+        with tempfile.TemporaryDirectory() as td:
+            sim = Path(td)
+            (sim / "lib").mkdir()
+            (sim / "lib" / "pvt_verdict_common.sh").write_text(
+                "".join(f'{c}="0.2"\n' for c in constants),
+                encoding="utf-8",
+            )
+            (sim / "bench").mkdir()
+            (sim / "bench" / "uses_only.sh").write_text(
+                "# DET_RELEASE_FRAC=0.8\n"
+                "  # readonly I_MKFB_RELEASE_A=1\n"
+                'echo "  v(det) <= ${DET_RELEASE_FRAC}*vdd" # DVSNS_CLOSE_V=0.5\n'
+                'echo "(note) FB_RAIL_MARGIN_V=0.5"\n'
+                '[[ "${DET_RELEASE_FRAC}" == "0.2" ]]\n',
+                encoding="utf-8",
+            )
+            for name in constants:
+                self.assertEqual(self._shell_constant_homes(sim, name),
+                                 ["lib/pvt_verdict_common.sh"])
+
+            cases = [
+                ("harness/indented_if.sh", "DET_RELEASE_FRAC", "if true; then\n  DET_RELEASE_FRAC=0.8\nfi\n"),
+                ("harness/top_readonly.sh", "DET_RELEASE_FRAC", "readonly DET_RELEASE_FRAC=0.8\n"),
+                ("bench/tab_indented.sh", "I_MKFB_RELEASE_A", '\tI_MKFB_RELEASE_A="1e-6"\n'),
+                ("bench/declare_ro.sh", "DVSNS_CLOSE_V", '  declare -r DVSNS_CLOSE_V="0.1"\n'),
+                ("bench/export_inline.sh", "FB_RAIL_MARGIN_V", "if true; then export FB_RAIL_MARGIN_V=0.2; fi\n"),
+                ("zzz/local_shadow.sh", "DET_RELEASE_FRAC", "f() {\n  local DET_RELEASE_FRAC=0.8\n}\n"),
+                ("zzz/quoted_decl.sh", "DET_RELEASE_FRAC", 'readonly "FOO=a ; b" "DET_RELEASE_FRAC=0.8"\n'),
+                ("zzz/continued_decl.sh", "I_MKFB_RELEASE_A", "readonly \\\n  I_MKFB_RELEASE_A=1e-6\n"),
+                ("zzz/param_default.sh", "DVSNS_CLOSE_V", ': "${DVSNS_CLOSE_V:=0.1}"\n'),
+            ]
+            for rel, name, body in cases:
+                with self.subTest(rel=rel, constant=name):
+                    rogue = sim / rel
+                    rogue.parent.mkdir(parents=True, exist_ok=True)
+                    rogue.write_text(body, encoding="utf-8")
+                    try:
+                        with self.assertRaises(AssertionError) as cm:
+                            self.assertEqual(
+                                self._shell_constant_homes(sim, name),
+                                ["lib/pvt_verdict_common.sh"],
+                            )
+                        self.assertIn(rel, str(cm.exception))
+                    finally:
+                        rogue.unlink()
+
+    def test_python_one_home_guard_catches_indented_annotated_augmented_chained(self) -> None:
+        constants = ("DET_RELEASE_FRAC", "I_MKFB_RELEASE_A", "DVSNS_CLOSE_V", "FB_RAIL_MARGIN_V")
+        with tempfile.TemporaryDirectory() as td:
+            sim = Path(td)
+            (sim / "harness").mkdir()
+            (sim / "harness" / "enrich_pvt_report.py").write_text(
+                "".join(f"{c} = 0.2\n" for c in constants),
+                encoding="utf-8",
+            )
+            (sim / "tools").mkdir()
+            (sim / "tools" / "uses_only.py").write_text(
+                "# DET_RELEASE_FRAC = 0.8\n"
+                'uses = f"{DVSNS_CLOSE_V=} {FB_RAIL_MARGIN_V!r}"\n'
+                'doc = """\n'
+                "    I_MKFB_RELEASE_A = 1e-6\n"
+                "DET_RELEASE_FRAC = 0.8\n"
+                '"""\n'
+                "if DET_RELEASE_FRAC == 0.2 and I_MKFB_RELEASE_A <= 50e-9:\n"
+                "    print(DVSNS_CLOSE_V, FB_RAIL_MARGIN_V)\n"
+                "kwarg_call = call(DET_RELEASE_FRAC, x=1)\n"
+                "call(\n    DET_RELEASE_FRAC=0.2,\n)\n",
+                encoding="utf-8",
+            )
+            for name in constants:
+                self.assertEqual(self._python_constant_homes(sim, name),
+                                 ["harness/enrich_pvt_report.py"])
+
+            cases = [
+                ("harness/indented_if.py", "DET_RELEASE_FRAC", "if True:\n    DET_RELEASE_FRAC = 0.8\n"),
+                ("tools/annotated.py", "I_MKFB_RELEASE_A", "I_MKFB_RELEASE_A: float = 50e-9\n"),
+                ("loop-gain-phase-margin/tools/augmented.py", "DVSNS_CLOSE_V", "DVSNS_CLOSE_V += 0.001\n"),
+                ("closed-loop-psrr/attribution/chained.py", "FB_RAIL_MARGIN_V", "MARGIN = FB_RAIL_MARGIN_V = 0.05\n"),
+                ("harness/nested/global_shadow.py", "DET_RELEASE_FRAC",
+                 "def f():\n    global DET_RELEASE_FRAC\n    DET_RELEASE_FRAC = 0.8\n"),
+                ("zzz/semicolon.py", "I_MKFB_RELEASE_A", "x = 1; I_MKFB_RELEASE_A = 50e-9\n"),
+                ("zzz/walrus.py", "DVSNS_CLOSE_V", "if (DVSNS_CLOSE_V := 0.020) <= 0.020:\n    pass\n"),
+                ("zzz/tuple_target.py", "FB_RAIL_MARGIN_V", "MARGIN, FB_RAIL_MARGIN_V = 0.05, 0.05\n"),
+                ("zzz/augmented_floordiv.py", "DET_RELEASE_FRAC", "DET_RELEASE_FRAC //= 2\n"),
+                ("zzz/augmented_pow.py", "I_MKFB_RELEASE_A", "I_MKFB_RELEASE_A **= 2\n"),
+                ("zzz/augmented_rshift.py", "DVSNS_CLOSE_V", "DVSNS_CLOSE_V >>= 1\n"),
+                ("zzz/augmented_lshift.py", "FB_RAIL_MARGIN_V", "FB_RAIL_MARGIN_V <<= 1\n"),
+                ("zzz/tuple_target_first.py", "DET_RELEASE_FRAC", "DET_RELEASE_FRAC, MARGIN = 0.8, 0.05\n"),
+                ("zzz/tuple_target_middle.py", "DVSNS_CLOSE_V", "LOW, DVSNS_CLOSE_V, HIGH = 0.01, 0.020, 0.1\n"),
+                ("zzz/parenthesized.py", "DET_RELEASE_FRAC", "(DET_RELEASE_FRAC, MARGIN) = values\n"),
+                ("zzz/inline_if.py", "DET_RELEASE_FRAC", "if good: DET_RELEASE_FRAC = 0.2\n"),
+            ]
+            for rel, name, body in cases:
+                with self.subTest(rel=rel, constant=name):
+                    rogue = sim / rel
+                    rogue.parent.mkdir(parents=True, exist_ok=True)
+                    rogue.write_text(body, encoding="utf-8")
+                    try:
+                        with self.assertRaises(AssertionError) as cm:
+                            self.assertEqual(
+                                self._python_constant_homes(sim, name),
+                                ["harness/enrich_pvt_report.py"],
+                            )
+                        self.assertIn(rel, str(cm.exception))
+                    finally:
+                        rogue.unlink()
+
+    def test_python_one_home_guard_reports_syntax_error_filename(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            sim = Path(td)
+            invalid = sim / "broken.py"
+            invalid.write_text("if :\n", encoding="utf-8")
+            with self.assertRaises(SyntaxError) as cm:
+                self._python_constant_homes(sim, "DET_RELEASE_FRAC")
+            self.assertEqual(cm.exception.filename, str(invalid))
+
+
+class RecountReportHelperTests(unittest.TestCase):
+    """enrich_pvt_report.recount_report: the report-level tally every enricher
+    ends with (issue #657)."""
+
+    @staticmethod
+    def corners(*statuses: str) -> list[dict]:
+        return [{"status": s} for s in statuses]
+
+    def test_counts_and_grade_come_from_the_corners(self) -> None:
+        corners = self.corners("pass", "fail", "error", "pass")
+        report = epr.recount_report(
+            {"passed": 99, "provenance": {"klt_version": "0.5.0"}}, corners)
+        self.assertIs(report["corners"], corners)
+        self.assertEqual(
+            {k: report[k] for k in ("passed", "failed", "errored", "corner_count", "status")},
+            {"passed": 2, "failed": 1, "errored": 1, "corner_count": 4, "status": "fail"},
+        )
+        self.assertEqual(report["provenance"], {"klt_version": "0.5.0"})
+
+    def test_grade_precedence_and_the_empty_report(self) -> None:
+        grade = lambda *s: epr.recount_report({}, self.corners(*s))["status"]  # noqa: E731
+        self.assertEqual(grade("pass", "pass"), "pass")
+        self.assertEqual(grade("pass", "error"), "error")
+        self.assertEqual(grade("error", "fail"), "fail")
+        self.assertEqual(grade(), "pass")
+
+    def test_corners_default_to_the_report_own_list(self) -> None:
+        report = {"corners": self.corners("pass", "fail"), "passed": 0}
+        self.assertIs(epr.recount_report(report), report)
+        self.assertEqual((report["passed"], report["failed"], report["status"]), (1, 1, "fail"))
+        self.assertEqual(epr.recount_report({})["corners"], [])
+
+
+# --------------------------------------------------------------------------
+# enrich_ac_report.enrich
+# --------------------------------------------------------------------------
+
+
+class EnrichAcReportTests(TempDirCase):
+    """enrich_ac_report.enrich (issue #278): the PSRR/Zout benches' enricher.
+    Its supply injection and closed-loop verdict run over enrich_pvt_report's
+    shared helpers (issue #657); the log-side columns are its own."""
+
+    VDD = 3.30
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._n = 0
+        self.write_body()
+        self.deck = self.write("deck.cir", '.include "body.spice"\n')
+
+    def write_body(self, seed_fb: float = 2.5) -> None:
+        self.write("body.spice",
+                   f"Vvdd vdd 0 DC {self.VDD}\n.nodeset v(fb)={seed_fb} v(sns1)=0.7\n")
+
+    def corner(self, status: str = "pass", cid: str = "typ/novdd/27C", **op: float) -> dict:
+        """A PSRR corner over a deck+bode whose baked supply is 3.30 V.
+
+        `op` keys are the log's op prints (`fb`, `sns1`, `sns2`, `det`, ...);
+        the defaults are a healthy closed loop.
+        """
+        self._n += 1
+        values = {"fb": 2.5, "sns1": 0.700, "sns2": 0.695,
+                  "vref": 1.047, "det": 0.10, "imkfb": 1e-9}
+        values.update(op)
+        log = "".join(f"v({k}) = {v:e}\n" for k, v in values.items() if k != "imkfb")
+        log += f"i(vmkfb) = {values['imkfb']:e}\n"
+        log += ("Index   frequency       psrr_db\n"
+                "0       1.0e+03        6.0e+01\n"
+                "1       1.0e+05        4.0e+01\n"
+                "2       1.0e+06        8.0e+01\n")
+        return {
+            "corner_id": cid, "process": "typ", "temperature_c": 27, "status": status,
+            "artifacts": {"deck": str(self.deck),
+                          "log": str(self.write(f"log-{self._n}.log", log))},
+            "measurements": [{"name": f"psrr_{f}_lin", "value": 1e-3}
+                             for f in ("dc", "1khz", "100khz", "1mhz")],
+        }
+
+    def run_enrich(self, *corners: dict) -> dict:
+        report = ear.enrich({"status": "pass", "passed": 99, "corners": list(corners)}, "psrr")
+        return report
+
+    def test_baked_supply_is_injected_on_passing_and_failing_corners(self) -> None:
+        failing = self.corner(status="fail", fb=3.3)
+        failing["diagnostics"] = [{"code": "spec_limit", "message": "psrr_dc_db < 40"}]
+        out = self.run_enrich(self.corner(), failing)
+        for c in out["corners"]:
+            self.assertEqual(c["corner_id"], "typ/3.30V/27C")
+            self.assertEqual(c["supply_v"], {"Vvdd": 3.30})
+        passing, kept = out["corners"]
+        self.assertEqual(passing["status"], "pass", passing.get("diagnostics"))
+        # an already-failing corner keeps klt's own diagnostics, but still
+        # gets its columns: they are the log's own facts
+        self.assertEqual(kept["diagnostics"],
+                         [{"code": "spec_limit", "message": "psrr_dc_db < 40"}])
+        self.assertIn("psrr_dc_db", meas(kept))
+        self.assertEqual(
+            {k: out[k] for k in ("corner_count", "passed", "failed", "errored", "status")},
+            {"corner_count": 2, "passed": 1, "failed": 1, "errored": 0, "status": "fail"},
+        )
+
+    def test_each_deck_is_spliced_once(self) -> None:
+        """The one splice both injects the baked supply and yields the seeds:
+        no second read of the deck and its include closure (issue #657)."""
+        with mock.patch.object(ear, "_splice_deck", wraps=ear._splice_deck) as splice:
+            self.run_enrich(self.corner(), self.corner(cid="bcs/novdd/-40C"))
+        self.assertEqual(splice.call_count, 2)
+
+    def test_log_side_and_derived_columns_are_appended(self) -> None:
+        c = self.run_enrich(self.corner())["corners"][0]
+        got = meas(c)
+        for name in ("fb_op_v", "sns1_op_v", "sns2_op_v", "vref_op_v", "det_op_v", "i_vmkfb_a"):
+            self.assertIn(name, got)
+        self.assertEqual(got["fb_seed_v"], 2.5)
+        for f in ("dc", "1khz", "100khz", "1mhz"):
+            self.assertAlmostEqual(got[f"psrr_{f}_db"], 60.0, places=12)
+        # PSRR's worst case is its minimum, read off the printed sweep
+        self.assertEqual((got["psrr_min_db"], got["psrr_min_freq_hz"]), (40.0, 1.0e5))
+        self.assertEqual(c["status"], "pass", c.get("diagnostics"))
+
+    def test_closed_loop_criteria_are_named_in_the_standard_order(self) -> None:
+        self.write_body(seed_fb=3.3)   # the railed op IS the seed: no op-match complaint
+        c = self.run_enrich(self.corner(det=3.0, sns2=0.80, fb=3.3))["corners"][0]
+        self.assertEqual(c["status"], "fail")
+        self.assertEqual(c["diagnostics"][0]["code"], "ac_bench_verdict")
+        self.assertEqual(c["diagnostics"][0]["message"],
+                         "startup_not_released; loop_not_closed; fb_railed")
+
+    def test_op_match_is_named_before_the_loop_criteria(self) -> None:
+        c = self.run_enrich(self.corner(fb=2.6, sns2=0.80))["corners"][0]
+        self.assertEqual(c["diagnostics"][0]["message"],
+                         "op_landed_far_from_seed; loop_not_closed")
+
+    def test_verdict_follows_the_shared_constants(self) -> None:
+        with mock.patch.object(epr, "DET_RELEASE_FRAC", 0.0):
+            c = self.run_enrich(self.corner())["corners"][0]
+        self.assertEqual(c["status"], "fail")
+        self.assertEqual(c["diagnostics"][0]["message"], "startup_not_released")
+
+    def test_supply_comes_from_the_corner_id_when_no_deck_is_baked(self) -> None:
+        c = self.corner(cid="typ/2.97V/27C", det=0.61)     # above 0.2 * 2.97 = 0.594
+        c["artifacts"].pop("deck")
+        message = self.run_enrich(c)["corners"][0]["diagnostics"][0]["message"]
+        self.assertEqual(message, "startup_not_released")
+        c = self.corner(cid="typ/3.63V/27C", det=0.61)     # below 0.726: released at 3.63 V
+        c["artifacts"].pop("deck")
+        self.assertEqual(self.run_enrich(c)["corners"][0]["status"], "pass")
+
+    def test_a_missing_log_names_the_absent_columns_and_fails_the_corner(self) -> None:
+        c = self.corner()
+        c["artifacts"].pop("log")
+        out = self.run_enrich(c)["corners"][0]
+        self.assertEqual(out["status"], "fail")
+        message = out["diagnostics"][0]["message"]
+        self.assertIn("missing op print fb_op_v", message)
+        self.assertIn("no AC sweep table in the log", message)
 
 
 class CornerIdTests(unittest.TestCase):
@@ -646,6 +1618,51 @@ class RecordShapeTests(unittest.TestCase):
         self.assertEqual((rows[1]["status"], rows[1]["iq_a"], rows[1]["trim"]), ("FAIL", "", ""))
         self.assertEqual((rows[2]["status"], rows[2]["temp_c"]), ("FAIL", "-40"))
 
+    def test_categorical_cells_are_written_verbatim(self) -> None:
+        """A derived column need not be a number (issue #468).
+
+        `startup-time-to-release`'s `release_time_us` is a checkpoint in
+        microseconds **or** the string `NOT_RELEASED`, and `checkpoint_verdicts`
+        is a `<N>u:<PASS|FAIL|MISSING>` trajectory -- both spellings its legacy
+        `run_pvt_sweep.sh` CSV already used. Six-significant-figure formatting
+        would raise on either, so the mint would die on the first
+        non-convergent corner.
+        """
+        self.assertEqual(kse._cell(1.234567891), "1.234568e+00")
+        self.assertEqual(kse._cell(100), "1.000000e+02")
+        self.assertEqual(kse._cell(None), "")
+        self.assertEqual(kse._cell("NOT_RELEASED"), "NOT_RELEASED")
+        self.assertEqual(kse._cell("100u:PASS;200u:MISSING"), "100u:PASS;200u:MISSING")
+
+    def test_categorical_measurements_ride_through_build_csv(self) -> None:
+        report = {
+            "corners": [
+                {
+                    "process": "typ", "temperature_c": 27, "supply_v": {"Vvdd": 3.3},
+                    "status": "pass",
+                    "measurements": [
+                        {"name": "release_time_us", "value": 100},
+                        {"name": "checkpoint_verdicts", "value": "100u:PASS;2000u:PASS"},
+                    ],
+                },
+                {
+                    "process": "wcs", "temperature_c": 125, "supply_v": {"Vvdd": 2.97},
+                    "status": "fail",
+                    "measurements": [
+                        {"name": "release_time_us", "value": "NOT_RELEASED"},
+                        {"name": "checkpoint_verdicts", "value": "100u:FAIL;2000u:MISSING"},
+                    ],
+                },
+            ]
+        }
+        names = kse.measurement_names(report)
+        rows, passed = kse.build_csv(report, {"pass_requires": names}, names)
+        self.assertEqual(passed, 1)
+        self.assertEqual(rows[0]["release_time_us"], "1.000000e+02")
+        self.assertEqual(rows[0]["checkpoint_verdicts"], "100u:PASS;2000u:PASS")
+        self.assertEqual(rows[1]["release_time_us"], "NOT_RELEASED")
+        self.assertEqual(rows[1]["status"], "FAIL")
+
 
 class InlineDeckTests(TempDirCase):
     def setUp(self) -> None:
@@ -707,6 +1724,44 @@ class InlineDeckTests(TempDirCase):
                 "* --- end bundle.lib typ ---",
             ],
         )
+
+    def test_pre_osdi_pdk_paths_in_deck_include_and_lib(self) -> None:
+        self.write(
+            "work/sub/body.spice",
+            f'.control\n\tPRE_OSDI  "{self.pdk}/osdi/my model.osdi"\n.endc\n',
+        )
+        self.write(
+            "work/sub/bundle.lib",
+            ".lib typ\npre_osdi '../../pdk/osdi/relative.osdi'\n.endl typ\n",
+        )
+        deck = self.write(
+            "work/corner.cir",
+            f"pre_osdi {self.pdk}/osdi/top.osdi\n.include sub/body.spice\n.lib sub/bundle.lib typ\n",
+        )
+        out = kse.inline_deck(deck, str(self.pdk))
+        self.assertIn("pre_osdi ${PDK_ROOT}/osdi/top.osdi", out)
+        self.assertIn('\tPRE_OSDI  "${PDK_ROOT}/osdi/my model.osdi"', out)
+        self.assertIn("pre_osdi '${PDK_ROOT}/osdi/relative.osdi'", out)
+        self.assertNotIn(str(self.pdk), "\n".join(out))
+
+    def test_pre_osdi_placeholders_pass_through(self) -> None:
+        cards = ['  pre_osdi "${PDK_ROOT}/a.osdi"', "pre_osdi $PDK_ROOT/b.osdi"]
+        deck = self.write("pdk/test.cir", "\n".join(cards))
+        for root in (None, str(self.pdk)):
+            with self.subTest(root=root):
+                self.assertEqual(kse.inline_deck(deck, root), cards)
+
+    def test_pre_osdi_external_paths_pass_through(self) -> None:
+        override = self.tmp / "pdkx" / "override.osdi"
+        override.parent.mkdir()
+        override.write_bytes(b"\xff\x00")
+        cards = [f'\tpre_osdi "{override}"  ', "pre_osdi /opt/pdk/osdi/runner.osdi"]
+        deck = self.write("work/corner.cir", "\n".join(cards))
+        self.assertEqual(kse.inline_deck(deck, str(self.pdk)), cards)
+
+        card = f"pre_osdi {self.pdk}/osdi/top.osdi"
+        deck = self.write("work/corner.cir", card)
+        self.assertEqual(kse.inline_deck(deck, None), [card])
 
     def test_missing_local_include_fails_with_chain(self) -> None:
         self.write("work/body.spice", '.include "missing-dut.spice"\n')
@@ -887,8 +1942,18 @@ class PublicationTests(TempDirCase):
         bad = any(c["status"] != "pass" for c in corners)
         return {"status": "fail" if bad else "pass", "corners": list(corners)}
 
-    def emit(self, report: dict, rid: str = "rid1") -> tuple[int, int]:
-        return kse.emit(report, self.SPEC, self.exp, self.tmp, rid, store=FakeStore())
+    def emit(
+        self,
+        report: dict,
+        rid: str = "rid1",
+        *,
+        draws_csv: Path | None = None,
+        store: FakeStore | None = None,
+    ) -> tuple[int, int]:
+        kwargs = {"draws_csv": draws_csv} if draws_csv is not None else {}
+        return kse.emit(
+            report, self.SPEC, self.exp, self.tmp, rid, store=store or FakeStore(), **kwargs
+        )
 
     def setUp(self) -> None:
         super().setUp()
@@ -910,8 +1975,16 @@ class PublicationTests(TempDirCase):
         t = self.tree()
         self.assertEqual(
             sorted(t),
-            ["@artifacts/demo-rid1.manifest.json", "records/rid1.csv", "records/rid1.md"],
+            [
+                "@artifacts/demo-rid1.manifest.json",
+                "records/rid1-report.json",
+                "records/rid1.csv",
+                "records/rid1.md",
+            ],
         )
+        # issue #629: the run's own report is committed beside the record,
+        # as-written (no host paths to scrub in this fixture-less report).
+        self.assertEqual(json.loads(t["records/rid1-report.json"]), self.report(self.corner(27), self.corner(85)))
         self.assertTrue(t["records/rid1.csv"].startswith(b"corner_label,temp_c,vdd_v,status,vref\n"))
         self.assertIn(b"typ,27,3.30,PASS,1.200000e+00\n", t["records/rid1.csv"])
         names = [e["name"] for e in json.loads(t["@artifacts/demo-rid1.manifest.json"])["entries"]]
@@ -1042,336 +2115,137 @@ class PublicationTests(TempDirCase):
         self.assertEqual(len(seen), 2)
         self.assertEqual(self.tree(), {})
 
-
-# --------------------------------------------------------------------------
-# submission identity / resumable shards (#332)
-# --------------------------------------------------------------------------
-
-HARNESS = Path(__file__).resolve().parent
-MOCK_KLT = """#!/usr/bin/env bash
-# mock `klt`: counts submissions, writes a passing report, runs no simulator
-if [[ "$1" == "--version" ]]; then echo "mock-klt 1.0"; exit 0; fi
-echo "$2" >> "${MOCK_COUNT}"
-echo '{"status": "pass", "corners": [{"corner_id": "typ/27C", "artifacts": {"deck": "deck.cir"}}]}'
-"""
-
-
-class ResumeIdentityTests(TempDirCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.klt = self.write("bin/klt", MOCK_KLT)
-        self.klt.chmod(0o755)
-        self.count = self.tmp / "count.txt"
-        self.work = self.tmp / "work"
-        self.work.mkdir()
-        self.tmpl = self.write("tmpl/body.tmpl", "* template v1\n.include @@PEX@@\n")
-        self.extraction = "R1 a b 1\n"
-        self.make_inputs()
-
-    def make_inputs(self, template=None, extraction=None, body_extra="", measure="vref_v",
-                    axis=(-40, 27)) -> None:
-        """Mimic a runner's regeneration of body / PEX include / request."""
-        if template is not None:
-            self.tmpl.write_text(template, encoding="utf-8")
-        (self.work / "pex_body.inc").write_text(extraction or self.extraction, encoding="utf-8")
-        body = self.tmpl.read_text().replace("@@PEX@@", "pex_body.inc") + body_extra
-        (self.work / "body-typ.spice").write_text(body, encoding="utf-8")
-        req = {"netlist": str(self.work / "body-typ.spice"),
-               "corners": {"temperature_c": list(axis)},
-               "measurements": [{"name": measure, "spice": f".meas tran {measure} find v(a) at=1m"}]}
-        (self.work / "request-typ.json").write_text(json.dumps(req), encoding="utf-8")
-
-    def shard(self, **env) -> subprocess.CompletedProcess:
-        script = (
-            f'set -euo pipefail; WORK="{self.work}"; HARNESS_DIR="{HARNESS}"; KLT_BIN="{self.klt}"; '
-            f'IDENT_ARGS=(--declare "klt_version=mock" --extra "{self.tmpl}"); '
-            f'source "{HARNESS}/submission_identity.sh"; '
-            'si_shard request-typ.json report-typ.json artifacts-typ "typ (test)"'
-        )
-        e = {**os.environ, "MOCK_COUNT": str(self.count)}
-        e.pop(si.ENV_ALLOW_LEGACY, None)
-        e.pop(si.ENV_REDISPATCH, None)
-        e.update(env)
-        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, env=e)
-
-    def submissions(self) -> int:
-        return len(self.count.read_text().split()) if self.count.exists() else 0
-
-    def first_run(self) -> None:
-        r = self.shard()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.submissions(), 1)
-        self.assertTrue(si.sidecar_path(self.work / "report-typ.json").is_file())
-
-    def test_unchanged_resume_reuses_without_redispatch(self) -> None:
-        self.first_run()
-        self.make_inputs()  # regeneration is byte-identical
-        r = self.shard()
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.submissions(), 1)
-        self.assertIn("skipping", r.stdout)
-
-    def test_mutations_invalidate_reuse(self) -> None:
-        cases = {
-            "template": dict(template="* template v2\n.include @@PEX@@\n"),
-            "included extraction": dict(extraction="R1 a b 2\n"),
-            "request measurement": dict(measure="vref_other"),
-            "request axis": dict(axis=(-40, 27, 125)),
-            "generated body": dict(body_extra=".param x=1\n"),
-        }
-        for name, mut in cases.items():
-            with self.subTest(name):
-                self.setUp()
-                self.first_run()
-                self.make_inputs(**mut)
-                r = self.shard()
-                self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
-                self.assertEqual(self.submissions(), 1)  # refused, not silently reused
-                self.assertIn("different inputs", r.stderr)
-                self.assertIn("new work dir", r.stderr.lower())
-                self.tearDown()
-
-    def test_stale_redispatch_opt_in_resubmits_and_rebinds(self) -> None:
-        self.first_run()
-        self.make_inputs(extraction="R1 a b 2\n")
-        r = self.shard(**{si.ENV_REDISPATCH: "1"})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.submissions(), 2)
-        self.assertEqual(self.shard().returncode, 0)  # now bound to the new inputs
-        self.assertEqual(self.submissions(), 2)
-
-    def test_declared_identity_change_invalidates(self) -> None:
-        self.first_run()
-        r = subprocess.run(
-            [sys.executable, str(HARNESS / "submission_identity.py"), "check",
-             str(self.work / "request-typ.json"), str(self.work / "report-typ.json"),
-             "--declare", "klt_version=other", "--extra", str(self.tmpl)],
-            capture_output=True, text=True)
-        self.assertEqual(r.returncode, si.EXIT_REFUSE)
-        self.assertIn("declared", r.stderr)
-
-    def test_legacy_report_without_sidecar_is_refused_not_trusted(self) -> None:
-        (self.work / "report-typ.json").write_text('{"status": "pass"}')
-        r = self.shard()
-        self.assertEqual(r.returncode, 4)
-        self.assertEqual(self.submissions(), 0)
-        self.assertIn("no committed submission identity", r.stderr)
-
-    def test_legacy_report_explicit_opt_in_reuses_with_warning(self) -> None:
-        (self.work / "report-typ.json").write_text('{"status": "pass"}')
-        r = self.shard(**{si.ENV_ALLOW_LEGACY: "1"})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.submissions(), 0)
-        self.assertIn("UNBOUND", r.stdout)
-
-    def test_sidecar_only_written_after_submission_completes(self) -> None:
-        report = self.work / "report-typ.json"
-        si.begin(self.work / "request-typ.json", report, [], {})
-        self.assertFalse(si.sidecar_path(report).exists())
-        self.assertTrue(si.pending_path(report).exists())
-        # a pending identity never authorises reuse
-        report.write_text('{"status": "pass"}')
-        rc, _ = si.check(self.work / "request-typ.json", report, [], {}, env={})
-        self.assertEqual(rc, si.EXIT_REFUSE)
-        # no report written => commit refuses and no sidecar appears
-        report.unlink()
-        with self.assertRaises(si.IdentityError):
-            si.commit(report)
-        self.assertFalse(si.sidecar_path(report).exists())
-
-    def test_inputs_changing_during_submission_are_not_committed(self) -> None:
-        report = self.work / "report-typ.json"
-        si.begin(self.work / "request-typ.json", report, [], {})
-        report.write_text('{"status": "pass"}')
-        (self.work / "pex_body.inc").write_text("R1 a b 99\n")
-        with self.assertRaises(si.IdentityError):
-            si.commit(report)
-        self.assertFalse(si.sidecar_path(report).exists())
-
-    def test_non_pass_report_is_redispatched(self) -> None:
-        (self.work / "report-typ.json").write_text('{"status": "fail"}')
-        self.assertEqual(self.shard().returncode, 0)
-        self.assertEqual(self.submissions(), 1)
-
-    def test_fixup_snapshots_original_submitted_body_not_regenerated(self) -> None:
-        self.first_run()
-        report = self.work / "report-typ.json"
-        deck = self.work / "deck.cir"
-        deck.write_text('.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n')
-        # the world moves on after submission: body, include, template regenerate
-        self.make_inputs(template="* CHANGED\n.include @@PEX@@\n", extraction="R1 a b 777\n")
-        out = self.tmp / "fixed"
-        rc = fbr.main([str(report), "--runner-pdk-root", "/opt/pdk", "--local-pdk-root", "/p",
-                       "--decks-out", str(out), "-o", str(self.tmp / "fixed.json")])
-        self.assertEqual(rc, 0)
-        fixed = json.loads((self.tmp / "fixed.json").read_text())
-        deck_text = Path(fixed["corners"][0]["artifacts"]["deck"]).read_text()
-        body_path = Path(deck_text.split('"')[1])
-        self.assertIn("template v1", body_path.read_text())
-        self.assertNotIn("CHANGED", body_path.read_text())
-        self.assertEqual((body_path.parent / "pex_body.inc").read_text(), self.extraction)
-
-    def test_fixup_refuses_tampered_snapshot_and_unbound_report(self) -> None:
-        self.first_run()
-        report = self.work / "report-typ.json"
-        (si.snapshot_dir(report) / "closure" / "pex_body.inc").write_text("tampered")
-        with self.assertRaises(SystemExit):
-            fbr.main([str(report), "--local-pdk-root", "/p", "--decks-out",
-                      str(self.tmp / "o"), "-o", str(self.tmp / "o.json")])
-        legacy = self.work / "report-legacy.json"
-        legacy.write_text('{"status": "pass", "corners": []}')
-        body = self.write("b.spice", "x")
-        with self.assertRaises(SystemExit):  # regenerated --body alone is not accepted
-            fbr.main([str(legacy), "--body", str(body), "--local-pdk-root", "/p",
-                      "--decks-out", str(self.tmp / "o2"), "-o", str(self.tmp / "o2.json")])
-        self.assertEqual(fbr.main([str(legacy), "--body", str(body), "--allow-unbound",
-                                   "--local-pdk-root", "/p", "--decks-out", str(self.tmp / "o3"),
-                                   "-o", str(self.tmp / "o3.json")]), 0)
-
-
-# --------------------------------------------------------------------------
-# PWL-ramp PEX runners' merge call (issue #331): the real shell helper both
-# runners source, driven against synthetic fixed shard reports.
-# --------------------------------------------------------------------------
-
-SIM_DIR = Path(__file__).resolve().parent.parent
-LABELS = ("typ", "bcs", "wcs", "sf", "fs")
-HBT = {"typ": "hbt_typ", "bcs": "hbt_bcs", "wcs": "hbt_wcs", "sf": "hbt_typ", "fs": "hbt_typ"}
-SUPPLIES = ("2.97", "3.30", "3.63")
-PEX_RUNNERS = {
-    "closed-loop-vref-pvt-pex": "closed_loop_vref_pvt_pex",
-    "closed-loop-psrr-pex": "closed_loop_psrr_pex",
-}
-
-
-class PexMergeCallTests(TempDirCase):
-    def template(self, exp: str) -> Path:
-        return SIM_DIR / exp / "testbench" / f"{PEX_RUNNERS[exp]}.request.json.tmpl"
-
-    def temps(self, exp: str) -> list:
-        return json.loads(self.template(exp).read_text())["corners"]["temperature_c"]
-
-    def shards(self, exp: str, skip: tuple = (), dup: tuple = ()) -> Path:
-        """Per-(label, vdd) `-fixed` reports as the runner leaves them: no
-        supply axis (the ramp is baked in); vref_v encodes the shard's vdd."""
-        d = self.tmp / "work"
-        d.mkdir(exist_ok=True)
-        for label in LABELS:
-            for vdd in SUPPLIES:
-                if (label, vdd) in skip:
-                    continue
-                corners = [
-                    {
-                        "corner_id": f"{HBT[label]}/novdd/{t:g}C",
-                        "process": HBT[label],
-                        "temperature_c": t,
-                        "status": "pass",
-                        "measurements": [{"name": "vref_v", "value": float(vdd)}],
-                    }
-                    for t in self.temps(exp)
-                ]
-                if (label, vdd) in dup:
-                    corners = corners + corners[:1]
-                rep = report_of(corners)
-                (d / f"report-{label}-{vdd.replace('.', 'p')}-fixed.json").write_text(json.dumps(rep))
-        return d
-
-    def call(self, exp: str, work: Path, fn: str = "pex_merge_shards") -> subprocess.CompletedProcess:
-        out = self.tmp / "report-merged.json"
-        script = (
-            f'set -euo pipefail; HARNESS_DIR="{SIM_DIR / "harness"}"; '
-            f'source "$HARNESS_DIR/pex_merge_call.sh"; '
-            f'CORNER_LABELS=({" ".join(LABELS)}); VDDS=({" ".join(SUPPLIES)}); '
-            f'{fn} "{self.template(exp)}" "{work}" "{out}"'
-        )
-        return subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-
-    def test_complete_grid_merges_then_reaches_enrichment(self) -> None:
-        for exp in PEX_RUNNERS:
-            with self.subTest(exp=exp):
-                work = self.shards(exp)
-                r = self.call(exp, work)
-                self.assertEqual(r.returncode, 0, r.stderr)
-                merged = json.loads((self.tmp / "report-merged.json").read_text())
-                n = len(LABELS) * len(SUPPLIES) * len(self.temps(exp))
-                self.assertEqual(merged["corner_count"], n)
-                self.assertTrue(merged["grid"]["complete"])
-                self.assertEqual(len(merged["grid"]["expected"]), n)
-                enriched = self.tmp / "report-enriched.json"
-                e = subprocess.run(
-                    [sys.executable, str(SIM_DIR / "harness" / "enrich_pvt_report.py"),
-                     str(self.tmp / "report-merged.json"), "-o", str(enriched)],
-                    capture_output=True, text=True, cwd=self.tmp,
+    def test_draws_companion_publishes_on_pass_and_graded_fail(self) -> None:
+        for case, status, expected in (("pass", "pass", (2, 2)), ("graded-fail", "fail", (1, 2))):
+            with self.subTest(case=case):
+                root = self.tmp / case
+                exp = root / "sim" / "demo"
+                draws_bytes = f"point,draw_index,vref_v\nnominal,0,1.050000\n# {case}\r\n".encode("ascii")
+                draws_in = root / "work" / "draws.csv"
+                draws_in.parent.mkdir(parents=True, exist_ok=True)
+                draws_in.write_bytes(draws_bytes)
+                rep = self.report(self.corner(27), self.corner(85, status=status))
+                self.assertEqual(
+                    kse.emit(rep, self.SPEC, exp, root, "rid1", store=FakeStore(), draws_csv=draws_in),
+                    expected,
                 )
-                self.assertEqual(e.returncode, 0, e.stderr)
-                self.assertTrue(enriched.exists())
-                (self.tmp / "report-merged.json").unlink()
+                self.exp = exp
+                t = {
+                    **{str(p.relative_to(exp)): p.read_bytes() for p in sorted(exp.rglob("*")) if p.is_file()},
+                    **{
+                        "@" + str(p.relative_to(root / "manifests")): p.read_bytes()
+                        for p in sorted((root / "manifests").rglob("*"))
+                        if p.is_file()
+                    },
+                }
+                self.assertEqual(
+                    sorted(t),
+                    [
+                        "@artifacts/demo-rid1.manifest.json",
+                        "records/rid1-draws.csv",
+                        "records/rid1-report.json",
+                        "records/rid1.csv",
+                        "records/rid1.md",
+                    ],
+                )
+                self.assertEqual(t["records/rid1-draws.csv"], draws_bytes)
 
-    def test_supply_hint_matches_each_shards_declared_supply(self) -> None:
-        for exp in PEX_RUNNERS:
-            with self.subTest(exp=exp):
-                work = self.shards(exp)
-                r = self.call(exp, work, "pex_merge_args")
-                self.assertEqual(r.returncode, 0, r.stderr)
-                args = r.stdout.splitlines()
-                shard_args = [a for a in args if "@" in a]
-                self.assertEqual(len(shard_args), len(LABELS) * len(SUPPLIES))
-                for a in shard_args:
-                    spec, path = a.split("=", 1)
-                    label, vdd = spec.split("@")
-                    self.assertTrue(path.endswith(f"report-{label}-{vdd.replace('.', 'p')}-fixed.json"), a)
-                # End to end: every merged corner's baked vdd (vref_v) equals
-                # the supply identity the hint gave it.
-                self.assertEqual(self.call(exp, work).returncode, 0)
-                merged = json.loads((self.tmp / "report-merged.json").read_text())
-                ids = merged["grid"]["expected"]
-                for c, ident in zip(merged["corners"], ids):
-                    self.assertTrue(ident.endswith(f"_{c['measurements'][0]['value']:.2f}v"), ident)
-                axes = args[args.index("--expect-process") + 1], args[args.index("--expect-supplies") + 1]
-                self.assertEqual(axes, (",".join(LABELS), ",".join(SUPPLIES)))
-                self.assertIn(
-                    "--expect-temps=" + ",".join(f"{t:g}" for t in self.temps(exp)), args)
-                (self.tmp / "report-merged.json").unlink()
+    def test_existing_draws_companion_alone_blocks_publication(self) -> None:
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        for label, kw in (("with-draws", {"draws_csv": draws_in}), ("without-draws", {})):
+            with self.subTest(call=label):
+                self.exp = self.tmp / "sim" / f"demo-{label}"
+                existing = self.exp / "records" / "rid1-draws.csv"
+                existing.parent.mkdir(parents=True, exist_ok=True)
+                existing.write_bytes(b"precious-draws\n")
+                before = self.tree()
+                store = FakeStore()
+                with self.assertRaises(SystemExit) as ctx:
+                    self.emit(self.report(self.corner(27)), "rid1", store=store, **kw)
+                self.assertIn("already exists", str(ctx.exception))
+                self.assertEqual(store.put_names, [])
+                self.assertEqual(self.tree(), before)
+                self.assertEqual(existing.read_bytes(), b"precious-draws\n")
 
-    def test_omitted_shard_rejected_before_publication(self) -> None:
-        for exp in PEX_RUNNERS:
-            with self.subTest(exp=exp):
-                work = self.shards(exp)
-                (work / "report-wcs-3p63-fixed.json").unlink()
-                r = self.call(exp, work)
-                self.assertNotEqual(r.returncode, 0)
-                self.assertFalse((self.tmp / "report-merged.json").exists())
+    def test_missing_or_empty_draws_input_publishes_nothing(self) -> None:
+        empty = self.write("work/empty-draws.csv", "")
+        as_dir = self.tmp / "work" / "draws-dir"
+        as_dir.mkdir(parents=True, exist_ok=True)
+        for label, path in (
+            ("missing", self.tmp / "work" / "no-such-draws.csv"),
+            ("empty", empty),
+            ("directory", as_dir),
+        ):
+            with self.subTest(draws=label):
+                self.exp = self.tmp / "sim" / f"demo-{label}"
+                store = FakeStore()
+                with self.assertRaises(SystemExit):
+                    self.emit(self.report(self.corner(27)), "rid1", draws_csv=path, store=store)
+                self.assertEqual(store.put_names, [])
+                self.assertEqual(self.tree(), {})
+                self.assertFalse((self.tmp / ".evidence-scratch").exists())
 
-    def test_shard_missing_a_point_rejected(self) -> None:
-        exp = "closed-loop-vref-pvt-pex"
-        work = self.shards(exp)
-        f = work / "report-fs-2p97-fixed.json"
-        rep = json.loads(f.read_text())
-        rep["corners"].pop()
-        f.write_text(json.dumps(report_of(rep["corners"])))
-        r = self.call(exp, work)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("missing", r.stderr)
-        self.assertFalse((self.tmp / "report-merged.json").exists())
+    def test_draws_companion_rolls_back_on_commit_failure(self) -> None:
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        rep = self.report(self.corner(27))
+        real_replace = kse.os.replace
 
-    def test_duplicate_identities_rejected(self) -> None:
-        for exp in PEX_RUNNERS:
-            with self.subTest(exp=exp):
-                work = self.shards(exp, dup=(("typ", "3.30"),))
-                r = self.call(exp, work)
-                self.assertNotEqual(r.returncode, 0)
-                self.assertIn("duplicate", r.stderr)
-                self.assertFalse((self.tmp / "report-merged.json").exists())
+        def fail_replace(src, dst, *a, **k):
+            # Draws companion must already exist right before the CSV commit, and
+            # must be removed when the commit itself fails.
+            self.assertTrue((self.exp / "records" / "rid1-draws.csv").is_file())
+            raise OSError("simulated commit failure")
 
-    def test_runners_no_longer_call_merger_without_a_grid(self) -> None:
-        # The merge call lives once, in the shared driver every PEX runner sources.
-        driver = (SIM_DIR / "harness" / "pex_runner.sh").read_text()
-        self.assertIn("pex_merge_shards", driver)
-        self.assertNotIn("merge_batch_shards.py", driver)
-        for exp in PEX_RUNNERS:
-            text = (SIM_DIR / exp / "run_klt_sim.sh").read_text()
-            self.assertIn("harness/pex_runner.sh", text)
-            self.assertNotIn("merge_batch_shards.py", text.replace("(sim/harness/merge_batch_shards.py)", ""))
+        kse.os.replace = fail_replace
+        try:
+            with self.assertRaises(SystemExit):
+                self.emit(rep, "rid1", draws_csv=draws_in)
+        finally:
+            kse.os.replace = real_replace
+        self.assertEqual(self.tree(), {})
+        self.assertEqual([p.name for p in self.exp.rglob(".*")], [])
+        self.assertEqual(self.emit(rep, "rid1", draws_csv=draws_in), (1, 1))
+        self.assertEqual((self.exp / "records" / "rid1-draws.csv").read_bytes(), draws_in.read_bytes())
+
+    def test_cli_exit_distinguishes_graded_fail_when_opted_in_and_preserves_default(self) -> None:
+        spec_path = self.write("work/spec.json", json.dumps(self.SPEC))
+        draws_in = self.write("work/draws.csv", "point,draw_index\nnominal,0\n")
+        pass_rep = self.write("work/pass.json", json.dumps(self.report(self.corner(27))))
+        fail_rep = self.write("work/fail.json", json.dumps(self.report(self.corner(27, status="fail"))))
+
+        def run_cli(rid: str, rep_path: Path, *extra: str) -> int:
+            argv = [
+                "--report", str(rep_path),
+                "--spec", str(spec_path),
+                "--experiment", str(self.exp),
+                "--record-id", rid,
+                *extra,
+            ]
+            with (
+                mock.patch.object(kse.es, "Store", FakeStore),
+                mock.patch.object(kse, "__file__", str(self.tmp / "sim" / "harness" / "klt_sim_evidence.py")),
+                io.StringIO() as buf,
+                contextlib.redirect_stdout(buf),
+                contextlib.redirect_stderr(buf),
+            ):
+                return kse.main(argv)
+
+        # Default CLI behavior preserved for non-MC benches: 0 on all-PASS, 1 on graded FAIL.
+        self.assertEqual(run_cli("rid-default-pass", pass_rep), 0)
+        self.assertEqual(run_cli("rid-default-fail", fail_rep), 1)
+        # Opted-in MC publication: 0 on both passing and graded-FAIL publications...
+        self.assertEqual(
+            run_cli("rid-mc-pass", pass_rep, "--draws-csv", str(draws_in), "--allow-graded-fail"), 0
+        )
+        self.assertEqual(
+            run_cli("rid-mc-fail", fail_rep, "--draws-csv", str(draws_in), "--allow-graded-fail"), 0
+        )
+        # ...while a publication error (collision) still raises SystemExit with nonzero code.
+        before = self.tree()
+        with self.assertRaises(SystemExit) as ctx:
+            run_cli("rid-mc-fail", fail_rep, "--draws-csv", str(draws_in), "--allow-graded-fail")
+        self.assertNotEqual(ctx.exception.code, 0)
+        self.assertEqual(self.tree(), before)
 
 
 if __name__ == "__main__":

@@ -67,6 +67,19 @@ netlist** (waived, #273) |
 | Iq | `sim/iq/records/{IQ_REC}.csv` | Current |
 """
 
+MANIFESTS_README = f"""# fixture manifest README
+
+Intro prose, one paragraph.
+
+- **Item 8 (Characterization report) — cited: `{REPORT_DIR}/envelope.json`**
+  The report is
+  [`{REPORT_DIR}/README.md`](../{REPORT_DIR}/README.md), stamped at the
+  audited commit `abcdef0`; its dependency inventory is
+  [`dependencies.json`](../{REPORT_DIR}/dependencies.json). The earlier
+  `{OLD_REPORT_DIR}/` is superseded history and stays a backticked name,
+  never a link.
+"""
+
 DR_TEXT = "# 0007: Ratification\n\n- **Status**: ratified\n- **Date**: 2026-09-15\n"
 
 
@@ -225,6 +238,16 @@ def main() -> int:
     case("case 2: a newer record in a summarized experiment fails",
          passes=False, fragment="NEWER RECORD — 20261009-000000-ddddddd now supersedes",
          mutate=lambda t: add_record(t, "iq", "20261009-000000-ddddddd"))
+    case("case 2b: a newer PROPOSAL-VARIANT record does not supersede the as-built record",
+         passes=True, fragment="OK:",
+         mutate=lambda t: write(
+             t, "sim/iq/records/20261009-000000-ddddddd.md",
+             "# iq 20261009-000000-ddddddd\n\n- **Variant**: proposal p12-w2, not the as-built DUT\n"))
+    case("case 2c: a Variant mention in prose (not the field) still supersedes",
+         passes=False, fragment="NEWER RECORD — 20261009-000000-ddddddd now supersedes",
+         mutate=lambda t: write(
+             t, "sim/iq/records/20261009-000000-ddddddd.md",
+             "# iq 20261009-000000-ddddddd\n\nVariant: not a field line\n"))
     case("case 3: a changed spec bound fails, naming the row",
          passes=False, fragment="SPEC ROW CHANGED — 'Iq'",
          mutate=lambda t: write(t, "README.md", TOP_README.replace("< 50 µA", "< 60 µA")))
@@ -347,6 +370,63 @@ def main() -> int:
          mutate=lambda t: edit_inventory(t, lambda inv: inv.pop("experiments")))
     case("case 26: no item-8 citation at all passes with a note",
          passes=True, fragment="no item-8 citation", cite=False)
+
+    # Case 27 is an ordering regression (#493), so it cannot use `case()`:
+    # it asserts the relative order of two problems, not a substring. The
+    # fixture's first manifest (alphabetically) cites an envelope with no
+    # `provenance.input`, failing in the caller's tail; its second manifest
+    # cites an envelope that does not exist, failing inside the walk. The two
+    # diagnostics must interleave per citation -- tail first -- which only
+    # holds while `cited_envelopes()` yields lazily; an eager list reports
+    # every walk diagnostic before any tail diagnostic.
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        build_fixture(t)
+        env_rel = f"{REPORT_DIR}/envelope.json"
+        env = json.loads((t / env_rel).read_text())
+        env.pop("provenance")
+        (t / env_rel).write_text(json.dumps(env))
+        write(t, "manifests/other-block.json", json.dumps(
+            {"block": "other-block", "kind": "analog",
+             "evidence": {"8": f"{REPORT_DIR}/nope.json"}}))
+        proc = run_checker(t)
+        out = proc.stdout + proc.stderr
+        tail_msg = f"envelope {env_rel} names no provenance.input.path report"
+        walk_msg = f"cited envelope {REPORT_DIR}/nope.json does not exist"
+        ok = tail_msg in out and walk_msg in out and out.index(tail_msg) < out.index(walk_msg)
+        print(f"  {'ok  ' if ok else 'FAIL'} "
+              "case 27: walk and tail diagnostics interleave per citation")
+        if not ok:
+            print(f"       rc={proc.returncode}")
+            print("       stdout:", proc.stdout.strip()[:600])
+            print("       stderr:", proc.stderr.strip()[:600])
+        failures += not ok
+
+    # ---- the manifest README's item-8 bullet (issue #647) ----
+    def with_readme(text: str):
+        return lambda t: write(t, "manifests/README.md", text)
+
+    case("case 28: a matching item-8 bullet in the manifest README passes "
+         "(backticked superseded names do not false-positive)",
+         passes=True, fragment="OK:",
+         mutate=with_readme(MANIFESTS_README))
+    case("case 29: a stale heading envelope in the README bullet fails",
+         passes=False, fragment="does not name the actively cited envelope",
+         mutate=with_readme(MANIFESTS_README.replace(
+             f"`{REPORT_DIR}/envelope.json`", f"`{OLD_REPORT_DIR}/envelope.json`")))
+    case("case 30: a body link to a superseded report fails",
+         passes=False, fragment="leaves the actively cited report",
+         mutate=with_readme(MANIFESTS_README.replace(
+             f"[`{REPORT_DIR}/README.md`](../{REPORT_DIR}/README.md)",
+             f"[`{OLD_REPORT_DIR}/README.md`](../{OLD_REPORT_DIR}/README.md)")))
+    case("case 31: a bullet that does not link dependencies.json fails",
+         passes=False,
+         fragment="does not link the actively cited report's dependencies.json",
+         mutate=with_readme(MANIFESTS_README.replace(
+             f" [`dependencies.json`](../{REPORT_DIR}/dependencies.json).", "")))
+    case("case 32: a manifest README without an item-8 bullet fails",
+         passes=False, fragment="no '- **Item 8' bullet",
+         mutate=with_readme("# fixture manifest README\n\nOnly intro prose.\n"))
 
     if failures:
         print(f"\n{failures} case(s) failed", file=sys.stderr)

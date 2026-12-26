@@ -6,8 +6,35 @@ open PDK — designed by AI agents driving
 [klayout-tools](https://github.com/2AMLogic/klayout-tools) and the
 open-source xschem + ngspice flow.
 
-**Status: schematic captured and simulated across PVT; layout DRC-clean;
-LVS `match` on `bandgap_startup`, still `mismatch` on `bandgap_core`.** The
+**The schematic has been captured and simulated across PVT.** The committed
+DRC reports for `bandgap_amp`, `bandgap_core`, `bandgap_startup`, and
+`bandgap_top` each show zero violations under the pinned `klt 0.10.9`
+SG13G2 deck (decision record 0018, #947; 0.8.0 before it). The top-level
+DRC waiver list is empty. The 0.8.0 deck omitted the contact-enclosure and
+off-grid checks that flagged the earlier markers; the 0.10.9 deck carries
+both families and reads them at 0, confirming under the pin what a
+development deck had shown: the core Metal1 landing fix (#572) cleared all
+18 enclosure markers and the startup resistor fold fix (#573) cleared all
+four off-grid markers.
+[Layout verdicts](layout/README.md#verdicts).
+
+**LVS remains open.** The curated deck reports `match` on `bandgap_amp`
+and `bandgap_startup`, `mismatch` on `bandgap_core` and `bandgap_top`.
+Under the `klt 0.10.9` pin (record 0018, #947) the folded resistors extract
+within 0.09 % of their schematic cards and a declared 0.2 % design tolerance
+absorbs the residual, so `bandgap_top` carries only the permanent
+bipolar-recognition cause and `bandgap_core` that cause plus `R2`, which the
+comparer pairs only on exactly equal `r`/`L`
+([klayout-tools#11339](https://github.com/2AMLogic/klayout-tools/issues/11339));
+no LVS regression is waived. Before #947, the 0.8.0 deck's missing bend
+model (klayout-tools#9428) read every folded resistor short of its card
+and `bandgap_startup` did not reach `match`. The PDK runset reports `mismatch` on `bandgap_top` and
+recognizes no MOS or HBT devices (#380, #381).
+The evidence-ladder verdict of record is
+[`manifests/sg13g2-bandgap.signoff.json`](manifests/sg13g2-bandgap.signoff.json):
+its `t1_met_count` reads 5 of 11 T1 items met (`klayout-tools`'
+[`docs/design-evidence-tiers.md`](https://github.com/2AMLogic/klayout-tools/blob/main/docs/design-evidence-tiers.md)).
+The
 `klt` resolver gap that once blocked this repo closed on 2026-08-05
 ([klayout-tools#522](https://github.com/2AMLogic/klayout-tools/issues/522)),
 and a curated SG13G2 DRC/LVS starter deck now ships with klayout-tools
@@ -15,11 +42,14 @@ and a curated SG13G2 DRC/LVS starter deck now ships with klayout-tools
 [#911](https://github.com/2AMLogic/klayout-tools/pull/911)); design work has
 proceeded since. `spec/`, `design/`, `sim/`, and `layout/` are all populated,
 including pre- and post-layout (PEX) PVT sweeps and committed `klt drc` /
-`klt lvs` reports. The current open blockers are `bandgap_core`'s three
-`NPN13G2` devices, which the curated extraction deck cannot recognise at all
-because SiGe HBT recognition was investigated and permanently declined
-upstream
-([klayout-tools#1242](https://github.com/2AMLogic/klayout-tools/pull/1242)),
+`klt lvs` reports. The current open blockers are LVS — the `bandgap_top`
+PDK-runset report that T1 item 4 cites recognises no MOS or HBT at all
+(#380, #381), and the curated deck's `bandgap_core` `mismatch` is its three
+`NPN13G2` devices (plus, since the 0.10.9 re-mint of #947, `R2` staying
+unpaired on the comparer's exact-equality pairing, klayout-tools#11339),
+which it cannot recognise because SiGe HBT recognition
+was investigated and permanently declined upstream
+([klayout-tools#1242](https://github.com/2AMLogic/klayout-tools/pull/1242)) —
 and the core resizing and trim re-aiming needed to meet the ratified trimmed
 Output-reference line (issue #303). The trim network itself landed in #229;
 the remaining accuracy gap requires design work. The earlier
@@ -91,10 +121,18 @@ NOT-ELIGIBLE; verdict links and full findings in
 [`0008-two-key-ratification-review-outcome.md`](spec/decision-records/0008-two-key-ratification-review-outcome.md)),
 so the honest per-row status is:
 
-- **Temp coefficient, Supply, Iq, Startup, PSRR @ DC** — target met on
+> **Update, 25 December 2026 (resized amplifier, #303).** The bullets below
+> that rest on pre-resize records are history. On the current design, PSRR @ DC
+> fails at 8 of 45 points, the untrimmed yield is `insufficient_evidence`, and
+> the box-method TC, Trim and trimmed ±0.5% rows have no evidence. Iq, Startup
+> and the nominal output reference pass. See the
+> [26 December report](measurements/2026-12-26-characterization-report/README.md),
+> which carries the 25 December figures on the same records.
+
+- **Temp coefficient, Supply, Iq, Startup** — target met on
   currently-committed evidence, and found technically sound (EE key) and
-  `competitive`/`adequate-for-catalog` (market key). Two caveats the review
-  put on the record: the TC row meets its `< 50 ppm/°C` **target** by both
+  `competitive`/`adequate-for-catalog` (market key). The TC row meets
+  its `< 50 ppm/°C` **target** by both
   the endpoint and box methods at both levels, on both the pre-trim and the
   trim-bearing core (worst number anywhere in the near-band grid: box-method
   45.7 ppm/°C — still inside the target, by ~9%), but the `< 20 ppm/°C`
@@ -123,9 +161,12 @@ so the honest per-row status is:
   the aids, is the dominant cause). No decision record supersedes `0010`
   for this: the `< 20 ppm/°C` stretch *number* is unchanged, and `0010`'s
   pre-trim characterization stands as a historical reading on the superseded
-  pre-trim core; and
-  the PSRR row's post-layout margin at its binding corner (`bcs`/125 °C/
-  3.63 V) is 0.20 dB, on a corner that reads 59.68 dB pre-layout.
+  pre-trim core.
+- **PSRR @ DC** misses the `> 60 dB` target at 8 of 45 schematic operating
+  points, all at 3.63 V, worst **52.65 dB** at `bcs`/125 °C. No post-layout
+  PSRR grid has run on the current extraction.
+  [Characterization report](measurements/2026-12-26-characterization-report/README.md#current-results-on-the-resized-amplifier)
+  · [Design issue #631](https://github.com/2AMLogic/sg13g2-bandgap/issues/631).
 - **Output reference — re-cast by decision record
   [`0011`](spec/decision-records/0011-output-reference-row-disposition.md)
   (issue #221).** The row both keys declined is disposed by re-cast, not
@@ -134,8 +175,8 @@ so the honest per-row status is:
   row in #134 sets both the output level and the PTAT gain; at the TC-null
   ratio the measured post-layout output is 1.04309–1.05667 V across the
   45-point PVT grid, nominal point 1.05048 V — holding 1.2 V instead is the
-  measured 349–376 ppm/°C pre-retune core). The untrimmed line is set to
-  what the block's own mismatch evidence supports: **±16% (3σ)**, derived
+  measured 349–376 ppm/°C pre-retune core). Decision record 0011 set
+  the untrimmed target at **±16% (3σ)**, derived
   from the N=300 mismatch Monte Carlo (3σ/mean 13.04% at typ/27 °C,
   12.09–14.60% across corner points) plus the corner-mean offset — an
   order of magnitude wider than the gf180/sky130 ±2% lines because this
@@ -166,10 +207,12 @@ so the honest per-row status is:
   relaxed**: the ±4.5% re-cast (PR #270, closed) was declined by operator
   ruling 2026-10-08 after both ratification keys refused it, and the
   disposition is the design fix tracked in **#303** (resize the core
-  against mismatch and re-aim the trim; one-point trim only per `0014`);
-  the committed evidence also
-  still demonstrates the untrimmed ±16% line
-  (`sim/closed-loop-vref-mc/`, issue #215).
+  against mismatch and re-aim the trim, with one-point trim only per `0014`).
+  The N=1,200 follow-up (#635) passes the untrimmed 3σ gate at all five
+  mismatch points. The 95% lower bounds at 125 °C are **3.0782** at
+  `bcs` and **3.2389** at `wcs`, up from 2.8845 and 2.8632 at N=300.
+  Item 6 remains unmet because the trimmed row is a declared gap.
+  [N=1,200 yield report](sim/closed-loop-vref-mc/records/20261121-195500-b03b10b7-yield-report.json).
 
 See `0007` for full per-row evidence and the Output-reference-vs-TC trade-off,
 `0008` for what the two-key review changed about the status above, and `0011`
@@ -193,9 +236,29 @@ ratified (see decision records above), five of six rows two-key reviewed
 clean and the Output-reference row re-cast by the two-key-gated record 0011
 (#221) rather than blocking the other five; schematic simulated across PVT,
 pre- and post-layout (PEX);
-layout DRC-clean, with LVS `match` on `bandgap_startup` and `mismatch` on
-`bandgap_core` (three unrecognised `NPN13G2` devices, klayout-tools#1242,
-permanent).**
+the three leaf cells and the assembled top all report DRC `clean`/0
+under the pinned SG13G2 deck, with zero top-level DRC waivers. The
+curated-deck LVS reports show
+`match` on `bandgap_amp` and `bandgap_startup`, `mismatch` on
+`bandgap_core` and `bandgap_top` (#947, 2026-12-26, under the `klt 0.10.9`
+pin with a 0.2 % design tolerance: startup `match`/0, core 15 findings /
+10 error-severity, top 14 / 4 — the bend model reads the folded resistors
+within 0.09 % of their cards and nothing is waived; the paragraph below
+describes `bandgap_core` and
+`bandgap_top` as of the pre-#907 re-mint: `bandgap_core` — its three
+unrecognised `NPN13G2` devices,
+klayout-tools#1242, permanent — and `bandgap_top`, whose re-mint
+under the DR-0016 pin (against #561 step 1's
+`rppd.sym`-derived reference) read 8 findings / 4 error-severity: the
+resistor-class pairing regression that dominated every earlier mint
+(klayout-tools#6313) is fixed at its root by the re-derived reference, and
+the residual 4 are exactly the permanent `NPN13G2`
+bipolar-recognition cause (the `rhigh` parameter delta was already closed
+by #563's reference fix); `layout/README.md` holds the itemized
+breakdown. The
+`bandgap_top` PDK-runset LVS that T1 item 4 cites is still `mismatch` —
+no MOS or HBT recognized (#380, #381). Verdict of record:
+`manifests/sg13g2-bandgap.signoff.json`, `t1_met_count` 5 of 11.**
 
 ## Chipalooza
 
@@ -221,7 +284,7 @@ spec/          ratified spec + decision records
 design/        schematics / netlists (xschem)
 sim/           testbenches + PVT corner results (ngspice)
 layout/        GDS + DRC/LVS reports (klayout-tools driven)
-measurements/  silicon characterization (empty until tape-out)
+measurements/  supplementary quantitative analysis (characterization reports, design studies); no silicon yet
 ```
 
 ## Reproducing the results

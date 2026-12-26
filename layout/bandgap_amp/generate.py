@@ -24,10 +24,14 @@ Devices instantiated, one-to-one against ``design/netlist/bandgap_amp.spice``
     MP2   sg13_hv_pmos w=20u l=1u  -- diff-pair leg 2 (gate=in_n, tail->d2)
     MP3   sg13_hv_pmos w=10u l=1u  -- 2nd-stage mirror diode (gate=drain=pn)
     MP4   sg13_hv_pmos w=10u l=1u  -- 2nd-stage mirror output (gate=pn, vdd->out)
-    MN1   sg13_hv_nmos w=10u l=1u  -- 1st-stage load diode 1 (gate=source=d1)
-    MN2   sg13_hv_nmos w=10u l=1u  -- 1st-stage load diode 2 (gate=source=d2)
-    MN3   sg13_hv_nmos w=10u l=1u  -- 2nd-stage NMOS (gate=d1, out->vss)
-    MN4   sg13_hv_nmos w=10u l=1u  -- 2nd-stage NMOS (gate=d2, pn->vss)
+    MN1   sg13_hv_nmos w=40u l=4u  -- 1st-stage load diode 1 (gate=source=d1)
+    MN2   sg13_hv_nmos w=40u l=4u  -- 1st-stage load diode 2 (gate=source=d2)
+    MN3   sg13_hv_nmos w=40u l=4u  -- 2nd-stage NMOS (gate=d1, out->vss)
+    MN4   sg13_hv_nmos w=40u l=4u  -- 2nd-stage NMOS (gate=d2, pn->vss)
+
+``MN1``-``MN4`` are the four legs of one mirror (issue #303 resized them
+from ``w=10u l=1u``, same W/L, 16x the area), so they share ``MN_W``/``MN_L``
+below rather than four per-call literals.
 
 **Body ties (issue #184, resolved).** ``MP1``/``MP2``'s *real* schematic
 body tie is ``vdd`` -- distinct from either of their own channel nets
@@ -51,6 +55,10 @@ at their own *source*, i.e. top-of-row) sit contiguously, and
 NMOS row (``y=0``): MN1 under MP1 (``d1``), MN2 under MP2 (``d2``), MN3
 under MP4 (``out``), MN4 further right (its own ``d2``-net gate and
 ``pn``-net source pad need cross-column routing regardless of placement).
+At ``MN_W`` the row is 4x wider than the ``x = 0, 40, 140, 200`` pitch the
+``10u`` devices were drawn on, so MN2 shifts right to ``MN2_X`` (its source
+pad still catches the ``d2`` trunk at MP2's drain column) while MN1, MN3 and
+MN4 keep the columns their trunks land on -- see the ``MN*_X`` constants.
 
 **Routing.** ``vdd``/``tail`` are each a single Metal1 bar across their own
 contiguous source-pad group (no vias needed). ``vss`` is a single Metal1 bar
@@ -127,12 +135,41 @@ TRUNK_W = 0.3
 # so the extra width leaves generous metal1.enclosing.via1.1 margin at that
 # landing point without needing a separate widened "landing pad" shape.
 CROSS_TRUNK_W = 0.6
-VIA = 0.25
+VIA = 0.19
 METAL2_W = 0.35
 VIA_ENCLOSE = 0.05
+# Metal2 end-cap overhang past a Via1 landing (issue #556): every Via1 in
+# this cell sits at an *end* of a Metal2 riser/jog, and route_v/route_h
+# draw bars that stop exactly at the given end coordinate -- so each
+# via-bearing end is extended by half the cut plus VIA_ENCLOSE, keeping
+# the whole via inside Metal2 with 0.05um to spare (was 12x
+# metal2.enclosing.via1.1, half of each cut outside). VIA itself is the
+# deck's fixed via1.width.1 size (0.19um, was 12x via1.width.1 at 0.25).
+VIA_CAP = VIA / 2 + VIA_ENCLOSE
 
 PMOS_Y = 30.0
 NMOS_Y = 0.0
+
+# The NMOS mirror MN1-MN4 (issue #303's resize, re-laid out by #436): one
+# W/L for all four legs -- the schematic instances them identical, so the
+# mirror ratio is set by leg count, not per-leg geometry.
+MN_W = 40.0
+MN_L = 4.0
+
+# NMOS row columns (draw_hv_mos centres). Each of d1/d2/out is a straight
+# Metal1 trunk from a PMOS drain pad down onto its NMOS leg's *source* pad,
+# so a leg's centre only has to keep that trunk column inside the pad
+# (x0 +/- MN_W/2). MN1 and MN3 keep the d1 (MP1.drain, x=0) and out
+# (MP4.drain, x=140) columns they were centred on. MN2 cannot stay at
+# MP2.drain's x=40: at MN_W the 10u-era 40um pitch makes MN1 and MN2
+# ([-20.1, 20.1] and [19.9, 60.1] incl. the 0.1um gate/NSD overhang) overlap.
+# 42.0 clears MN1's gate/NSD edge by 1.1um at MN2's own left gate tab
+# (x in [21.2, 21.9]) while its source pad, x in [22, 62], still catches the
+# d2 trunk at x=40. MN4 keeps x=200 (19.1um clear of MN3's NSD edge).
+MN1_X = 0.0
+MN2_X = 42.0
+MN3_X = 140.0
+MN4_X = 200.0
 
 # Jog heights for the four Metal2 cross-column nets (MN3.gate->d1 trunk,
 # MN4.gate->d2 trunk, MTAIL.gate->out trunk, MP3/MP4.tie->MN4.source pn
@@ -152,7 +189,8 @@ JOG_PN = 17.0
 # change):
 #
 #   - amp's own "tail" riser (this file's own "tail (bottom band)" section
-#     above) runs Metal2 at column x=80 (MTAIL_X) from y~=29.275 up through
+#     above) runs Metal2 at column x=80 (MTAIL_X) from y~=29.13 (via centre
+#     29.275 less the Metal2 end cap, issue #556) up through
 #     TAIL_JOG_Y +/- METAL2_W/2 = 32.175 -- blocked the whole way at that
 #     column, and blocked for y in [TAIL_JOG_Y - METAL2_W/2, TAIL_JOG_Y +
 #     METAL2_W/2] = [31.825, 32.175] at every column in [20, 80] (its own
@@ -202,13 +240,14 @@ def build() -> Builder:
     mp3 = draw_hv_mos(b, "MP3", "pmos", 10.0, 1.0, 110.0, PMOS_Y, gate_net="pn", source_net="vdd", drain_net="pn")
     mp4 = draw_hv_mos(b, "MP4", "pmos", 10.0, 1.0, 140.0, PMOS_Y, gate_net="pn", source_net="vdd", drain_net="out")
 
-    # NMOS row -- MN1 under MP1 (d1), MN2 under MP2 (d2), MN3 under MP4
-    # (out); MN4 placed further right (its own d2-gate and pn-source pads
-    # need cross-column routing regardless of placement -- see docstring).
-    mn1 = draw_hv_mos(b, "MN1", "nmos", 10.0, 1.0, 0.0, NMOS_Y, gate_net="d1", source_net="d1", drain_net="vss")
-    mn2 = draw_hv_mos(b, "MN2", "nmos", 10.0, 1.0, 40.0, NMOS_Y, gate_net="d2", source_net="d2", drain_net="vss")
-    mn3 = draw_hv_mos(b, "MN3", "nmos", 10.0, 1.0, 140.0, NMOS_Y, gate_net="d1", source_net="out", drain_net="vss")
-    mn4 = draw_hv_mos(b, "MN4", "nmos", 10.0, 1.0, 200.0, NMOS_Y, gate_net="d2", source_net="pn", drain_net="vss")
+    # NMOS row -- MN1 under MP1 (d1), MN2 beside MP2's d2 column, MN3 under
+    # MP4 (out); MN4 placed further right (its own d2-gate and pn-source pads
+    # need cross-column routing regardless of placement -- see docstring and
+    # the MN*_X constants for the pitch).
+    mn1 = draw_hv_mos(b, "MN1", "nmos", MN_W, MN_L, MN1_X, NMOS_Y, gate_net="d1", source_net="d1", drain_net="vss")
+    mn2 = draw_hv_mos(b, "MN2", "nmos", MN_W, MN_L, MN2_X, NMOS_Y, gate_net="d2", source_net="d2", drain_net="vss")
+    mn3 = draw_hv_mos(b, "MN3", "nmos", MN_W, MN_L, MN3_X, NMOS_Y, gate_net="d1", source_net="out", drain_net="vss")
+    mn4 = draw_hv_mos(b, "MN4", "nmos", MN_W, MN_L, MN4_X, NMOS_Y, gate_net="d2", source_net="pn", drain_net="vss")
 
     _route(b, mp1, mp2, mtail, mp3, mp4, mn1, mn2, mn3, mn4)
 
@@ -314,10 +353,10 @@ def _route(
     # module comment for the full derivation), then back down via1 at
     # TAP_HOP_X_END, landing inside the vdd bar drawn just above.
     via1_tap(b, TAP_HOP_X_START, tap_y_center, size=VIA)
-    route_v(b, L_METAL2, TAP_HOP_X_START, tap_y_center, TAP_HOP_Y, width=METAL2_W)
+    route_v(b, L_METAL2, TAP_HOP_X_START, tap_y_center - VIA_CAP, TAP_HOP_Y, width=METAL2_W)
     route_h(b, L_METAL2, TAP_HOP_Y, TAP_HOP_X_START, TAP_HOP_X_END, width=TAP_HOP_W_UM)
     vdd_landing_y = (vdd_y_lo + vdd_y_hi) / 2
-    route_v(b, L_METAL2, TAP_HOP_X_END, TAP_HOP_Y, vdd_landing_y, width=METAL2_W)
+    route_v(b, L_METAL2, TAP_HOP_X_END, TAP_HOP_Y, vdd_landing_y - VIA_CAP, width=METAL2_W)
     via1_tap(b, TAP_HOP_X_END, vdd_landing_y, size=VIA)
 
     # -- tail (top band): MP1/MP2's own source pads -- contiguous, one
@@ -339,11 +378,11 @@ def _route(
     mtail_x = (mtail["drain_pad"][0] + mtail["drain_pad"][2]) / 2
     mtail_via_y = (mtail["drain_pad"][1] + mtail["drain_pad"][3]) / 2
     via1_tap(b, mtail_x, mtail_via_y, size=VIA)
-    route_v(b, L_METAL2, mtail_x, mtail_via_y, tail_jog_y, width=METAL2_W)
+    route_v(b, L_METAL2, mtail_x, mtail_via_y - VIA_CAP, tail_jog_y, width=METAL2_W)
     tail_bar_x = (mp1["source_pad"][0] + mp2["source_pad"][2]) / 2
     route_h(b, L_METAL2, tail_jog_y, mtail_x, tail_bar_x, width=METAL2_W)
     tail_landing_y = (tail_y_lo + tail_y_hi) / 2
-    route_v(b, L_METAL2, tail_bar_x, tail_jog_y, tail_landing_y, width=METAL2_W)
+    route_v(b, L_METAL2, tail_bar_x, tail_jog_y, tail_landing_y - VIA_CAP, width=METAL2_W)
     via1_tap(b, tail_bar_x, tail_landing_y, size=VIA)
 
     # -- d1: MP1.drain -> straight Metal1 trunk -> MN1.source (aligned
@@ -386,8 +425,8 @@ def _route(
     mn3_tab_x = (mn3_tab[0] + mn3_tab[2]) / 2
     mn3_tab_y = (mn3_tab[1] + mn3_tab[3]) / 2
     via1_tap(b, mn3_tab_x, mn3_tab_y, size=VIA)
-    route_v(b, L_METAL2, mn3_tab_x, mn3_tab_y, JOG_D1, width=METAL2_W)
-    route_h(b, L_METAL2, JOG_D1, mn3_tab_x, d1_x, width=METAL2_W)
+    route_v(b, L_METAL2, mn3_tab_x, mn3_tab_y - VIA_CAP, JOG_D1, width=METAL2_W)
+    route_h(b, L_METAL2, JOG_D1, mn3_tab_x, d1_x - VIA_CAP, width=METAL2_W)
     via1_tap(b, d1_x, JOG_D1, size=VIA)
 
     # -- MN4.gate (d2) -> d2 trunk: Metal2 riser/jog/riser, jog=JOG_D2. --
@@ -395,8 +434,8 @@ def _route(
     mn4_tab_x = (mn4_tab[0] + mn4_tab[2]) / 2
     mn4_tab_y = (mn4_tab[1] + mn4_tab[3]) / 2
     via1_tap(b, mn4_tab_x, mn4_tab_y, size=VIA)
-    route_v(b, L_METAL2, mn4_tab_x, mn4_tab_y, JOG_D2, width=METAL2_W)
-    route_h(b, L_METAL2, JOG_D2, mn4_tab_x, d2_x, width=METAL2_W)
+    route_v(b, L_METAL2, mn4_tab_x, mn4_tab_y - VIA_CAP, JOG_D2, width=METAL2_W)
+    route_h(b, L_METAL2, JOG_D2, mn4_tab_x, d2_x - VIA_CAP, width=METAL2_W)
     via1_tap(b, d2_x, JOG_D2, size=VIA)
 
     # -- MTAIL.gate (out) -> out trunk: Metal2 riser/jog/riser,
@@ -405,8 +444,8 @@ def _route(
     mtail_tab_x = (mtail_out_tab[0] + mtail_out_tab[2]) / 2
     mtail_tab_y = (mtail_out_tab[1] + mtail_out_tab[3]) / 2
     via1_tap(b, mtail_tab_x, mtail_tab_y, size=VIA)
-    route_v(b, L_METAL2, mtail_tab_x, mtail_tab_y, JOG_OUT, width=METAL2_W)
-    route_h(b, L_METAL2, JOG_OUT, mtail_tab_x, out_x, width=METAL2_W)
+    route_v(b, L_METAL2, mtail_tab_x, mtail_tab_y + VIA_CAP, JOG_OUT, width=METAL2_W)
+    route_h(b, L_METAL2, JOG_OUT, mtail_tab_x, out_x + VIA_CAP, width=METAL2_W)
     via1_tap(b, out_x, JOG_OUT, size=VIA)
 
     # -- pn (metal leg): MP3's own tie point -> MN4.source, Metal2
@@ -415,11 +454,11 @@ def _route(
     pn_tie_x = (mp3["drain_pad"][0] + mp3["drain_pad"][2]) / 2
     pn_tie_y = (mp3["drain_pad"][1] + mp3["drain_pad"][3]) / 2
     via1_tap(b, pn_tie_x, pn_tie_y, size=VIA)
-    route_v(b, L_METAL2, pn_tie_x, pn_tie_y, JOG_PN, width=METAL2_W)
+    route_v(b, L_METAL2, pn_tie_x, pn_tie_y + VIA_CAP, JOG_PN, width=METAL2_W)
     mn4_source_x = (mn4["source_pad"][0] + mn4["source_pad"][2]) / 2
     route_h(b, L_METAL2, JOG_PN, pn_tie_x, mn4_source_x, width=METAL2_W)
     mn4_source_y = (mn4["source_pad"][1] + mn4["source_pad"][3]) / 2
-    route_v(b, L_METAL2, mn4_source_x, JOG_PN, mn4_source_y, width=METAL2_W)
+    route_v(b, L_METAL2, mn4_source_x, JOG_PN, mn4_source_y - VIA_CAP, width=METAL2_W)
     via1_tap(b, mn4_source_x, mn4_source_y, size=VIA)
 
 

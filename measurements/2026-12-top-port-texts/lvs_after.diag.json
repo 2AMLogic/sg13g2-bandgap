@@ -1,0 +1,543 @@
+{
+  "schema_version": 3,
+  "engine": "klayout-runset",
+  "layout": {
+    "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds",
+    "scope": "repo"
+  },
+  "reference": "measurements/2026-12-top-port-texts/sg13cmos5l-bandgap_top.lvs_reference.diag.spice",
+  "top": "sg13cmos5l_bandgap_top",
+  "reference_top": "sg13cmos5l_bandgap_top",
+  "deck_file": "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs",
+  "deck_vars": {},
+  "options": {},
+  "hints_applied": null,
+  "status": "match",
+  "power_connectivity": {
+    "status": "unchecked",
+    "reason": "no subcircuit instance in the runset's extracted netlist declares a power/ground-named pin -- the extraction carries no instance-level power connectivity to check",
+    "power_pins": [],
+    "power_pins_derivation": null,
+    "instance_count": 0,
+    "expected_nets": null,
+    "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
+    "findings": [],
+    "finding_count": 0
+  },
+  "body_verification": null,
+  "device_parameter_coverage": null,
+  "coverage": {
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "RHIGH",
+      "RPPD",
+      "rhigh",
+      "rppd",
+      "sg13_hv_nmos",
+      "sg13_hv_pmos"
+    ],
+    "skipped": [
+      {
+        "id": "cap_cmim",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "cap_cmomf",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "cap_cmomi",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "dantenna",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevdd_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevdd_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevss_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevss_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "dpantenna",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevdd_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevdd_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevss_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevss_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "inductor",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "inductor3",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "isolbox",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "nmoscl_2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "nmoscl_4",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2l",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2v",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "ntap1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "pnpMPA",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "ptap1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal3",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal4",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal5",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_topmetal1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_topmetal2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfcmim",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfnmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfnmoshv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfpmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfpmoshv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rsil",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "schottky_nbl1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_hv_svaricap",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_lv_nmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_lv_pmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_moscap_n",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_moscap_p",
+        "reason": "declared_not_recognized"
+      }
+    ],
+    "inapplicable": [],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": [],
+    "declared_device_classes": {
+      "layout": [
+        "cap_cmim",
+        "cap_cmomf",
+        "cap_cmomi",
+        "dantenna",
+        "diodevdd_2kv",
+        "diodevdd_4kv",
+        "diodevss_2kv",
+        "diodevss_4kv",
+        "dpantenna",
+        "idiodevdd_2kv",
+        "idiodevdd_4kv",
+        "idiodevss_2kv",
+        "idiodevss_4kv",
+        "inductor",
+        "inductor3",
+        "isolbox",
+        "nmoscl_2",
+        "nmoscl_4",
+        "npn13G2",
+        "npn13G2l",
+        "npn13G2v",
+        "ntap1",
+        "pnpMPA",
+        "ptap1",
+        "res_metal1",
+        "res_metal2",
+        "res_metal3",
+        "res_metal4",
+        "res_metal5",
+        "res_topmetal1",
+        "res_topmetal2",
+        "rfcmim",
+        "rfnmos",
+        "rfnmoshv",
+        "rfpmos",
+        "rfpmoshv",
+        "rhigh",
+        "rppd",
+        "rsil",
+        "schottky_nbl1",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos",
+        "sg13_hv_svaricap",
+        "sg13_lv_nmos",
+        "sg13_lv_pmos",
+        "sg13_moscap_n",
+        "sg13_moscap_p"
+      ],
+      "reference": [
+        "RHIGH",
+        "RPPD",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ]
+    },
+    "recognized_device_classes": {
+      "layout": [
+        "rhigh",
+        "rppd",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ],
+      "reference": [
+        "RHIGH",
+        "RPPD",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ]
+    },
+    "declared_not_recognized": [
+      "cap_cmim",
+      "cap_cmomf",
+      "cap_cmomi",
+      "dantenna",
+      "diodevdd_2kv",
+      "diodevdd_4kv",
+      "diodevss_2kv",
+      "diodevss_4kv",
+      "dpantenna",
+      "idiodevdd_2kv",
+      "idiodevdd_4kv",
+      "idiodevss_2kv",
+      "idiodevss_4kv",
+      "inductor",
+      "inductor3",
+      "isolbox",
+      "nmoscl_2",
+      "nmoscl_4",
+      "npn13G2",
+      "npn13G2l",
+      "npn13G2v",
+      "ntap1",
+      "pnpMPA",
+      "ptap1",
+      "res_metal1",
+      "res_metal2",
+      "res_metal3",
+      "res_metal4",
+      "res_metal5",
+      "res_topmetal1",
+      "res_topmetal2",
+      "rfcmim",
+      "rfnmos",
+      "rfnmoshv",
+      "rfpmos",
+      "rfpmoshv",
+      "rsil",
+      "schottky_nbl1",
+      "sg13_hv_svaricap",
+      "sg13_lv_nmos",
+      "sg13_lv_pmos",
+      "sg13_moscap_n",
+      "sg13_moscap_p"
+    ]
+  },
+  "device_census": {
+    "layout": {
+      "sg13_hv_nmos": 6,
+      "sg13_hv_pmos": 8,
+      "rppd": 2,
+      "rhigh": 1
+    },
+    "reference": {
+      "sg13_hv_pmos": 8,
+      "RPPD": 2,
+      "sg13_hv_nmos": 6,
+      "RHIGH": 1
+    },
+    "reference_source": {
+      "RHIGH": 1,
+      "RPPD": 2,
+      "SG13_HV_NMOS": 6,
+      "SG13_HV_PMOS": 8
+    },
+    "reference_source_subcircuits": {}
+  },
+  "mismatch_count": 0,
+  "error_count": 0,
+  "category_counts": {},
+  "category_error_counts": {},
+  "counts": {
+    "nets": {
+      "layout": 13,
+      "reference": 13,
+      "matched": 13
+    },
+    "devices": {
+      "layout": 17,
+      "reference": 17,
+      "matched": 17
+    },
+    "pins": {
+      "layout": 3,
+      "reference": 3,
+      "matched": 3
+    }
+  },
+  "warnings": [],
+  "device_classes": [
+    "cap_cmim",
+    "cap_cmomf",
+    "cap_cmomi",
+    "dantenna",
+    "diodevdd_2kv",
+    "diodevdd_4kv",
+    "diodevss_2kv",
+    "diodevss_4kv",
+    "dpantenna",
+    "idiodevdd_2kv",
+    "idiodevdd_4kv",
+    "idiodevss_2kv",
+    "idiodevss_4kv",
+    "inductor",
+    "inductor3",
+    "isolbox",
+    "nmoscl_2",
+    "nmoscl_4",
+    "npn13G2",
+    "npn13G2l",
+    "npn13G2v",
+    "ntap1",
+    "pnpMPA",
+    "ptap1",
+    "res_metal1",
+    "res_metal2",
+    "res_metal3",
+    "res_metal4",
+    "res_metal5",
+    "res_topmetal1",
+    "res_topmetal2",
+    "rfcmim",
+    "rfnmos",
+    "rfnmoshv",
+    "rfpmos",
+    "rfpmoshv",
+    "rhigh",
+    "rppd",
+    "rsil",
+    "schottky_nbl1",
+    "sg13_hv_nmos",
+    "sg13_hv_pmos",
+    "sg13_hv_svaricap",
+    "sg13_lv_nmos",
+    "sg13_lv_pmos",
+    "sg13_moscap_n",
+    "sg13_moscap_p"
+  ],
+  "environment": {
+    "engine": "klayout-runset",
+    "engine_version": "0.30.12",
+    "klayout_binary": "klayout",
+    "netgen_binary": null,
+    "layout_sha256": "739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+    "reference_sha256": "1b1d68dc42dffcfe624706451bab9077093e3b438655dabd1adca7f6fec877ce",
+    "reference_netlist_closure": [
+      {
+        "path": "measurements/2026-12-top-port-texts/sg13cmos5l-bandgap_top.lvs_reference.diag.spice",
+        "scope": "repo",
+        "sha256": "1b1d68dc42dffcfe624706451bab9077093e3b438655dabd1adca7f6fec877ce"
+      }
+    ],
+    "extracted_netlist": null
+  },
+  "provenance": {
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
+    "klayout_version": "0.30.12",
+    "pdk": null,
+    "deck": {
+      "name": "sg13cmos5l.lvs",
+      "content_hash": "sha256:0d91cb6e4c4aba974ffb07175614c183faab1cb8c6b7fab483e38d3cfcb5df5c",
+      "released": null
+    },
+    "input": {
+      "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+      "role": "layout"
+    },
+    "klayout_module_version": "0.30.14",
+    "runset": {
+      "deck_file": "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs",
+      "deck_vars": {},
+      "content_hash": "sha256:0d91cb6e4c4aba974ffb07175614c183faab1cb8c6b7fab483e38d3cfcb5df5c",
+      "klayout_application_version": "0.30.12",
+      "exit_status": 0,
+      "engine_error_lines": [],
+      "strict_top_port_mode": true,
+      "xref_log": [],
+      "comparison_mode": "foundry_runset"
+    }
+  },
+  "mismatches": [],
+  "net_correspondence": [
+    {
+      "layout": "\\$26",
+      "reference": "D1",
+      "pin": false
+    },
+    {
+      "layout": "\\$27",
+      "reference": "D2",
+      "pin": false
+    },
+    {
+      "layout": "\\$25",
+      "reference": "DET",
+      "pin": false
+    },
+    {
+      "layout": "\\$5",
+      "reference": "E2",
+      "pin": false
+    },
+    {
+      "layout": "\\$2",
+      "reference": "E3",
+      "pin": false
+    },
+    {
+      "layout": "\\$23",
+      "reference": "FB|OUT",
+      "pin": false
+    },
+    {
+      "layout": "\\$4",
+      "reference": "IN_N|SNS1",
+      "pin": false
+    },
+    {
+      "layout": "\\$15",
+      "reference": "IN_P|SNS2",
+      "pin": false
+    },
+    {
+      "layout": "\\$24",
+      "reference": "PN",
+      "pin": false
+    },
+    {
+      "layout": "\\$34",
+      "reference": "TAIL",
+      "pin": false
+    },
+    {
+      "layout": "vdd",
+      "reference": "VDD",
+      "pin": true
+    },
+    {
+      "layout": "vref",
+      "reference": "VREF",
+      "pin": true
+    },
+    {
+      "layout": "vss",
+      "reference": "VSS",
+      "pin": true
+    }
+  ],
+  "mismatches_omitted": false
+}

@@ -32,7 +32,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from trim_mc_klt import BAD_LOG, SEED_FIELDS, Results, load_seeds, op_value  # noqa: E402
+from enrich_pvt_report import closed_loop_verdict_failures  # noqa: E402
+from seed_deck import SEED_FIELDS, fill_deck, seed_row  # noqa: E402
+from trim_mc_klt import (BAD_LOG, Results, add_assemble_args,  # noqa: E402
+                         add_prepare_args, add_required_args, add_spec_subparser,
+                         build_report, fill_record_spec, make_ctx, op_value,
+                         request_for, sections_for, write_requests)
 
 POINTS = ("nominal", "negctrl", "bcs_n40", "bcs_125", "wcs_n40", "wcs_125")
 CORNER_OF = {"nominal": "typ", "negctrl": "typ", "bcs_n40": "bcs", "bcs_125": "bcs",
@@ -40,12 +45,12 @@ CORNER_OF = {"nominal": "typ", "negctrl": "typ", "bcs_n40": "bcs", "bcs_125": "b
 TEMP_OF = {"nominal": 27, "negctrl": 27, "bcs_n40": -40, "bcs_125": 125,
            "wcs_n40": -40, "wcs_125": 125}
 MODE_OF = {p: ("negctrl" if p == "negctrl" else "mismatch") for p in POINTS}
-HBT = {"typ": "hbt_typ", "bcs": "hbt_bcs", "wcs": "hbt_wcs"}
-MOS = {"typ": "mos_tt", "bcs": "mos_ff", "wcs": "mos_ss"}
-RES = {"typ": "res_typ", "bcs": "res_bcs", "wcs": "res_wcs"}
+# The corner -> model-section maps (HBT/MOS/RES) live in trim_mc_klt and are
+# reached only through its sections_for (issue #463): one copy of that mapping
+# for the family. `sections` below still resolves the point against THIS
+# module's own CORNER_OF/MODE_OF, which is a different, 6-point set.
 VDD = "3.30"
 UNIT_TIMEOUT_S = 300
-DRAWS_PER_REQUEST = 100
 
 DRAWS_HEADER = ("point,mismatch_mode,draw_index,seed,corner_label,hbt_section,mos_section,"
                 "res_section,temp_c,vdd_v,msense_w,status,fb_v,sns1_v,sns2_v,det_v,i_mkfb_a,"
@@ -61,9 +66,7 @@ def digest_label(point: str) -> str:
 
 
 def sections(point: str) -> tuple[str, str, str]:
-    c = CORNER_OF[point]
-    s = "_mismatch" if MODE_OF[point] == "mismatch" else ""
-    return HBT[c] + s, MOS[c] + s, RES[c] + s
+    return sections_for(CORNER_OF[point], MODE_OF[point])
 
 
 def unit_id(point: str, draw: int) -> str:
@@ -73,9 +76,7 @@ def unit_id(point: str, draw: int) -> str:
 def render_deck(template: str, ctx: dict, point: str, draw: int) -> str:
     """The template filled exactly as run_mc.sh's pass 1 fills it."""
     corner, temp = CORNER_OF[point], TEMP_OF[point]
-    row = ctx["seeds"].get((corner, str(temp), VDD))
-    if row is None:
-        raise SystemExit(f"no PASS seed row for {corner}/{temp}C/{VDD}V in {ctx['seed_csv']}")
+    row = seed_row(ctx["seeds"], corner, temp, VDD, ctx["seed_csv"])
     hbt, mos, res = sections(point)
     mapping = {
         "@@PDK_ROOT@@": ctx["pdk_root"], "@@PDK@@": ctx["pdk"], "@@OSDI_DIR@@": ctx["osdi_dir"],
@@ -86,43 +87,15 @@ def render_deck(template: str, ctx: dict, point: str, draw: int) -> str:
         "@@MISMATCH_MODE@@": MODE_OF[point], "@@DUT_GIT_SHA@@": ctx["dut_sha"],
     }
     mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    text = template
-    for token, value in mapping.items():
-        text = text.replace(token, value)
-    left = sorted({w for w in text.split() if w.startswith("@@") and w.endswith("@@")})
-    if left:
-        raise SystemExit(f"deck template has unfilled placeholders: {left}")
-    return text
-
-
-def make_ctx(a: argparse.Namespace, local: bool) -> dict:
-    return {
-        "seeds": load_seeds(a.seed_csv), "seed_csv": a.seed_csv, "seed": a.seed, "pdk": a.pdk,
-        "pdk_root": a.local_pdk_root if local else a.batch_pdk_root,
-        "osdi_dir": a.local_osdi_dir if local else a.batch_osdi_dir,
-        "msense_w": a.msense_w, "dut_sha": a.dut_sha,
-    }
-
-
-def request_for(entries: list[dict], a: argparse.Namespace, backend: str | None) -> dict:
-    req = {"engine": "ngspice", "decks": entries, "options": {"timeout_s": UNIT_TIMEOUT_S}}
-    if backend == "local":
-        req.update(backend="local", models={"pdk_root": a.local_pdk_root})
-        return req
-    # models.pdk_root names the runner image's baked root: the decks' absolute `.lib`
-    # paths sit under it, so klt ships them verbatim.
-    req.update(backend="batch", models={"pdk": a.pdk, "pdk_root": a.batch_pdk_root},
-               batch={"provision_script_path": a.provision,
-                      "capacity_wait_s": a.capacity_wait_s})
-    return req
+    return fill_deck(template, mapping)
 
 
 def prepare(a: argparse.Namespace) -> None:
     work = Path(a.work)
     template = Path(a.template).read_text()
-    (work / "decks").mkdir(parents=True, exist_ok=True)
     if a.probe:
         # Seed-parity probe (AC1): the first --probe draws of the nominal point, on one request.
+        (work / "decks").mkdir(parents=True, exist_ok=True)
         ctx = make_ctx(a, local=a.probe_backend == "local")
         entries = []
         for d in range(a.probe):
@@ -130,24 +103,15 @@ def prepare(a: argparse.Namespace) -> None:
             (work / rel).write_text(render_deck(template, ctx, "nominal", d))
             entries.append({"id": unit_id("nominal", d), "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
         (work / "request-probe.json").write_text(
-            json.dumps(request_for(entries, a, a.probe_backend), indent=2) + "\n")
+            json.dumps(request_for(entries, a, a.probe_backend, timeout_s=UNIT_TIMEOUT_S),
+                       indent=2) + "\n")
         return
     ctx = make_ctx(a, local=False)
-    manifest = []
-    for point in POINTS:
-        for chunk in range(0, a.n, a.draws_per_request):
-            stem = f"request-mc-{point}-{chunk // a.draws_per_request:02d}"
-            entries, ids = [], []
-            for d in range(chunk, min(chunk + a.draws_per_request, a.n)):
-                uid = unit_id(point, d)
-                rel = f"decks/{uid}.spice"
-                (work / rel).write_text(render_deck(template, ctx, point, d))
-                entries.append({"id": uid, "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
-                ids.append(uid)
-            (work / f"{stem}.json").write_text(json.dumps(request_for(entries, a, None), indent=2) + "\n")
-            manifest.append({"request": f"{stem}.json", "stem": stem, "point": point, "ids": ids})
-    (work / "manifest-mc.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"prepared {a.n * len(POINTS)} decks in {len(manifest)} requests")
+    units = ({"point": point, "draw": d, "id": unit_id(point, d),
+              "text": render_deck(template, ctx, point, d)}
+             for point in POINTS for d in range(a.n))
+    # sort_groups=False: the manifest keeps THIS module's POINTS order (nominal first).
+    write_requests(work, "mc", units, a, timeout_s=UNIT_TIMEOUT_S, sort_groups=False)
 
 
 def parse_draw(res: Results, point: str, draw: int) -> dict:
@@ -184,14 +148,12 @@ def draw_rows(a: argparse.Namespace, res: Results) -> list[list[str]]:
 
 
 def closed_loop_ok(g: dict) -> bool:
-    """sim/lib/pvt_verdict_common.sh pvt_closed_loop_verdict() (3-criteria form), ported with
-    its constants: DET_RELEASE_FRAC 0.2, I_MKFB_RELEASE_A 50e-9, DVSNS_CLOSE_V 0.020,
-    FB_RAIL_MARGIN_V 0.05."""
-    vdd = float(VDD)
-    det, i_mkfb, fb = float(g["det"]), abs(float(g["i_mkfb"])), float(g["fb"])
-    dvsns = abs(float(g["sns1"]) - float(g["sns2"]))
-    return (det <= 0.2 * vdd and i_mkfb <= 50e-9 and dvsns <= 0.020
-            and 0.05 <= fb <= vdd - 0.05)
+    """sim/lib/pvt_verdict_common.sh pvt_closed_loop_verdict() (3-criteria
+    form), on enrich_pvt_report's shared check and constants (so the drift
+    guard covers this bench too -- issue #657)."""
+    return not closed_loop_verdict_failures(
+        float(g["det"]), float(g["i_mkfb"]), abs(float(g["sns1"]) - float(g["sns2"])),
+        float(g["fb"]), float(VDD))
 
 
 def stat_block(rows: list[list[str]], point: str) -> list[str]:
@@ -254,32 +216,13 @@ def assemble(a: argparse.Namespace) -> None:
             "artifacts": {"log": str(rep / f"{cid}.log"), "deck": str(rep / f"{cid}.spice")},
         })
         print(f"{label}@{temp}C: {cells}")
-    job_ids: list[str] = []
-    if a.job_log and Path(a.job_log).is_file():
-        for jid in re.findall(r"batch job (\S+) submitting", Path(a.job_log).read_text()):
-            if jid not in job_ids:
-                job_ids.append(jid)
-    report = {
-        "status": "pass" if all(c["status"] == "pass" for c in corners) else "fail",
-        "passed": sum(c["status"] == "pass" for c in corners),
-        "failed": sum(c["status"] == "fail" for c in corners), "errored": 0,
-        "corner_count": len(corners), "corners": corners,
-        "environment": {"engine_version": res.engine_version(),
-                        "remote": {"job_ids": job_ids, "n_decks": len(res.where)} if job_ids else None},
-        "provenance": {"klt_version": a.klt_version},
-    }
+    report = build_report(corners, res, a.klt_version, a.job_log, deck_count_key="n_decks")
     Path(a.report_out).write_text(json.dumps(report, indent=2) + "\n")
     print(f"assembled {len(rows)} draws -> {a.draws_out}; report {a.report_out}")
 
 
 def spec(a: argparse.Namespace) -> None:
-    data = json.loads(Path(a.spec).read_text())
-    extra = data.get("extra_columns") or {}
-    extra["msense_w"] = {digest_label(p): a.msense_w for p in POINTS}
-    data["extra_columns"] = extra
-    for k in ("Corner matrix run", "Claim"):
-        data[k] = data[k].replace("@@N@@", str(a.n))
-    Path(a.output).write_text(json.dumps(data, indent=2) + "\n")
+    fill_record_spec(a.spec, a.output, {digest_label(p): a.msense_w for p in POINTS}, a.n)
 
 
 def check_probe(a: argparse.Namespace) -> None:
@@ -306,44 +249,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def common(p, *names):
-        for n in names:
-            p.add_argument(f"--{n}", required=True)
-
     p = sub.add_parser("prepare")
-    common(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk", "local-pdk-root",
-           "local-osdi-dir")
-    p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--n", type=int, default=300)
+    add_prepare_args(p, prepare)
     p.add_argument("--probe", type=int, default=0)
     p.add_argument("--probe-backend", choices=("local", "batch"), default="batch")
-    p.add_argument("--batch-pdk-root", default="/opt/pdk")
-    p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.add_argument("--provision")
-    p.add_argument("--draws-per-request", type=int, default=DRAWS_PER_REQUEST)
-    p.add_argument("--capacity-wait-s", type=float, default=1800)
-    p.set_defaults(fn=prepare)
 
     p = sub.add_parser("assemble")
-    common(p, "work", "artifacts", "template", "seed-csv", "msense-w", "dut-sha", "pdk",
-           "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
-    p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--n", type=int, default=300)
-    p.add_argument("--klt-version", default=None)
-    p.add_argument("--job-log")
-    p.add_argument("--batch-pdk-root", default="/opt/pdk")
-    p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.set_defaults(fn=assemble)
+    add_assemble_args(p, assemble)
 
-    p = sub.add_parser("spec")
-    p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--n", type=int, required=True)
-    p.add_argument("-o", "--output", required=True)
-    p.set_defaults(fn=spec)
+    add_spec_subparser(sub, spec)
 
     p = sub.add_parser("check-probe")
-    common(p, "artifacts", "anchor-csv")
+    add_required_args(p, "artifacts", "anchor-csv")
     p.add_argument("--probe", type=int, default=3)
     p.set_defaults(fn=check_probe)
 

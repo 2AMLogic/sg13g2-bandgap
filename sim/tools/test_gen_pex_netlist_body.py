@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_pex_netlist_body as g  # noqa: E402
@@ -26,6 +29,12 @@ class GeneratorTests(unittest.TestCase):
 
     def test_committed_extraction_generates_a_valid_chain(self) -> None:
         self.assertEqual(g.verify(self.body), [])
+
+    def test_core_body_is_byte_stable(self) -> None:
+        self.assertEqual(
+            hashlib.sha256(self.body.encode()).hexdigest(),
+            "d64b3a1a09166ef6a81326361e3f53ac9544be10f1dbd7af296b9319fe889c25",
+        )
 
     def test_device_inventory(self) -> None:
         self.assertEqual(len(self.cards("XRU")), 255)
@@ -146,12 +155,97 @@ class TopGeneratorTests(unittest.TestCase):
         m = re.search(r"(\d+) unreferenced hub legs dropped", self.body)
         self.assertEqual(kept + int(m.group(1)), src)
 
-    def test_core_cell_is_unchanged_by_the_top_extension(self) -> None:
-        # The core cell's generate() must keep its committed shape: same
-        # call, same output, so the landed #292 behaviour is byte-stable.
-        core = g.DEFAULT_PEX.read_text()
-        core_design = g.DEFAULT_DESIGN.read_text()
-        self.assertEqual(g.verify(g.generate(core, core_design)), [])
+    def test_top_body_is_byte_stable_without_core_parse(self) -> None:
+        with patch.object(
+            g, "_design", side_effect=AssertionError("unexpected core parse")
+        ):
+            body = g.generate(self.pex, self.design, cell="top")
+        self.assertEqual(
+            hashlib.sha256(body.encode()).hexdigest(),
+            "7251f185bc7e55d50cf46e937da3d25f02d496285d1479e5450dfe392300e55f",
+        )
+
+    def test_mirror_is_resized_in_the_extraction(self) -> None:
+        # M$1-M$4 are XMN1-XMN4 at issue #303's w=40u l=4u, read off the cards.
+        for n, m in enumerate(("M$1", "M$2", "M$3", "M$4"), start=1):
+            card = next(c for c in self.pex.splitlines() if c.startswith(m + " "))
+            self.assertIn("nfet L=4U W=40U", card)
+            self.assertEqual(self.cards(f"XMN{n}")[0].split()[-8:], [
+                "w=40u", "l=4u", "ng=1", "m=1", "as=16p", "ad=16p", "ps=80.8u", "pd=80.8u",
+            ])
+
+    def test_folded_resistors_carry_the_schematic_l(self) -> None:
+        # The DR-0018 pin's bend model (klayout-tools#9428) reads each
+        # serpentine within 0.1 % of its card, not exactly: R1/R2/RPU extract
+        # at 37.224595u/82.743243u/1410.032973u. Each is matched by (model,
+        # W, terminal nets) and emitted at the schematic's l, and the header
+        # records both lengths.
+        for name, model, l, extracted in (
+            ("XR1", "rppd", "37.2u", "37.224595u"),
+            ("XR2", "rppd", "82.7u", "82.743243u"),
+            ("XRPU", "rhigh", "1411.3u", "1410.032973u"),
+        ):
+            with self.subTest(name):
+                card = self.cards(name)[0].split()
+                self.assertEqual(card[4], model)
+                self.assertIn(f"l={l}", card)
+                self.assertNotIn(f"l={extracted}", card)
+                self.assertIn(f"{name} l={l} (extracted L={extracted})", self.body)
+
+    def test_resistor_length_beyond_the_bend_allowance_is_an_error(self) -> None:
+        # R2's card at +/- 1 % of the schematic's 82.7u is outside the 0.2 %
+        # allowance and fails; at +/- 0.12 % it is inside and is emitted at
+        # the schematic's l -- the tightened allowance is a real gate, and
+        # the committed 0.05 % residual has margin under it.
+        r2 = "rppd r=10759.4482768 L=82.743243U W=2U"
+        self.assertEqual(self.pex.count(r2), 1)
+        for bad in ("L=81.8U", "L=83.6U"):
+            with self.subTest(bad), self.assertRaisesRegex(g.GenerationError, "bend allowance"):
+                g.generate(self.pex.replace(r2, f"rppd r=10759.4482768 {bad} W=2U"), self.design, cell="top")
+        for ok in ("L=82.6U", "L=82.8U"):
+            with self.subTest(ok):
+                self.assertEqual(
+                    g.verify(g.generate(self.pex.replace(r2, f"rppd r=10759.4482768 {ok} W=2U"), self.design, cell="top")),
+                    [],
+                )
+
+    def test_resistor_allowance_uses_the_lvs_denominator(self) -> None:
+        # `klt lvs` measures |a - b| / max(|a|, |b|). Against the committed
+        # R2 extraction (82.743243u) a schematic l of 82.578u is 0.19971 %
+        # that way and 0.20011 % relative to the schematic: LVS tolerates it,
+        # so the generator must accept it too; 82.577u is outside for both.
+        self.assertEqual(self.design.count("l=82.7u"), 1)
+        accepted = self.design.replace("l=82.7u", "l=82.578u")
+        body = g.generate(self.pex, accepted, cell="top")
+        self.assertIn("XR2 l=82.578u (extracted L=82.743243u)", body)
+        rejected = self.design.replace("l=82.7u", "l=82.577u")
+        with self.assertRaisesRegex(g.GenerationError, "bend allowance"):
+            g.generate(self.pex, rejected, cell="top")
+
+    def test_lvs_requests_declare_the_same_design_tolerance(self) -> None:
+        # The allowance above and the three SG13G2 LVS requests'
+        # options.parameter_tolerance are one statement -- an extracted
+        # folded resistor within this fraction of its schematic card is the
+        # same device -- so they must not drift apart (issue #947).
+        for cell in ("bandgap_core", "bandgap_startup", "bandgap_top"):
+            with self.subTest(cell):
+                request = json.loads(
+                    (g.REPO_ROOT / "layout" / cell / "lvs_request.json").read_text()
+                )
+                self.assertEqual(request["options"]["parameter_tolerance"], g.RES_BEND_ALLOWANCE)
+
+    def test_resistor_is_matched_by_terminal_nets(self) -> None:
+        # R2's card on a net no schematic XR joins to finds no match: the
+        # terminal nets, not (W, L), are the key.
+        r2 = "X$137 IN_P|SNS2__t3 CB2__t0"
+        self.assertEqual(self.pex.count(r2), 1)
+        with self.assertRaisesRegex(g.GenerationError, "no schematic XR matches rppd w=2u on"):
+            g.generate(self.pex.replace(r2, "X$137 DET__t9 CB2__t0"), self.design, cell="top")
+
+    def test_suffixless_length_is_a_generation_error(self) -> None:
+        for value in ("37.2", "4", "3.72e-05"):
+            with self.assertRaises(g.GenerationError):
+                g._len_um(value)
 
 
 if __name__ == "__main__":

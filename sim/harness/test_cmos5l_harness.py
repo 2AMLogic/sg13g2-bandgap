@@ -20,12 +20,19 @@ What it pins, per the issue's acceptance criteria:
     provenance text, and the PEX record refusing to publish unbound;
   * the legacy verdict formulas, including partial corner failure;
   * the runners' fail-closed behaviour (no batch without the provisioning
-    acknowledgement).
+    acknowledgement);
+  * the shared seams (issue #725): decks fill through `seed_deck.fill_deck`,
+    the corner map's MOS/resistor columns come from
+    `klt_corner_bundle.sections_from_preflight`, the enriched-report tail is
+    `enrich_pvt_report.write_enriched_report`, and the probe's own anchor
+    gate calls `sanity_anchors.py`.
 """
 
 from __future__ import annotations
 
+import contextlib
 import csv
+import io
 import json
 import os
 import re
@@ -34,6 +41,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cmos5l_klt as ck  # noqa: E402
@@ -41,7 +49,10 @@ import enrich_pvt_report as epr  # noqa: E402
 import klt_corner_bundle as kcb  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
+import sanity_anchors as sa  # noqa: E402
+import seed_deck  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
+from _test_support import TempDirCase  # noqa: E402
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 
@@ -66,19 +77,8 @@ def spec(exp: str) -> dict:
     return json.loads(tb(exp, "record-spec.json").read_text(encoding="utf-8"))
 
 
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
+def sanity_point_spec(exp: str) -> dict:
+    return json.loads(tb(exp, "sanity-point.record-spec.json").read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------
@@ -115,6 +115,58 @@ class MappingTests(TempDirCase):
         problems = ck.check_legacy_mapping(sim)
         self.assertEqual(len(problems), 1)
         self.assertIn("bcs: MOS section", problems[0])
+
+    def test_mapping_columns_read_through_the_shared_preflight_parser(self) -> None:
+        """Issue #725: the `declare -A` maps are read by
+        klt_corner_bundle.sections_from_preflight -- the one parser of
+        sim/lib/pvt_preflight.sh -- not by a private copy in this module."""
+        self.assertFalse(hasattr(ck, "parse_shell_map"))
+        preflight = str(SIM_DIR / "lib" / "pvt_preflight.sh")
+        with mock.patch.object(kcb, "sections_from_preflight",
+                               wraps=kcb.sections_from_preflight) as parser:
+            self.assertEqual(ck.check_legacy_mapping(), [])
+        parser.assert_called_once_with(preflight)
+
+    def test_trailing_comment_cannot_mask_active_corner_drift(self) -> None:
+        text = (SIM_DIR / "lib" / "pvt_preflight.sh").read_text(encoding="utf-8")
+        for family, expected, active in (("MOS", "mos_ff", "mos_ss"), ("RES", "res_bcs", "res_wcs")):
+            with self.subTest(family=family):
+                declaration = next(line for line in text.splitlines()
+                                   if line.startswith(f"declare -A {family}_SECTION_OF="))
+                entry = f"[bcs]={expected}"
+                drifted = declaration.replace(entry, f"[bcs]={active}") + f" # formerly {entry}"
+                self.write("lib/pvt_preflight.sh", text.replace(declaration, drifted))
+                self.assertEqual(ck.check_legacy_mapping(self.tmp), [
+                    f"bcs: {family} section {expected!r} != pvt_preflight.sh {active!r}",
+                ])
+
+    def test_redeclared_map_drops_earlier_corners(self) -> None:
+        text = (SIM_DIR / "lib" / "pvt_preflight.sh").read_text(encoding="utf-8")
+        for family, section in (("MOS", "mos_fs"), ("RES", "res_typ"), ("HBT", "hbt_typ")):
+            with self.subTest(family=family):
+                redeclared = f"declare -A {family}_SECTION_OF=( [fs]={section} )"
+                path = self.write("lib/pvt_preflight.sh", f"{text}\n{redeclared}\n")
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(kcb.main(["--check-preflight", str(path)]), 1)
+                if family in ("MOS", "RES"):
+                    problems = ck.check_legacy_mapping(self.tmp)
+                    self.assertEqual(
+                        {p.split(":")[0] for p in problems if f": {family} section" in p},
+                        {"typ", "bcs", "wcs", "sf"},
+                    )
+
+    def test_commented_out_map_is_reported_as_drift(self) -> None:
+        """The private regex this check used matched inside a comment line and
+        passed; the shared line-based parser does not see the map at all."""
+        sim = self.tmp / "sim"
+        (sim / "lib").mkdir(parents=True)
+        text = (SIM_DIR / "lib" / "pvt_preflight.sh").read_text(encoding="utf-8")
+        (sim / "lib" / "pvt_preflight.sh").write_text(
+            text.replace("declare -A RES_SECTION_OF=", "# declare -A RES_SECTION_OF="),
+            encoding="utf-8")
+        problems = ck.check_legacy_mapping(sim)
+        self.assertEqual(len(problems), len(ck.CORNER_SECTIONS), problems)
+        self.assertTrue(all(": RES section" in p for p in problems), problems)
 
     def fake_models(self, drop: str | None = None) -> Path:
         models = self.tmp / "models"
@@ -190,9 +242,10 @@ class TemplateTests(unittest.TestCase):
         for exp, (_s, _k, fam, *_r) in EXPERIMENTS.items():
             with self.subTest(exp=exp):
                 cols = spec(exp)["extra_columns"]
+                column_names = ("pnp_section", "mos_section", "res_section")
                 index = {"pnp": 0, "mos": 1, "res": 2}
                 want = {
-                    ck.EXTRA_COLUMN_NAMES[index[f]]: {l: t[index[f]] for l, t in ck.CORNER_SECTIONS.items()}
+                    column_names[index[f]]: {l: t[index[f]] for l, t in ck.CORNER_SECTIONS.items()}
                     for f in fam.split(",")
                 }
                 self.assertEqual(cols, want)
@@ -239,6 +292,36 @@ class TemplateTests(unittest.TestCase):
                     self.assertEqual(sorted(header), sorted(legacy))
                 else:
                     self.assertEqual(header, legacy)
+
+    def test_sanity_point_spec_is_the_grid_spec_at_one_point(self) -> None:
+        """Issue #917: the record that re-stamps the `--sanity` anchors is the
+        gate's own corner, minted from its own spec because the grid spec's
+        Claim is the 45-point grid. Its CSV shape -- `extra_columns` ahead of
+        the measurement columns -- must be the grid spec's, so the point's row
+        reads under the header every grid record has (the two tests above read
+        the newest `records/*.csv` and do not know which kind of record it
+        is)."""
+        exp = "sg13cmos5l-core-open-loop-bias"
+        point = sanity_point_spec(exp)
+        grid = spec(exp)
+        for key in ("extra_columns", "pass_requires", "request"):
+            self.assertEqual(point[key], grid[key], key)
+        self.assertEqual(point["Experiment"], exp)
+        self.assertIn("ihp-sg13cmos5l", point["PDK"])
+        # it claims one point, and names the grid record it does not replace
+        self.assertIn("ONE point", point["Corner matrix run"])
+        self.assertIn("20260829-085010-94869af", point["Claim"])
+        self.assertNotIn("across the full", point["Claim"])
+        names = [m["name"] for m in request(exp)["measurements"]]
+        corner = {
+            "corner_id": "typ/3.300V/27C", "process": "typ", "temperature_c": 27,
+            "supply_v": {"Vvdd": 3.3}, "status": "pass",
+            "measurements": [{"name": n, "value": 1.0} for n in names],
+        }
+        rows, passed = kse.build_csv({"corners": [corner]}, point, names)
+        grid_rows, _ = kse.build_csv({"corners": [corner]}, grid, names)
+        self.assertEqual((passed, len(rows)), (1, 1))
+        self.assertEqual(list(rows[0]), list(grid_rows[0]))
 
 
 class PrepareTests(TempDirCase):
@@ -351,12 +434,38 @@ class PrepareTests(TempDirCase):
         with self.assertRaises(SystemExit):
             ck.prepare_batch(self.args("sg13cmos5l-core-open-loop-bias", "batch", body_template=str(tmpl)))
 
+    def test_digit_bearing_placeholder_is_refused(self) -> None:
+        """Issue #725: the retired local leftover check matched @@[A-Z_]+@@, so
+        a digit-bearing token such as @@SNS1_SEED@@ sailed through unfilled;
+        seed_deck.fill_deck's guard (#652) sees it -- in a body and in a
+        request alike."""
+        with self.assertRaises(SystemExit) as ctx:
+            ck.build_body("v(sns1)=@@SNS1_SEED@@\n", "/osdi", "closed-loop", 3.30, "10u")
+        self.assertIn("@@SNS1_SEED@@", str(ctx.exception))
+        req = request("sg13cmos5l-core-open-loop-bias")
+        req["models"]["lib"] = "@@CORNER_BUNDLE2@@"
+        path = self.write("req.json", json.dumps(req))
+        with self.assertRaises(SystemExit) as ctx:
+            ck.prepare_sanity(self.args("sg13cmos5l-core-open-loop-bias", "sanity",
+                                        request_template=str(path)))
+        self.assertIn("@@CORNER_BUNDLE2@@", str(ctx.exception))
+
     def test_process_axis_drift_refused(self) -> None:
         req = request("sg13cmos5l-core-open-loop-bias")
         req["corners"]["process"] = ["typ", "bcs"]
         path = self.write("req.json", json.dumps(req))
         with self.assertRaises(SystemExit):
             ck.prepare_batch(self.args("sg13cmos5l-core-open-loop-bias", "batch", request_template=str(path)))
+
+    def test_batch_provision_placeholder_is_refused_before_writing_requests(self) -> None:
+        for token in ("@@PROVISION2@@", "@@VDD@@"):
+            with self.subTest(token=token):
+                args = self.args("sg13cmos5l-core-open-loop-bias", "batch",
+                                 provision=f"/infra/{token}.sh")
+                with self.assertRaisesRegex(SystemExit, f"request.*{token}"):
+                    ck.prepare_batch(args)
+                self.assertEqual(list(Path(args.work).glob("request-*.json")), [])
+                self.assertFalse((Path(args.work) / "manifest.tsv").exists())
 
     def test_bench_devices_match_the_legacy_templates(self) -> None:
         """Every X-device line of a legacy template is in the new body (and v.v.)."""
@@ -595,39 +704,163 @@ class BakedSupplyTests(TempDirCase):
 
 
 # --------------------------------------------------------------------------
+# the shared seams: deck fill + enriched-report tail
+# --------------------------------------------------------------------------
+
+
+class SharedSeamTests(TempDirCase):
+    """Issue #725: what cmos5l_klt.py once kept a private copy of is the
+    shared one -- the deck fill (seed_deck.fill_deck) and the enriched-report
+    tail (enrich_pvt_report.write_enriched_report)."""
+
+    NON_PASS_LINES = (
+        "  typ/3.300V/125C: fail vtrip_not_above_zero",
+        "enriched: fail passed=1 failed=1 errored=0",
+    )
+
+    def test_fill_deck_is_seed_decks(self) -> None:
+        self.assertIs(ck.fill_deck, seed_deck.fill_deck)
+
+    def test_write_enriched_report_names_each_non_pass_corner(self) -> None:
+        report = ck.enrich(rep(corner(TRIP_OK), corner({**TRIP_OK, "vtrip_v": 0.0}, t=125)),
+                           "trip-point")
+        out = self.tmp / "enriched.json"
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            epr.write_enriched_report(report, out)
+        self.assertEqual(out.read_text(encoding="utf-8"), json.dumps(report, indent=2) + "\n")
+        self.assertEqual(tuple(printed.getvalue().splitlines()), self.NON_PASS_LINES)
+
+    def test_enrich_cli_reports_through_the_shared_writer(self) -> None:
+        src = self.write("merged.json", json.dumps(
+            rep(corner(TRIP_OK), corner({**TRIP_OK, "vtrip_v": 0.0}, t=125))))
+        out = self.tmp / "enriched.json"
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            rc = ck.main(["enrich", "--kind", "trip-point", str(src), "-o", str(out)])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["status"], "fail")
+        self.assertEqual(tuple(printed.getvalue().splitlines()), self.NON_PASS_LINES)
+
+
+# --------------------------------------------------------------------------
 # sanity gate
 # --------------------------------------------------------------------------
 
 
 class AnchorTests(unittest.TestCase):
+    """The one `--sanity` anchor gate (issue #458), shared by every runner.
+
+    `sanity_anchors.check_anchors` is the single implementation the five
+    former heredoc copies now call through `sanity_anchors.py`'s CLI, so these
+    cases cover every runner's gate, not only the SG13CMOS5L family's.
+    """
+
     ANCHORS = [("vref_v", 1.2, 0.001), ("r1_ohm", 8.0e4, 100.0)]
+    GATE = SIM_DIR / "harness" / "sanity_anchors.py"
 
     def report(self, **meas: float | None) -> dict:
         return {"status": "pass", "corners": [corner({"vref_v": 1.2, "r1_ohm": 8.0e4, **meas})]}
 
+    def check(self, report: dict, anchors=None, **kw) -> tuple[list[str], list[str]]:
+        return sa.check_anchors(report, self.ANCHORS if anchors is None else anchors, **kw)
+
     def test_pass(self) -> None:
-        self.assertEqual(ck.check_anchors(self.report(), self.ANCHORS), [])
+        lines, problems = self.check(self.report())
+        self.assertEqual(problems, [])
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(all(line.endswith(" ok") for line in lines), lines)
 
     def test_off_anchor_fails(self) -> None:
-        problems = ck.check_anchors(self.report(vref_v=1.21), self.ANCHORS)
+        lines, problems = self.check(self.report(vref_v=1.21))
         self.assertEqual(len(problems), 1)
         self.assertIn("vref_v", problems[0])
+        # the per-anchor operator lines the heredoc copies printed are kept,
+        # and both anchors are still reported when one of them fails
+        self.assertEqual(len(lines), 2)
+        self.assertIn("FAIL", lines[0])
+        self.assertTrue(lines[1].endswith(" ok"), lines[1])
 
     def test_missing_measurement_fails(self) -> None:
-        problems = ck.check_anchors(self.report(r1_ohm=None), self.ANCHORS)
+        lines, problems = self.check(self.report(r1_ohm=None))
         self.assertTrue(any("r1_ohm did not come back" in p for p in problems), problems)
+        self.assertEqual(len(lines), 1)
 
     def test_non_pass_and_wrong_corner_count_fail(self) -> None:
         bad = self.report()
         bad["status"] = "fail"
-        self.assertTrue(ck.check_anchors(bad, self.ANCHORS))
+        self.assertTrue(self.check(bad)[1])
         two = {"status": "pass", "corners": [corner({"vref_v": 1.2}), corner({"vref_v": 1.2}, t=85)]}
-        self.assertTrue(any("exactly one corner" in p for p in ck.check_anchors(two, self.ANCHORS)))
+        self.assertTrue(any("exactly one corner" in p for p in self.check(two)[1]))
+
+    def test_malformed_report_does_not_traceback(self) -> None:
+        """What the heredoc copies died on: a 0-corner report and no `status`.
+
+        Copies 1-5 unpacked `(corner,) = report["corners"]` (a raw ValueError
+        on 0 or 2 corners) and four of them indexed `report["status"]` (a
+        KeyError). The shared gate reports both as problems instead.
+        """
+        for report in ({"status": "pass", "corners": []}, {}, {"corners": None}):
+            with self.subTest(report=report):
+                _, problems = self.check(report)
+                self.assertTrue(any("exactly one corner" in p for p in problems), problems)
+
+    def test_magnitude_compares_absolute_values(self) -> None:
+        """`--magnitude`: ngspice reports i(Vvdd) negative (supply_bench_runner.sh)."""
+        anchors = [("iq_avg_a", 2.80682e-05, 2.8e-8)]
+        negative = {"status": "pass", "corners": [corner({"iq_avg_a": -2.80682e-05})]}
+        self.assertEqual(self.check(negative, anchors, magnitude=True)[1], [])
+        self.assertTrue(self.check(negative, anchors)[1], "signed compare must reject it")
+        off = {"status": "pass", "corners": [corner({"iq_avg_a": -2.9e-05})]}
+        self.assertTrue(self.check(off, anchors, magnitude=True)[1])
+
+    def test_mode_labels_the_messages(self) -> None:
+        lines, problems = self.check(self.report(vref_v=1.21), mode="local")
+        self.assertTrue(all(p.startswith("sanity gate (local):") for p in problems), problems)
+        self.assertEqual(self.check(self.report(vref_v=1.21))[1][0][:12], "sanity gate:")
+        self.assertEqual(len(lines), 2)
 
     def test_anchor_parsing(self) -> None:
-        self.assertEqual(ck.parse_anchor("vref_v=1.2:0.001"), ("vref_v", 1.2, 0.001))
-        with self.assertRaises(SystemExit):
-            ck.parse_anchor("vref_v=1.2")
+        self.assertEqual(sa.parse_anchor("vref_v=1.2:0.001"), ("vref_v", 1.2, 0.001))
+        self.assertEqual(sa.parse_anchor("iq_avg_a=2.80682e-05:2.8e-8"),
+                         ("iq_avg_a", 2.80682e-05, 2.8e-8))
+        for bad in ("vref_v=1.2", "vref_v:1.2", "vref_v=x:0.1", "vref_v=1.2:x"):
+            with self.subTest(bad=bad), self.assertRaises(SystemExit):
+                sa.parse_anchor(bad)
+
+    # ---- the CLI the runners actually call -------------------------------
+
+    def gate(self, report: dict, *args: str) -> subprocess.CompletedProcess:
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "report.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            return subprocess.run([sys.executable, str(self.GATE), str(path), *args],
+                                  capture_output=True, text=True, check=False)
+
+    def test_cli_passes_and_prints_the_gate_line(self) -> None:
+        r = self.gate(self.report(), "--anchor", "vref_v=1.2:0.001", "--anchor", "r1_ohm=8.0e4:100")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sanity gate: PASS", r.stdout)
+        self.assertIn("sanity vref_v", r.stdout)
+
+    def test_cli_fails_closed_with_the_hint(self) -> None:
+        r = self.gate(self.report(vref_v=1.5), "--anchor", "vref_v=1.2:0.001",
+                      "--hint", "off #272's one-point anchor")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("PASS", r.stdout)
+        self.assertIn("off #272's one-point anchor", r.stderr)
+        self.assertIn("no grid is dispatched", r.stderr)
+
+    def test_cli_mode_and_magnitude(self) -> None:
+        negative = {"status": "pass", "corners": [corner({"iq_avg_a": -2.80682e-05})]}
+        anchor = ("--anchor", "iq_avg_a=2.80682e-05:2.8e-8")
+        r = self.gate(negative, *anchor, "--magnitude", "--mode", "local")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sanity gate (local): PASS", r.stdout)
+        self.assertNotEqual(self.gate(negative, *anchor).returncode, 0)
+
+    def test_cli_requires_an_anchor(self) -> None:
+        self.assertNotEqual(self.gate(self.report()).returncode, 0)
 
     def test_runner_anchors_equal_the_newest_legacy_records(self) -> None:
         for exp, row_key in (("sg13cmos5l-core-open-loop-bias", None), ("sg13cmos5l-startup-trip-point", None),
@@ -649,6 +882,87 @@ class AnchorTests(unittest.TestCase):
                     self.assertLessEqual(abs(legacy - float(value)), 1e-5 * max(1.0, abs(legacy)),
                                          f"{name}: legacy {legacy} vs anchor {value}")
                     self.assertGreater(float(tol), 0)
+
+
+class AnchorCallSiteTests(unittest.TestCase):
+    """Every runner's gate goes through the one implementation (issue #458).
+
+    The five former heredoc copies are gone and no runner re-implements the
+    comparison; each one shells out to `sanity_anchors.py` with `--anchor`
+    arguments built from its committed anchor values.
+    """
+
+    #: the runners and family helpers that own a `--sanity` anchor gate
+    GATE_OWNERS = (
+        "harness/pex_ac_runner.sh",
+        "harness/pex_vref_runner.sh",
+        "harness/supply_bench_runner.sh",
+        "harness/cmos5l_runner.sh",
+        "core-open-loop-bias-pex/run_klt_sim.sh",
+        "trim-coverage/run_klt_sim.sh",
+        "closed-loop-offset/run_klt_sim.sh",
+        "harness/probe/run_probe.sh",
+    )
+
+    @staticmethod
+    def gate_files() -> list[Path]:
+        """Every file that carries a gate: the `*/run_klt_sim.sh` runners, the
+        `harness/*_runner.sh` family bases, and the probe -- one level below
+        both globs, which is how its heredoc outlived #458 (issue #725)."""
+        return (sorted(SIM_DIR.glob("*/run_klt_sim.sh"))
+                + sorted(SIM_DIR.glob("harness/*_runner.sh"))
+                + [SIM_DIR / "harness" / "probe" / "run_probe.sh"])
+
+    def test_every_gate_calls_the_shared_cli(self) -> None:
+        for rel in self.GATE_OWNERS:
+            with self.subTest(rel=rel):
+                text = (SIM_DIR / rel).read_text()
+                self.assertIn("sanity_anchors.py", text)
+                self.assertIn("--anchor ", text)
+
+    def test_probe_hands_both_committed_anchors_to_the_gate(self) -> None:
+        """Issue #725: the probe's gate names both anchors the script defines,
+        so neither can drop out of the gate silently."""
+        text = (SIM_DIR / "harness" / "probe" / "run_probe.sh").read_text()
+        self.assertIn('--anchor "vref_v=${ANCHOR_VREF_V}:${ANCHOR_TOL_V}"', text)
+        self.assertIn('--anchor "r1_ohm=${ANCHOR_R1_OHM}:${ANCHOR_TOL_OHM}"', text)
+
+    def test_no_runner_reimplements_the_comparison(self) -> None:
+        """No heredoc gate left: the tells are the unpack and the delta compare."""
+        for path in self.gate_files():
+            with self.subTest(path=path.name):
+                text = path.read_text()
+                self.assertNotIn('(corner,) = report["corners"]', text)
+                self.assertNotIn('(corner,) = r["corners"]', text)
+                self.assertNotIn("sanity gate: PASS", text)
+
+    def test_only_the_supply_benches_compare_magnitudes(self) -> None:
+        """Copy 3's magnitude switch is carried over, and only there."""
+        users = [path.name for path in self.gate_files() if "--magnitude" in path.read_text()]
+        self.assertEqual(users, ["supply_bench_runner.sh"])
+
+
+class ProbeHeredocTests(TempDirCase):
+    """The probe's inline `python3 - <<'PY'` blocks (issue #725).
+
+    sim/harness/probe/run_probe.sh needs klt, the PDK and ngspice, so this
+    self-test cannot run it; what it can run is the Python it feeds to stdin,
+    extracted from the script.
+    """
+
+    PROBE = SIM_DIR / "harness" / "probe" / "run_probe.sh"
+
+    @classmethod
+    def heredocs(cls) -> list[str]:
+        return re.findall(r"<<'PY'\n(.*?)\nPY\n", cls.PROBE.read_text(encoding="utf-8"), re.S)
+
+    def test_every_heredoc_compiles(self) -> None:
+        """`bash -n` and shellcheck never see inside a quoted heredoc."""
+        blocks = self.heredocs()
+        self.assertGreaterEqual(len(blocks), 2)
+        for index, block in enumerate(blocks):
+            with self.subTest(block=index):
+                compile(block, f"{self.PROBE.name}:heredoc[{index}]", "exec")
 
 
 # --------------------------------------------------------------------------
@@ -841,6 +1155,13 @@ class RunnerTests(TempDirCase):
             self.assertNotIn(banned, runner)
         self.assertIn("--backend local", runner)       # the sanity corner only
         self.assertEqual(runner.count("--backend local"), 1)
+
+    def test_submission_identity_hashes_the_deck_fill_module(self) -> None:
+        """Issue #725 (the #661 rule): cmos5l_klt.py fills its decks through
+        seed_deck.fill_deck, so the shard identity hashes seed_deck.py too."""
+        lines = (SIM_DIR / "harness" / "cmos5l_runner.sh").read_text().splitlines()
+        self.assertTrue(any("--extra" in line and "seed_deck.py" in line for line in lines),
+                        "no --extra in cmos5l_runner.sh names seed_deck.py")
 
 
 if __name__ == "__main__":

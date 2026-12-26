@@ -16,6 +16,12 @@ Outcome: a resistor-ratio-only retune (`R1`: 694.5um -> 511um, `R2`
 unchanged) closes the gap. No second-order curvature-correction circuitry
 was needed. See "Side effects" below for what this retune trades away.
 
+> **History note (#896):** the `tb_closed_loop_vref.spice.tmpl` this report
+> cites as a file on disk (`sim/closed-loop-vref-pvt/testbench/`) was removed
+> in #896; recoverable from git history. That bench's point definition is now
+> `closed_loop_vref_pvt.body.spice.tmpl` + `closed_loop_vref_pvt.request.json.tmpl`
+> in the same directory.
+
 ## 1. Per-corner gap: drafted row vs. committed evidence (baseline, before this fix)
 
 From `sim/closed-loop-vref-pvt/records/20260826-103022-014570b-tc.csv`
@@ -280,7 +286,10 @@ the first fix that meets the row."
 export PDK_ROOT=/path/to/ihp-open-pdk
 export PDK=ihp-sg13g2
 sim/tools/build-osdi.sh
-sim/closed-loop-vref-pvt/run_pvt_sweep.sh
+# The runner that minted the record above,
+# sim/closed-loop-vref-pvt/run_pvt_sweep.sh, was removed in #519
+# (see git history); the current flow is
+# sim/closed-loop-vref-pvt/run_klt_sim.sh (--batch, then --record).
 ```
 
 The fine-grid (8-temperature-point) box-method scan in Sec 2/4b was a

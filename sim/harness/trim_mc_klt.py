@@ -41,20 +41,33 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import locale
 import math
 import re
 import sys
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+
+# The deck's nodeset-seed contract lives in seed_deck.py (with the deck-template
+# side of it, sim/*/testbench/*.tmpl's @@*_SEED@@ tokens); issue #486.
+from klt_corner_bundle import CORNER_SECTIONS
+from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row
 
 POINTS = ("nominal", "negctrl", "bcs", "wcs")
 CORNER_OF = {"nominal": "typ", "negctrl": "typ", "bcs": "bcs", "wcs": "wcs"}
 MODE_OF = {"nominal": "mismatch", "negctrl": "negctrl", "bcs": "mismatch", "wcs": "mismatch"}
 DIGEST_LABEL_OF = {"nominal": "typ_mismatch", "negctrl": "typ_negctrl",
                    "bcs": "bcs_mismatch", "wcs": "wcs_mismatch"}
-# sim/lib/pvt_preflight.sh
-HBT = {"typ": "hbt_typ", "bcs": "hbt_bcs", "wcs": "hbt_wcs"}
-MOS = {"typ": "mos_tt", "bcs": "mos_ff", "wcs": "mos_ss"}
-RES = {"typ": "res_typ", "bcs": "res_bcs", "wcs": "res_wcs"}
+# sim/lib/pvt_preflight.sh -- the one copy of the corner -> model-section mapping
+# for this harness family: vref_mc_klt.py imports these three maps (and
+# sections_for below) rather than restating them, so a PDK section rename lands
+# in both Monte Carlo campaigns at once. Issue #463. Since #702 the triples are
+# klt_corner_bundle.CORNER_SECTIONS's -- mechanically verified against that
+# shell file by sections_from_preflight -- rather than a third Python copy,
+# filtered to the corners this family's points resolve to.
+HBT = {c: trio[0] for c, trio in CORNER_SECTIONS.items() if c in CORNER_OF.values()}
+MOS = {c: trio[1] for c, trio in CORNER_SECTIONS.items() if c in CORNER_OF.values()}
+RES = {c: trio[2] for c, trio in CORNER_SECTIONS.items() if c in CORNER_OF.values()}
 
 VDD = "3.30"
 TEMP_TRIM_C = 27
@@ -78,15 +91,19 @@ DIGEST_HEADER = ["corner_label", "hbt_section", "mos_section", "res_section", "t
 
 BAD_LOG = re.compile(r"Unable to find definition of model|couldn't be loaded|Unknown model type|"
                      r"Simulation interrupted", re.IGNORECASE)
-SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
-               ("@@SNS2_SEED@@", "sns2_final_v"), ("@@VREF_SEED@@", "vref_final_v"))
 
 
 # --------------------------------------------------------------- rendering
 
-def sections(point: str) -> tuple[str, str, str]:
-    corner = CORNER_OF[point]
-    suffix = "_mismatch" if MODE_OF[point] == "mismatch" else ""
+def sections_for(corner: str, mode: str) -> tuple[str, str, str]:
+    """The (HBT, MOS, resistor) section triple for one corner and mismatch mode.
+
+    Corner and mode are explicit arguments, not a point label, so the sibling
+    harnesses can share this derivation while each still resolves a point
+    against its OWN CORNER_OF/MODE_OF -- the point sets differ (four trim
+    points here, six in vref_mc_klt.py). Issue #463.
+    """
+    suffix = "_mismatch" if mode == "mismatch" else ""
     return HBT[corner] + suffix, MOS[corner] + suffix, RES[corner] + suffix
 
 
@@ -182,6 +199,10 @@ def attrib_id(variant: str, draw: int) -> str:
     return f"attrib_{variant}_{draw}"
 
 
+def sections(point: str) -> tuple[str, str, str]:
+    return sections_for(CORNER_OF[point], MODE_OF[point])
+
+
 def fit_id(point: str, draw: int, code: int) -> str:
     return f"fit_{point}_{draw}_c{code}"
 
@@ -190,22 +211,11 @@ def verify_id(point: str, draw: int, temp: int, code: int) -> str:
     return f"verify_{point}_{draw}_t{temp}_c{code}"
 
 
-def load_seeds(seed_csv: str) -> dict:
-    seeds: dict = {}
-    with open(seed_csv, newline="") as fh:
-        for row in csv.DictReader(fh):
-            if row["status"] == "PASS":
-                seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
-    return seeds
-
-
 def render_deck(template: str, ctx: dict, point: str, draw: int, temp: int, code: int,
                 stage: str) -> str:
     """The template filled exactly as run_trim_mc.sh's render_netlist() fills it."""
     corner = CORNER_OF[point]
-    row = ctx["seeds"].get((corner, str(temp), VDD))
-    if row is None:
-        raise SystemExit(f"no PASS seed row for {corner}/{temp}C/{VDD}V in {ctx['seed_csv']}")
+    row = seed_row(ctx["seeds"], corner, temp, VDD, ctx["seed_csv"])
     hbt, mos, res = sections(point)
     mapping = {
         "@@PDK_ROOT@@": ctx["pdk_root"], "@@PDK@@": ctx["pdk"], "@@OSDI_DIR@@": ctx["osdi_dir"],
@@ -217,13 +227,7 @@ def render_deck(template: str, ctx: dict, point: str, draw: int, temp: int, code
         "@@DUT_GIT_SHA@@": ctx["dut_sha"],
     }
     mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    text = template
-    for token, value in mapping.items():
-        text = text.replace(token, value)
-    left = sorted({w for w in text.split() if w.startswith("@@") and w.endswith("@@")})
-    if left:
-        raise SystemExit(f"deck template has unfilled placeholders: {left}")
-    return text
+    return fill_deck(template, mapping)
 
 
 def make_ctx(a: argparse.Namespace, local: bool) -> dict:
@@ -235,34 +239,77 @@ def make_ctx(a: argparse.Namespace, local: bool) -> dict:
     }
 
 
-def write_requests(work: Path, stage: str, units: list[dict], a: argparse.Namespace) -> None:
+def request_for(entries: list[dict], a: argparse.Namespace, backend: str | None,
+                *, timeout_s: int = UNIT_TIMEOUT_S) -> dict:
+    """One `decks` request, the payload shape every Monte Carlo site ships
+    (moved from vref_mc_klt.py, issue #702, so both campaigns assemble it in
+    one place). `timeout_s` is a parameter because each module keeps its own
+    UNIT_TIMEOUT_S knob (#463). backend "local" is the sanity/probe shape
+    (host PDK root only); None or "batch" is the fleet shape.
+    """
+    req = {"engine": "ngspice", "decks": entries, "options": {"timeout_s": timeout_s}}
+    if backend == "local":
+        req.update(backend="local", models={"pdk_root": a.local_pdk_root})
+        return req
+    # models.pdk_root names the runner image's baked root: the decks' absolute
+    # `.lib` paths sit under it, so klt ships them verbatim (and accepts a path
+    # that does not exist on this host as runner-valid).
+    req.update(backend="batch", models={"pdk": a.pdk, "pdk_root": a.batch_pdk_root},
+               batch={"provision_script_path": a.provision,
+                      "capacity_wait_s": a.capacity_wait_s})
+    return req
+
+
+def write_requests(work: Path, stage: str, units: Iterable[dict], a: argparse.Namespace, *,
+                   timeout_s: int = UNIT_TIMEOUT_S, sort_groups: bool = True) -> None:
     """Chunk UNITS ({point, draw, id, text}) into one decks request per
-    (point, DRAWS_PER_REQUEST draws); write decks + requests + a manifest."""
+    (point, draws_per_request draws) and write the stage manifest.
+    Write each rendered deck immediately. Only request entries need grouping.
+    `timeout_s` applies to both decks and requests. Trim sorts the manifest
+    by (point, chunk). Vref uses encounter order to keep nominal first."""
     (work / "decks").mkdir(parents=True, exist_ok=True)
     groups: dict[tuple[str, int], list[dict]] = {}
-    for u in units:
-        groups.setdefault((u["point"], u["draw"] // a.draws_per_request), []).append(u)
+    for unit in units:
+        rel = f"decks/{unit['id']}.spice"
+        (work / rel).write_text(unit["text"])
+        key = (unit["point"], unit["draw"] // a.draws_per_request)
+        groups.setdefault(key, []).append({"id": unit["id"], "deck": rel, "timeout_s": timeout_s})
     manifest = []
-    for (point, chunk), members in sorted(groups.items()):
+    ordered = sorted(groups.items()) if sort_groups else groups.items()
+    for (point, chunk), entries in ordered:
         stem = f"request-{stage}-{point}-{chunk:02d}"
-        entries = []
-        for u in members:
-            rel = f"decks/{u['id']}.spice"
-            (work / rel).write_text(u["text"])
-            entries.append({"id": u["id"], "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
-        # models.pdk_root names the runner image's baked root: the decks' absolute
-        # `.lib` paths sit under it, so klt ships them verbatim (and accepts a path
-        # that does not exist on this host as runner-valid).
-        req = {"engine": "ngspice", "backend": "batch",
-               "models": {"pdk": a.pdk, "pdk_root": a.batch_pdk_root},
-               "decks": entries, "options": {"timeout_s": UNIT_TIMEOUT_S},
-               "batch": {"provision_script_path": a.provision,
-                         "capacity_wait_s": a.capacity_wait_s}}
+        req = request_for(entries, a, None, timeout_s=timeout_s)
         (work / f"{stem}.json").write_text(json.dumps(req, indent=2) + "\n")
         manifest.append({"request": f"{stem}.json", "stem": stem, "point": point,
-                         "ids": [u["id"] for u in members]})
+                         "ids": [entry["id"] for entry in entries]})
     (work / f"manifest-{stage}.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"prepared {len(units)} {stage} decks in {len(manifest)} requests")
+    deck_count = sum(len(entries) for entries in groups.values())
+    print(f"prepared {deck_count} {stage} decks in {len(manifest)} requests")
+
+
+def iter_stage_units(a: argparse.Namespace, template: str, ctx: dict) -> Iterator[dict]:
+    if a.stage == "attrib":
+        for variant in (a.variants.split(",") if a.variants else attrib_variants()):
+            for draw in range(a.n):
+                yield {"point": variant, "draw": draw, "id": attrib_id(variant, draw),
+                       "text": render_attrib_deck(template, ctx, variant, draw)}
+    elif a.stage == "fit":
+        for point in POINTS:
+            for draw in range(a.n):
+                for code in FIT_CODES:
+                    yield {"point": point, "draw": draw, "id": fit_id(point, draw, code),
+                           "text": render_deck(template, ctx, point, draw, TEMP_TRIM_C, code, "fit")}
+    else:
+        codes = json.loads(Path(a.codes).read_text())
+        for point in POINTS:
+            for draw in range(a.n):
+                code = codes[f"{point}|{draw}"]["code_star"]
+                if code == -1:
+                    continue
+                for temp in VERIFY_TEMPS:
+                    yield {"point": point, "draw": draw,
+                           "id": verify_id(point, draw, temp, code),
+                           "text": render_deck(template, ctx, point, draw, temp, code, "verify")}
 
 
 def prepare(a: argparse.Namespace) -> None:
@@ -279,42 +326,11 @@ def prepare(a: argparse.Namespace) -> None:
             rel = f"decks/sanity-{point}.spice"
             (work / rel).write_text(render_deck(template, ctx, point, 0, TEMP_TRIM_C, 0, "fit"))
             entries.append({"id": f"sanity-{point}", "deck": rel, "timeout_s": UNIT_TIMEOUT_S})
-        req = {"engine": "ngspice", "backend": a.sanity_backend, "decks": entries,
-               "models": {"pdk_root": a.local_pdk_root},
-               "options": {"timeout_s": UNIT_TIMEOUT_S}}
-        if a.sanity_backend == "batch":
-            req["models"] = {"pdk": a.pdk, "pdk_root": a.batch_pdk_root}
-            req["batch"] = {"provision_script_path": a.provision,
-                            "capacity_wait_s": a.capacity_wait_s}
+        req = request_for(entries, a, a.sanity_backend)
         (work / "request-sanity.json").write_text(json.dumps(req, indent=2) + "\n")
         return
     ctx = make_ctx(a, local=False)
-    units = []
-    if a.stage == "attrib":
-        for variant in (a.variants.split(",") if a.variants else attrib_variants()):
-            for draw in range(a.n):
-                units.append({"point": variant, "draw": draw, "id": attrib_id(variant, draw),
-                              "text": render_attrib_deck(template, ctx, variant, draw)})
-    elif a.stage == "fit":
-        for point in POINTS:
-            for draw in range(a.n):
-                for code in FIT_CODES:
-                    units.append({"point": point, "draw": draw, "id": fit_id(point, draw, code),
-                                  "text": render_deck(template, ctx, point, draw, TEMP_TRIM_C,
-                                                      code, "fit")})
-    else:
-        codes = json.loads(Path(a.codes).read_text())
-        for point in POINTS:
-            for draw in range(a.n):
-                code = codes[f"{point}|{draw}"]["code_star"]
-                if code == -1:
-                    continue
-                for temp in VERIFY_TEMPS:
-                    units.append({"point": point, "draw": draw,
-                                  "id": verify_id(point, draw, temp, code),
-                                  "text": render_deck(template, ctx, point, draw, temp, code,
-                                                      "verify")})
-    write_requests(work, a.stage, units, a)
+    write_requests(work, a.stage, iter_stage_units(a, template, ctx), a)
 
 
 # ----------------------------------------------------------------- parsing
@@ -540,12 +556,45 @@ def digest_row(a: argparse.Namespace, point: str, rows: list[list[str]]) -> tupl
                  "claim_fail": MODE_OF[point] == "mismatch" and float(cells[3]) > TRIM_BUDGET_PCT}
 
 
+def build_report(corners: list[dict], res: Results, klt_version: str | None,
+                 job_log: str | None, *, deck_count_key: str,
+                 extra: dict | None = None) -> dict:
+    """The corner-shaped report envelope both MC assemblies write (issue #702).
+    klt announces each fleet job on stderr ("batch job <id> submitting"); the
+    wrapper keeps that stream, which survives a --resume pass that rewrites
+    the per-request reports. `deck_count_key` names the remote deck count each
+    campaign reports (vref's `n_decks`, trim's `n_verify_decks`); `extra`
+    appends campaign-specific tail keys (trim's `claim_failed_points`).
+    """
+    job_ids: list[str] = []
+    if job_log and Path(job_log).is_file():
+        for jid in re.findall(r"batch job (\S+) submitting", Path(job_log).read_text()):
+            if jid not in job_ids:
+                job_ids.append(jid)
+    report = {
+        "status": "pass" if all(c["status"] == "pass" for c in corners) else "fail",
+        "passed": sum(c["status"] == "pass" for c in corners),
+        "failed": sum(c["status"] == "fail" for c in corners), "errored": 0,
+        "corner_count": len(corners), "corners": corners,
+        "environment": {"engine_version": res.engine_version(),
+                        "remote": {"job_ids": job_ids,
+                                   deck_count_key: len(res.where)} if job_ids else None},
+        "provenance": {"klt_version": klt_version},
+    }
+    if extra:
+        report.update(extra)
+    return report
+
+
 def assemble(a: argparse.Namespace) -> None:
     work = Path(a.work)
     fits = json.loads((work / "codes.json").read_text())
     manifest = json.loads((work / "manifest-verify.json").read_text())
     res = Results(Path(a.artifacts), manifest)
     res.require_complete("verify stage")
+    fit_manifest = json.loads((work / "manifest-fit.json").read_text())
+    fit_res = Results(Path(a.fit_artifacts), fit_manifest)
+    fit_res.require_complete("fit stage")
     rows = [draw_row(a, p, d, fits[f"{p}|{d}"], res) for p in POINTS for d in range(a.n)]
 
     # Negative control (hard gate): trimmed negctrl vref identical at every draw and temperature.
@@ -574,10 +623,12 @@ def assemble(a: argparse.Namespace) -> None:
         cid = f"{label}_{TEMP_TRIM_C}c_{VDD}v"
         code0 = fits[f"{point}|0"]["code_star"]
         if code0 != -1:
-            src, (temp, code, stage) = verify_id(point, 0, TEMP_TRIM_C, code0), (TEMP_TRIM_C, code0, "verify")
+            src_res, src = res, verify_id(point, 0, TEMP_TRIM_C, code0)
+            temp, code, stage = TEMP_TRIM_C, code0, "verify"
         else:
-            src, (temp, code, stage) = fit_id(point, 0, 0), (TEMP_TRIM_C, 0, "fit")
-        log = res.unit(src)[0] or ""
+            src_res, src = fit_res, fit_id(point, 0, 0)
+            temp, code, stage = TEMP_TRIM_C, 0, "fit"
+        log = src_res.unit(src)[0] or ""
         (rep / f"{cid}.log").write_text(log)
         # The representative deck, re-rendered with host-resolvable PDK/OSDI paths
         # (the fleet ran the identical deck against the image's baked root).
@@ -590,24 +641,9 @@ def assemble(a: argparse.Namespace) -> None:
             "artifacts": {"log": str(rep / f"{cid}.log"), "deck": str(rep / f"{cid}.spice")},
         })
         print(f"{label}: {row[8:]}")
-    # klt announces each fleet job on stderr ("batch job <id> submitting"); the
-    # wrapper keeps that stream, which survives a --resume pass that rewrites the
-    # per-request reports.
-    job_ids: list[str] = []
-    if a.job_log and Path(a.job_log).is_file():
-        for jid in re.findall(r"batch job (\S+) submitting", Path(a.job_log).read_text()):
-            if jid not in job_ids:
-                job_ids.append(jid)
-    report = {
-        "status": "pass" if all(c["status"] == "pass" for c in corners) else "fail",
-        "passed": sum(c["status"] == "pass" for c in corners),
-        "failed": sum(c["status"] == "fail" for c in corners), "errored": 0,
-        "corner_count": len(corners), "corners": corners,
-        "environment": {"engine_version": res.engine_version(),
-                        "remote": {"job_ids": job_ids, "n_verify_decks": len(res.where)} if job_ids else None},
-        "provenance": {"klt_version": a.klt_version},
-        "claim_failed_points": claim_fail,
-    }
+    report = build_report(corners, res, a.klt_version, a.job_log,
+                          deck_count_key="n_verify_decks",
+                          extra={"claim_failed_points": claim_fail})
     Path(a.report_out).write_text(json.dumps(report, indent=2) + "\n")
     print(f"assembled {len(rows)} draws -> {draws_csv.name}; report {a.report_out}")
 
@@ -817,7 +853,7 @@ def record_attrib(a: argparse.Namespace) -> None:
               "## Groups", ""]
     for g in ATTRIB_GROUPS:
         lines.append(f"- `{g}`: {', '.join(geom[g]['cards'][:6])}" + (f", ... ({len(geom[g]['cards'])} cards)" if len(geom[g]['cards']) > 6 else ""))
-    lines += ["", "## Links", "", f"- Digest: `records/{rid}.csv`", f"- Per-draw data (every draw, every variant, FAIL rows included): `records/{rid}-draws.csv`",
+    lines += ["", "## Links", "", f"- Digest: `attribution/{rid}.csv`", f"- Per-draw data (every draw, every variant, FAIL rows included): `attribution/{rid}-draws.csv`",
               "- Runner: `sim/closed-loop-vref-trim-mc/run_klt_sim.sh` with `KLT_SIM_CAMPAIGN=attrib`",
               f"- **Timestamp / author**: {a.timestamp}, Loom Builder (agent), issue #303."]
     (out / f"{rid}.md").write_text("\n".join(lines) + "\n")
@@ -887,15 +923,22 @@ def summarize(a: argparse.Namespace) -> None:
               f"within0.5={v['frac_within_0p5_pct']:.1f}%")
 
 
-def spec(a: argparse.Namespace) -> None:
-    data = json.loads(Path(a.spec).read_text())
+def fill_record_spec(src: str, dst: str, labels: dict[str, str], n: int,
+                     rule_path: str | None = None) -> None:
+    """Fill a record-spec template (issue #702): the per-corner-label
+    `msense_w` extra column (the caller passes the label -> width mapping,
+    because each campaign derives its labels from its own point set) and the
+    `@@N@@` draw count in the two narrative fields. `rule_path` (issue #303)
+    states the re-aim rule in those fields.
+    """
+    data = json.loads(Path(src).read_text())
     extra = data.get("extra_columns") or {}
-    extra["msense_w"] = {DIGEST_LABEL_OF[p]: a.msense_w for p in POINTS}
+    extra["msense_w"] = labels
     data["extra_columns"] = extra
-    data["Corner matrix run"] = data["Corner matrix run"].replace("@@N@@", str(a.n))
-    data["Claim"] = data["Claim"].replace("@@N@@", str(a.n))
-    if getattr(a, "rule", None):
-        rule = json.loads(Path(a.rule).read_text())
+    for k in ("Corner matrix run", "Claim"):
+        data[k] = data[k].replace("@@N@@", str(n))
+    if rule_path:
+        rule = json.loads(Path(rule_path).read_text())
         note = (f" RE-AIMED (issue #303): the verify code is code* + round({rule['k0']} + {rule['k1']}*code*), "
                 f"clipped to 0..255 -- DR-0014's zero-cost S2 code-offset rule, refit on the typ-mismatch point "
                 f"of the plain campaign ({rule['n_fit_dies']} dies) and applied unchanged to bcs/wcs (out of sample); "
@@ -903,7 +946,73 @@ def spec(a: argparse.Namespace) -> None:
                 "chosen by projection (knob-A shape from the Jacobian record); the verified result is measured.")
         data["Claim"] += note
         data["Corner matrix run"] += note
-    Path(a.output).write_text(json.dumps(data, indent=2) + "\n")
+    Path(dst).write_text(json.dumps(data, indent=2) + "\n")
+
+
+def spec(a: argparse.Namespace) -> None:
+    fill_record_spec(a.spec, a.output, {DIGEST_LABEL_OF[p]: a.msense_w for p in POINTS}, a.n,
+                     getattr(a, "rule", None))
+
+
+def check_batch_set_report(report_path: str, rc: int) -> None:
+    """The fail-closed `--batch-set` submit guard both MC runners share (moved
+    out of their inline `python3 - <<'PY'` heredocs for unit-test coverage,
+    issue #702 -- the pattern sanity_anchors.py set, see sim/harness/README.md
+    "Sanity gates"). exit_code 4 = some unit errored/timed out (a FAIL row);
+    anything else nonzero or a refusal means the request did not run: report
+    it, never run it locally.
+    """
+    path = Path(report_path)
+    try:
+        rep = json.loads(path.read_text())
+    except (OSError, ValueError):
+        raise SystemExit(f"run_klt_sim.sh: batch submit failed (klt exit {rc}), no report: {path}\n"
+                         "  no local fallback -- fix the cause and re-run with the same "
+                         "KLT_SIM_WORK to resume")
+    bad = [r for r in rep.get("requests", []) if r.get("error") or r.get("exit_code") not in (0, 4)]
+    if rep.get("refused_codes") or bad:
+        raise SystemExit(f"run_klt_sim.sh: batch submit failed: refused_codes={rep.get('refused_codes')} "
+                         f"requests={[(r['request'], r.get('exit_code'), r.get('error')) for r in bad][:3]}\n"
+                         "  no local fallback -- re-run with the same KLT_SIM_WORK to resume")
+
+
+def stage_requests(manifest_path: str) -> list[str]:
+    """The request files `mc_submit_stage` (sim/harness/mc_runner.sh) hands to
+    `klt sim --batch-set` for one stage: the manifest `write_requests` wrote
+    and `assemble` reads back -- read once, for the announced count and the
+    members alike (issue #881). Not a `request-<stage>-*.json` glob: a reused
+    work dir keeps an earlier preparation's request files, and the glob
+    submitted those too -- decks outside the current campaign. The names come
+    back in the order that glob expanded to, so the submit order is unchanged.
+    An empty manifest is `[]`, nothing to submit; one that is missing,
+    unreadable, not a list, or has an entry naming no request file stops the
+    dispatch.
+    """
+    path = Path(manifest_path)
+    try:
+        manifest = json.loads(path.read_text())
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"run_klt_sim.sh: cannot read the stage manifest {path} ({exc}) -- "
+                         "nothing was submitted; re-run the stage's prepare") from exc
+    if not isinstance(manifest, list):
+        raise SystemExit(f"run_klt_sim.sh: stage manifest {path} is not a list -- "
+                         "nothing was submitted; re-run the stage's prepare")
+    names = []
+    for index, entry in enumerate(manifest):
+        name = entry.get("request") if isinstance(entry, dict) else None
+        if not isinstance(name, str) or not name:
+            raise SystemExit(f"run_klt_sim.sh: stage manifest {path} entry {index} names no "
+                             "request file -- nothing was submitted; re-run the stage's prepare")
+        names.append(name)
+    # Bash globs use the caller's LC_COLLATE. Python starts this category in C.
+    previous = locale.setlocale(locale.LC_COLLATE)
+    try:
+        locale.setlocale(locale.LC_COLLATE, "")
+        return sorted(names, key=locale.strxfrm)
+    except locale.Error:
+        return sorted(names)  # Keep byte order if the requested locale is unavailable.
+    finally:
+        locale.setlocale(locale.LC_COLLATE, previous)
 
 
 def check_sanity(a: argparse.Namespace) -> None:
@@ -938,86 +1047,132 @@ def check_sanity(a: argparse.Namespace) -> None:
     print("  sanity gate: PASS")
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
+# --------------------------------------------------------------------- CLI
+# The flag registration both Monte Carlo CLIs share (issue #816, extending
+# the #463/#702 seam): each campaign's main() builds its own subparsers and
+# adds only its campaign-specific flags around these. vref_mc_klt.py's
+# prepare takes --probe / --probe-backend, trim_mc_klt.py's --stage / --codes
+# / --sanity-backend, and only this assemble takes --fit-artifacts.
 
-    def common(p, *names):
-        for n in names:
-            p.add_argument(f"--{n}", required=True)
+def add_required_args(p: argparse.ArgumentParser, *names: str) -> None:
+    """One required `--NAME` flag per name."""
+    for n in names:
+        p.add_argument(f"--{n}", required=True)
 
-    p = sub.add_parser("prepare")
-    p.add_argument("--stage", choices=("sanity", "fit", "verify", "attrib"), required=True)
-    common(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk", "local-pdk-root",
-           "local-osdi-dir")
+
+def positive_int(value: str) -> int:
+    n = int(value)
+    if n <= 0:
+        raise argparse.ArgumentTypeError("must be a positive integer")
+    return n
+
+
+def add_prepare_args(p: argparse.ArgumentParser, fn: Callable[[argparse.Namespace], None]) -> None:
+    """The 14 `prepare` flags both campaigns take, and FN as the handler."""
+    add_required_args(p, "work", "template", "seed-csv", "msense-w", "dut-sha", "pdk",
+                      "local-pdk-root", "local-osdi-dir")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--n", type=int, default=300)
-    p.add_argument("--codes")
-    p.add_argument("--variants", help="attrib only: comma list of variants (diagnostics); default all")
     p.add_argument("--batch-pdk-root", default="/opt/pdk")
     p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
     p.add_argument("--provision")
-    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
-    p.add_argument("--draws-per-request", type=int, default=DRAWS_PER_REQUEST)
+    p.add_argument("--draws-per-request", type=positive_int, default=DRAWS_PER_REQUEST)
     p.add_argument("--capacity-wait-s", type=float, default=1800)
-    p.set_defaults(fn=prepare)
+    p.set_defaults(fn=fn)
 
-    p = sub.add_parser("codes")
-    common(p, "work", "artifacts")
-    p.add_argument("--n", type=int, default=300)
-    p.add_argument("--rule", help="re-aim rule JSON (from `rule`); shifts code* by round(k0+k1*code*)")
-    p.add_argument("--out", default="codes.json")
-    p.set_defaults(fn=codes)
 
-    p = sub.add_parser("assemble")
-    common(p, "work", "artifacts", "fit-artifacts", "template", "seed-csv", "msense-w",
-           "dut-sha", "pdk", "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
+def add_assemble_args(p: argparse.ArgumentParser, fn: Callable[[argparse.Namespace], None]) -> None:
+    """The `assemble` flags both campaigns take, and FN as the handler."""
+    add_required_args(p, "work", "artifacts", "template", "seed-csv", "msense-w", "dut-sha",
+                      "pdk", "local-pdk-root", "local-osdi-dir", "draws-out", "report-out")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--n", type=int, default=300)
     p.add_argument("--klt-version", default=None)
     p.add_argument("--job-log")
     p.add_argument("--batch-pdk-root", default="/opt/pdk")
     p.add_argument("--batch-osdi-dir", default="/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi")
-    p.set_defaults(fn=assemble)
+    p.set_defaults(fn=fn)
+
+
+def add_spec_subparser(sub, fn: Callable[[argparse.Namespace], None]) -> argparse.ArgumentParser:
+    """The `spec` subcommand both campaigns share: the record-spec template,
+    the XMSENSE width, the draw count and the output path. FN is the
+    campaign's own spec filler (each derives its corner labels from its own
+    point set)."""
+    p = sub.add_parser("spec")
+    p.add_argument("spec")
+    p.add_argument("--msense-w", required=True)
+    p.add_argument("--n", type=int, required=True)
+    p.add_argument("-o", "--output", required=True)
+    p.set_defaults(fn=fn)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("prepare")
+    p.add_argument("--stage", choices=("sanity", "fit", "verify", "attrib"), required=True)
+    add_prepare_args(p, prepare)
+    p.add_argument("--codes")
+    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
+    p.add_argument("--variants", help="attrib only: comma list of variants (diagnostics); default all")
+
+    p = sub.add_parser("codes")
+    add_required_args(p, "work", "artifacts")
+    p.add_argument("--n", type=int, default=300)
+    p.add_argument("--rule", help="re-aim rule JSON (from `rule`); shifts code* by round(k0+k1*code*)")
+    p.add_argument("--out", default="codes.json")
+    p.set_defaults(fn=codes)
+
+    p = sub.add_parser("assemble")
+    add_assemble_args(p, assemble)
+    add_required_args(p, "fit-artifacts")
+
+    p = add_spec_subparser(sub, spec)
+    p.add_argument("--rule", help="re-aim rule JSON: states the rule in the record's Claim")
 
     p = sub.add_parser("assemble-attrib")
-    common(p, "work", "artifacts", "draws-out", "report-out")
+    add_required_args(p, "work", "artifacts", "draws-out", "report-out")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--n", type=int, default=300)
     p.add_argument("--job-log")
     p.set_defaults(fn=assemble_attrib)
 
     p = sub.add_parser("record-attrib")
-    common(p, "report", "template", "records-dir", "record-id", "label", "template-rel", "dut-sha", "timestamp")
+    add_required_args(p, "report", "template", "records-dir", "record-id", "label", "template-rel",
+                      "dut-sha", "timestamp")
     p.add_argument("--seed", type=int, required=True)
     p.set_defaults(fn=record_attrib)
 
     p = sub.add_parser("failed-draws")
-    common(p, "work", "artifacts", "draws-csv", "output")
+    add_required_args(p, "work", "artifacts", "draws-csv", "output")
     p.set_defaults(fn=failed_draws)
 
     p = sub.add_parser("summary")
-    common(p, "draws-csv", "output")
+    add_required_args(p, "draws-csv", "output")
     p.set_defaults(fn=summarize)
 
     p = sub.add_parser("rule")
-    common(p, "draws-csv", "jacobian-csv")
+    add_required_args(p, "draws-csv", "jacobian-csv")
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=fit_rule)
 
-    p = sub.add_parser("spec")
-    p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--n", type=int, required=True)
-    p.add_argument("-o", "--output", required=True)
-    p.add_argument("--rule", help="re-aim rule JSON: states the rule in the record's Claim")
-    p.set_defaults(fn=spec)
-
     p = sub.add_parser("check-sanity")
-    common(p, "artifacts", "anchor-csv")
+    add_required_args(p, "artifacts", "anchor-csv")
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--tol", type=float, default=5e-4)
     p.set_defaults(fn=check_sanity)
+
+    p = sub.add_parser("check-batch-set")
+    p.add_argument("report")
+    p.add_argument("rc", type=int)
+    p.set_defaults(fn=lambda a: check_batch_set_report(a.report, a.rc))
+
+    p = sub.add_parser("stage-requests")
+    p.add_argument("manifest")
+    p.set_defaults(fn=lambda a: print("\n".join(stage_requests(a.manifest))))
 
     a = ap.parse_args(argv)
     a.fn(a)

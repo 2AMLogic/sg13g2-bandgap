@@ -38,9 +38,10 @@ That file carries **two distinct SG13CMOS5L pins; do not conflate them**
   matching `klayout-tools`' `scripts/fetch-ihp-sg13cmos5l.sh`
   (klayout-tools#2720, which re-pointed it from the now-archived standalone
   repo). Only the pin file/text was checked for consistency with that script;
-  the tarball was not downloaded or hashed here. **No record in this tree
-  was generated with this pin**, and its runtime compatibility is
-  **unverified**.
+  the tarball was not downloaded or hashed here. **No 45-point grid record
+  in this tree was generated with this pin** (one single-corner record was:
+  [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md),
+  issue #917), and its runtime compatibility is **unverified**.
 - **Historical pin** (what every existing `sim/sg13cmos5l-*/` record was
   actually generated against): the standalone `IHP-GmbH/ihp-sg13cmos5l`
   repository, branch `main`, commit
@@ -242,7 +243,12 @@ snapshots in the fleet artifact store with `klt artifact put` and commits only
   have had: `sim/<exp>/corners/<record-id>/<pt>.log`,
   `sim/<exp>/netlist-snapshots/<record-id>/<pt>.spice`), and
 - `records/<record-id>.md` + `.csv`; the `.md` gains a **Stored evidence**
-  field listing name, size and sha256 per object.
+  field listing name, size and sha256 per object, and
+- `records/<record-id>-report.json` (issue #629) — the run's own `klt sim`
+  report, host paths scrubbed, its request-declared `measurements[]` rollup
+  re-aggregated over the merged grid so a request-level `limits` bound is
+  graded over every corner. This is the citable envelope a `klt signoff`
+  item-5 style citation names; see `manifests/README.md`.
 
 Such a record has **no** `corners/<record-id>/` or
 `netlist-snapshots/<record-id>/` directory, and CI fails if it does. Records
@@ -255,17 +261,17 @@ are legacy too and still commit bytes, so they **cannot mint new records**:
 (`run_klt_sim.sh`) for new evidence. An experiment that has only a legacy
 runner is converted when a re-run is needed (file one issue per experiment
 then). Still unconverted (every experiment without `run_klt_sim.sh`):
-`closed-loop-iq`, `closed-loop-psrr`,
-`closed-loop-startup`, `closed-loop-vref-pvt`, `closed-loop-vref-pvt-boxtc`,
-`closed-loop-vref-boxtc-trim`, `core-open-loop-bias`,
-`loop-gain-phase-margin`, `startup-core-handover`,
-`startup-time-to-release`, `startup-trip-point`, `startup-trip-point-pex`
-(all `run_pvt_sweep.sh` writers), plus six that use other runners and are
-equally unable to mint new records: `closed-loop-offset`
-(`run_offset_check.sh`), `closed-loop-vref-boxtc-pretrim-aidsfree`
-(`run_one_point.sh`), `closed-loop-vref-mc` (`run_mc.sh`, removed after 1e3baf2f; see git history),
-`closed-loop-vref-trim-mc` (`run_trim_mc.sh`, removed after 1e3baf2f; see git history), `trim-coverage`
-(`run_trim_coverage.sh`), `trim-knob-jacobian` (`run_knob_jacobian.sh`).
+`core-open-loop-bias`, `loop-gain-phase-margin`,
+`startup-core-handover`, `startup-trip-point`,
+`startup-trip-point-pex`
+(all `run_pvt_sweep.sh` writers; `loop-gain-phase-margin` also has a
+`klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
+artifact manifest and so is equally unable to mint new records), plus two
+that use other runners and are equally unable to mint new records:
+`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`).
+`trim-knob-jacobian` left this list in #975: its `run_knob_jacobian.sh`
+loop was replaced by `run_klt_sim.sh`, whose first stored record is the
+resized-amplifier re-run.
 
 The writer **fails closed**: with `$KLT_ARTIFACT_BROKER` unset, `klt`
 lacking `artifact put` (it needs klayout-tools `7e3561f` or later), or an
@@ -422,11 +428,11 @@ A record says which harness produced it: the `klt sim` path adds a
 `- **Harness**:` field naming the request and the backend. Read
 [`harness/README.md`](harness/README.md) before writing a new `klt sim`
 experiment — it carries the four-file recipe, the one-corner self-test
-(`harness/probe/run_probe.sh`, which reproduces a committed record to 3 µV
-locally and on the batch fleet via `--batch`), the `klt sim` capability
-gaps this PDK runs into and how they are worked around, and the batch-fleet
-status for SG13G2 grids (unblocked for the probe; the five-corner grids
-wait on the runner image's klt pin).
+(`harness/probe/run_probe.sh`, which is local-only and reproduces a
+committed record to 3 µV), the `klt sim` capability gaps this PDK runs
+into and how they are worked around, and the batch-fleet status for
+SG13G2 grids (its batch-fleet section, #277, and "Status of the five PEX
+re-runs", #278).
 
 ## Spec ratification: which issue tracks it
 
@@ -715,10 +721,11 @@ whichever of those trackers owns them.
   topology `closed-loop-vref-pvt` uses, but measuring total `vdd` current
   (`i(Vvdd)`, held and re-checked at both `t=2ms` and `t=3ms` to confirm it
   has genuinely stopped moving) instead of `vref`'s DC value. 45/45 PVT
-  points PASS; settled Iq ranges 19.98-42.37 µA, rising with temperature and
-  supply as expected for a `VBE`-referenced bias network — not a claim
-  against `spec/porting-plan.md` §6's still-unratified `Iq < 50 µA` draft
-  target (#125); see that experiment's README for the full disclaimer.
+  points PASS on the newest record; since #629 the run grades the ratified
+  `Iq < 50 µA` row itself, and that record (`20261127-000000-b092b294`)
+  ships the graded `iq_avg_a` signed, so the envelope's value, limit and
+  margin re-derive each other — see that experiment's README for the
+  measured band and the sign convention.
 - **[`startup-time-to-release/`](startup-time-to-release/README.md)** — a
   direct follow-up to `closed-loop-startup` (epic #4's T1 checklist item 5):
   PR #128's EE-key review found no committed testbench reports an explicit
@@ -760,11 +767,16 @@ whichever of those trackers owns them.
   this experiment. See that README's "Evidence volume" section for why its
   `records/` carries one extra `-draws.csv` file beyond the
   `<record-id>.md`/`.csv`/`netlist-snapshots/`/`corners/` shape every other
-  experiment here uses.
+  experiment here uses. Its [`seed-parity/`](closed-loop-vref-mc/seed-parity/README.md)
+  sub-study (issue #967) mints no record: single local `.op` probes that read
+  back the per-device mismatch values one seed produces, so that another
+  platform can be compared with the committed Linux x86_64 read-outs.
 - **[`closed-loop-vref-pvt-boxtc/`](closed-loop-vref-pvt-boxtc/README.md)**
   — the **box-method TC** measurement (issue #222) the two-key review of
-  the TC row demanded: the same co-simulated closed-loop topology and
-  byte-identical per-point netlist `closed-loop-vref-pvt` uses, swept on
+  the TC row demanded: the same co-simulated closed-loop topology and a
+  per-point netlist byte-identical to `closed-loop-vref-pvt`'s except the
+  direct linear solver (this bench pins `klu`, measured answer-preserving —
+  issue #469), swept on
   the 8-temperature grid {-40,-20,0,27,50,75,100,125} °C (120 points)
   instead of the official 3-point grid, so
   `(vmax−vmin)/(vref(27 °C)·165 °C)` reads the interior extremum the
@@ -808,7 +820,10 @@ whichever of those trackers owns them.
   issue #229's post-trim box-method TC bench: the
   `closed-loop-vref-pvt-boxtc` claim re-pointed at the trim-bearing core with
   a trim-code axis, bounding the trim-induced TC degradation DR-0011's
-  trimmed budget obligates.
+  trimmed budget obligates. On the `klt sim` harness since #973 (59
+  requests: a `.nodeset`-seeded `.op` grid over the code × corner × supply
+  × temperature axes plus 5 transient validation points; one record, two
+  companions, `-boxtc.csv` and `-trimdtc.csv`).
 - **[`closed-loop-vref-trim-mc/`](closed-loop-vref-trim-mc/README.md)** —
   issue #229's trim-domain device-mismatch Monte Carlo with a modeled 1-point
   27 °C trim: the trimmed-line evidence DR-0011's Output-reference row
@@ -959,7 +974,8 @@ package for `noble` (the same fetch-and-verify pattern already used for the
 `openvaf-r` compiler tarball), unpacks it unprivileged with `dpkg-deb -x`
 (no root or system install needed), and points `LD_LIBRARY_PATH` at it for
 its own `openvaf-r` invocations only. The pin (package URL, sha256,
-release codename) lives in `sim/pdk.json`'s
-`osdi_toolchain.libllvm21_deb`, alongside the `openvaf-r` asset pins. If
-`dpkg-deb` is not on `PATH`, `build-osdi.sh` falls back to printing the
-exact copy-pasteable manual workaround rather than failing silently.
+release codename) is embedded in `build-osdi.sh` itself, alongside the
+`openvaf-r` asset pins; `sim/tools/build-osdi.sh --print-pins` prints them
+as JSON. If the extracted library is absent from the cache and `dpkg-deb`
+is missing from `PATH`, install the package that provides `dpkg-deb`
+(`dpkg` on Debian/Ubuntu), then rerun `sim/tools/build-osdi.sh`.

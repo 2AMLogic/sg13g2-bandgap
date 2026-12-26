@@ -105,10 +105,7 @@ repo-committed registry `.loom/sticky-blocked.json`:
 # every label the issue must end up with. Replaces the old two-step sequence.
 ./.loom/scripts/sticky-blocked.sh settle 4
 
-# Re-assert the invariant the unblock probe may have stripped since the last
-# settle. You do NOT have to remember this one — a scheduled workflow already
-# runs it every 10 minutes (see §5.1). Run it by hand only when you want an
-# immediate answer rather than waiting for the next tick.
+# Check the registry now and restore any missing sticky labels.
 ./.loom/scripts/sticky-blocked.sh verify --repair
 ```
 
@@ -129,71 +126,25 @@ repo-committed registry `.loom/sticky-blocked.json`:
 
 Unit tests: `./.loom/scripts/tests/test-sticky-blocked.sh`.
 
-### 5.1 What actually enforces this — `.github/workflows/sticky-blocked.yml`
+### 5.1 When the repair workflow runs
 
-`verify --repair` is only worth anything if something runs it on a cadence
-tighter than the probe that strips the label. **Documentation cannot be that
-something.** Per §4 the removal happens during the probe's *generic* periodic
-scan of every `loom:blocked` issue in the repo — it is not triggered by anyone
-working #4, so an instruction to "run `verify --repair` at the start of a pass on
-#4" leaves the label missing for however long it takes someone to next touch #4.
-That is the same "an agent has to remember a manual step" dependency #246 was
-opened to eliminate, merely relocated.
+Tracker #4 closed on 2026-10-28. It is the only issue in the registry, and
+the Guide unblock probe checks open issues. The operator retired periodic
+repair for the closed tracker in [#738](https://github.com/2AMLogic/sg13g2-bandgap/issues/738).
 
-So the repair runs from a repo-owned scheduled workflow instead:
-
-| | |
+| Workflow setting | Value |
 |---|---|
 | **File** | `.github/workflows/sticky-blocked.yml` |
-| **Triggers** | `schedule: */10 * * * *`; `push` to `main` touching the registry, the script or the workflow; `workflow_dispatch` |
+| **Triggers** | Manual dispatch, or a push to `main` that changes `.loom/sticky-blocked.json`, `.loom/scripts/sticky-blocked.sh`, or the workflow itself |
 | **Command** | `./.loom/scripts/sticky-blocked.sh verify --repair --repo <owner/name>` |
-| **Permissions** | `contents: read`, `issues: write` — the single scope `gh issue edit --add-label` needs; `GH_TOKEN` is the job's `GITHUB_TOKEN` |
+| **Permissions** | `contents: read` for checkout and `issues: write` for label repair, using the job's `GITHUB_TOKEN` as `GH_TOKEN` |
 
-This bounds the drift window to **one cron tick (~10 min)** instead of "however
-long until someone happens to work #4 next", and 10 minutes is deliberately
-tighter than the probe's own documented 15–30 minute cadence, so a stripped label
-is normally restored before the next probe pass even sees it.
+## 6. Limits and verification
 
-Three properties that make running it this often safe:
-
-- **Idempotent and additive.** A tick that finds no drift performs no mutation at
-  all; a tick that finds drift issues exactly one `gh issue edit --add-label`
-  naming only the missing labels, and never removes anything.
-- **Registry-scoped.** Only issues listed in `.loom/sticky-blocked.json` are
-  touched — today, only #4.
-- **Cheap.** One REST label read per registered issue per tick.
-
-It is a **repo-owned** file on purpose. `guide.md` and `sweep.md` — where the
-probe procedure itself lives — are vendored Loom surfaces, overwritten by the
-recurring `chore: resync installed Loom surfaces` commits, so a patch to the
-probe would not survive in-repo. That is why the probe-side fix is filed
-upstream (§6) and this workflow is the local mitigation that works without it.
-
-The wiring is pinned by tests (`test-sticky-blocked.sh`, "the scheduled
-enforcement workflow actually invokes verify --repair"): the suite fails if the
-workflow is deleted, if its cron is loosened past the probe's cadence, if
-`issues: write` is dropped, or if the `verify --repair` step loses `GH_TOKEN`.
-
-**Known limits of the mechanism itself:** GitHub only runs `schedule:` workflows
-from the **default branch**, so this takes effect when the PR merges, not before;
-cron ticks can be delayed or dropped under Actions load (the 10-minute cadence
-has headroom for that); and GitHub disables scheduled workflows in repositories
-with 60 days of no activity, which does not apply to this repo today but would
-need a `workflow_dispatch` nudge if it ever did.
-
-## 6. Honest limits of this fix
-
-**`settle` alone cannot keep `loom:blocked` on #4.** The loss happens minutes
-after settle, in a pass this repository does not run. What is fixed here:
-
-- the settle can no longer *contribute* to the loss (it is atomic now), and the
-  protocol is committed to the repo instead of living only in sweep-comment
-  folklore;
-- drift is *detectable and repairable* with one cheap idempotent command, and
-  — crucially — that command is now run automatically every 10 minutes by
-  `.github/workflows/sticky-blocked.yml` (§5.1) rather than depending on an
-  agent remembering to check. The label can still be stripped by the probe; it
-  now comes back within a tick instead of staying gone.
+Settle restores the required labels when releasing a claim. If someone
+removes a label afterwards, it can stay missing until the next qualifying
+push or manual dispatch. There is no time limit on that interval. A repair
+run reads the registered issues and adds only the labels each one is missing.
 
 The real fix is upstream: `loom:blocked` needs a sticky/operator-ruled mode, or
 the unblock probe needs to refuse to strip a label it cannot attribute a
@@ -209,33 +160,30 @@ same phrasing is documented to mean "do not build" — which would suppress the
 machine-readable `Blocked by #221` line would work only until #221 closes, at
 which point the label would start disappearing again. Neither is a durable fix.
 
-**Verification status:** the unit tests establish the *call shape* of settle and
-repair and the *wiring* of the scheduled workflow; they do not establish that
-`loom:blocked` survives in production. Confirming that needs the post-merge
-evidence, which anyone can read directly once this lands:
+To verify a repair run, dispatch the workflow on the revision you want to
+check. Use `main` for normal operation, or substitute the feature branch to
+verify a proposed change.
 
 ```bash
-# The cron job is running, and each tick either found no drift or repaired it.
-gh run list --workflow sticky-blocked.yml --limit 20
-
-# The label has stopped disappearing for longer than a tick: no `unlabeled
-# loom:blocked` on #4 that is not followed by a `labeled` within ~10 minutes.
-for p in 1 2 3 4; do
-  gh api "repos/:owner/:repo/issues/events?per_page=100&page=$p" \
-    -q '.[] | "\(.created_at)\t\(.issue.number)\t\(.event)\t\(.label.name // "")"'
-done | awk -F'\t' '$2==4 && $4=="loom:blocked"'
+gh workflow run sticky-blocked.yml --ref main
+gh run list --workflow sticky-blocked.yml --branch main --event workflow_dispatch --limit 5
+gh run view <run-id> --json headSha,conclusion,url
+gh run view <run-id> --log
 ```
 
-Note that scheduled workflows only run from the default branch, so neither check
-produces data until the PR merges.
+Match the run to the dispatched revision and check that it succeeded. When
+both labels are present, the repair step logs
+`issue #4 OK — sticky labels present: loom:curated loom:blocked`. To inspect
+the current labels locally without changing them, run
+`./.loom/scripts/sticky-blocked.sh verify 4`.
 
-## 7. The `addComment` 2500-comment cap (#248) and the pinned-state-comment convention
+## 7. The `addComment` 2500-comment cap (#248) and the retired pinned-state-comment convention
 
 This section is unrelated to the `loom:blocked` label-drift bug above (§1-6) —
 it is a second, independent GitHub limit that hit #4 later, on 2026-09-26.
 It is documented here anyway because #4 is the one issue both limits share,
-and because the fix below reuses this file as its home per #248's own
-acceptance criteria.
+and because #248's own acceptance criteria made this file the home for the
+write-up.
 
 ### 7.1 What broke
 
@@ -297,10 +245,8 @@ is not just a theoretical distinction:
   repos/2AMLogic/sg13g2-bandgap/issues/comments/5846657767`: `created_at:
   2026-09-26T13:28:59Z`, `updated_at: 2026-09-26T13:34:26Z` — one successful
   renewal PATCH, five and a half minutes after creation, on a comment that is
-  itself part of the capped 2500. This is the empirical confirmation behind
-  §7.4's "did not execute a live mutation" decision: the hypothesis this
-  section rests on (PATCH keeps working on a comment-capped issue) is already
-  independently proven by existing sweep activity, not merely asserted.
+  itself part of the capped 2500. So existing sweep activity showed that PATCH
+  keeps working on a comment-capped issue.
 
 **Not yet traced (explicit, non-blocking follow-up — do not resolve this in
 the same pass that reads this note):** whether `.loom/scripts/record-noop-release.sh`
@@ -314,100 +260,27 @@ upstream `rjwalters/loom` question, mirroring §6's `rjwalters/loom#8742`
 precedent for the label-drift half of this file. Flagging it here is
 deliberately as far as this section goes.
 
-### 7.3 The replacement convention: one pinned comment, PATCHed, never re-POSTed
+### 7.3 The pinned-comment convention is retired (#955)
 
-`.loom/scripts/tracker-state-comment.sh` (added by #248) gives the
-maintenance-log convention the same escape hatch #7.2 describes for leases:
-instead of POSTing a new "Tracker re-check" comment on every pass, maintain
-**one** pinned comment — identified by the literal first line
-`<!-- loom:tracker-state -->` — and PATCH it in place every time.
+#248 added `.loom/scripts/tracker-state-comment.sh`, which kept #4's
+maintenance log in one pinned comment (first line
+`<!-- loom:tracker-state -->`) and PATCHed it in place. Tracker #4 closed on
+2026-10-28, and the operator ruled on 2026-12-24 to retire the helper, its
+tests, its CI step and its resync pins
+([#955](https://github.com/2AMLogic/sg13g2-bandgap/issues/955)). The pinned
+comment remains on #4 as history.
 
-```bash
-# Steady state: find the pinned comment and PATCH it with fresh content.
-# Never POSTs once the pinned comment already exists.
-.loom/scripts/tracker-state-comment.sh ensure 4 --body-file /tmp/tracker-4-recheck.md
-
-# Read-only: print the pinned comment's id and current body. Safe to run
-# against #4 at any time; never mutates anything.
-.loom/scripts/tracker-state-comment.sh show 4
-```
-
-`ensure` PATCHes the newest comment whose body starts with the marker if one
-exists (the `sweep-lease-renew.sh` steady-state path, reused verbatim: same
-`forge_gh_perm_safe`-wrapped escalation ladder, same "write to a temp file,
-`-F body=@<path>`" PATCH shape so a mid-write credential escalation retry
-never re-reads an already-consumed stdin pipe). If no pinned comment exists
-yet, `ensure` tries to POST one — which only succeeds on an issue that has
-not yet hit the cap (every tracker issue in this repo except #4 today). A
-POST failure at that point is not swallowed into a silent no-op: `ensure`
-exits `2` with a message pointing at `bootstrap`.
-
-**Both** of `ensure`'s write paths — the steady-state PATCH and the
-create-new POST — use that temp-file `-F body=@<path>` shape, not a stdin
-pipe. This is load-bearing, not stylistic: `forge_cmd_perm_safe` re-invokes
-the *identical* command on up to three credential rungs when the first 403s
-with GitHub's App-installation permission wording, and a pipe is readable
-exactly once, so a `-F body=@-` call would hand the retry an empty stdin.
-`gh api --method POST … -F body=@-` with empty stdin does not reliably
-*fail* — it can succeed with an empty body, i.e. quietly overwrite the
-tracker's pinned state with nothing on exactly the retry path the ladder
-exists to survive. (`sweep-lease-publish.sh`'s POST is safe with `-F
-body=@-` only because it is a bare, unwrapped `gh` call: one attempt, one
-stdin read. The two properties — "wrapped in the retrying ladder" and
-"piped via stdin" — are only ever a hazard together.) Both retry paths are
-covered by `.loom/scripts/tests/test-tracker-state-comment.sh` cases (l)
-and (m), which force a rung-1 403 and assert the retried call still carries
-a byte-identical, non-empty body.
-
-**Bootstrapping on an issue that is ALREADY at the cap (#4's actual
-situation) needs one extra, explicit step**, because `ensure`'s POST fallback
-above cannot work retroactively — #4 can never accept another `addComment`,
-full stop, so there is no way to *create* a fresh pinned comment on it. The
-only option is to **adopt** an existing comment:
+If another issue reaches the comment cap, recover the helper from commit
+`18db61ac`, and its suite and mock-`gh` guard check from `aa45c998`:
 
 ```bash
-# One-time, explicit, destructive: overwrites <ID>'s body with the marker +
-# fresh content. Requires --force -- this script will not guess that an
-# existing comment is safe to repurpose.
-.loom/scripts/tracker-state-comment.sh bootstrap 4 --comment-id <ID> \
-    --body-file /tmp/tracker-4-recheck.md --force
+git show 18db61ac:.loom/scripts/tracker-state-comment.sh
+git show aa45c998:.loom/scripts/tests/test-tracker-state-comment.sh
+git show aa45c998:.github/scripts/test_tracker_state_fixture.py
 ```
 
-Picking `<ID>` is a judgment call this script deliberately does not automate
-(see the script's own header comment): the best candidate on #4 today is one
-of its own `loom:lease` comments (a genuinely disposable record — "nothing
-reads this record yet" per `defaults/docs/lease-record.md`, and dozens of
-structurally identical siblings already exist), rather than one of the
-substantive "Tracker re-check" comments, which still carry unique historical
-content worth preserving. Whoever runs this should re-read the candidate
-comment first (`gh api repos/2AMLogic/sg13g2-bandgap/issues/comments/<ID>`)
-to confirm it is not currently being renewed by a live claim before
-overwriting it. After bootstrap, every future update is a plain `ensure`
-call — `bootstrap` is a one-time operation, not a recurring one.
-
-### 7.4 Verification performed for this section
-
-**Automated:** `.loom/scripts/tests/test-tracker-state-comment.sh` covers the
-find-or-create/PATCH decision (existing pinned comment vs. none), the
-startswith-not-substring marker match, trailer replacement (not
-accumulation) across repeated `ensure` calls, the POST-failure → exit 2 →
-"use bootstrap" path (simulating the cap without touching a real issue), the
-`bootstrap --force` requirement and its overwrite behavior including the
-stderr audit line, and `show`'s found/not-found paths — mirroring
-`test-sweep-lease-renew.sh`'s stubbing pattern (`gh` stubbed on `PATH`, the
-real script run as a subprocess, real `jq` for JSON shape). Wired into
-`.loom/scripts/tests/ci-wired.txt`.
-
-**Manual, against the real #4:** confirmed live (read-only) that
-`comments.totalCount` is still exactly `2500` and that `addComment` is the
-mutation the cap names. Deliberately did **not** perform a new live PATCH
-exercise against #4 as part of this change: every existing candidate comment
-on #4 is either substantive historical content (the "Tracker re-check"
-comments) or an active-format lease record, and there was no comment on #4
-that was both identifiable as disposable and safe to mutate without a human
-confirming it first — exactly the judgment call §7.3 declines to automate.
-Instead, this relies on the **already-existing production evidence** cited in
-§7.2 (lease comment 5846657767's `updated_at` genuinely advancing past its
-`created_at` after the cap was hit) as the live confirmation that PATCH
-works against #4 today. A human who wants to complete the loop can run the
-exact `bootstrap` command in §7.3 once a suitable `--comment-id` is chosen.
+Do not run the suite as it stood at `18db61ac`. It lacks the guard added by
+[#788](https://github.com/2AMLogic/sg13g2-bandgap/issues/788) and can edit the
+live tracker if its mock `gh` cannot execute. A restore also needs the guard
+check's step in `.github/workflows/hygiene.yml` and the two
+`.loom/resync-ignore` pins, so that a Loom resync keeps the files.

@@ -11,14 +11,20 @@ name: hygiene
 #
 # The `signoff-manifest` job is the one exception to "never runs klt": it
 # installs a pinned klayout-tools build and runs `klt signoff --manifest` in
-# read-only grading mode over committed envelope JSON — no PDK, no klayout,
-# no evidence minting — so the block's T1 verdict of record
-# (manifests/*.signoff.json) is re-derived in CI and fails when it rots.
+# read-only grading mode over committed envelope JSON to verify the block's
+# T1 verdict of record (manifests/*.signoff.json). It also uses the installed
+# KLayout Python bindings to check PNP contacts in the committed CMOS5L GDS.
 
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
+    # Merge queue (issue #614, ported from sky130-comparator#332): report the
+    # required checks on the queue's trial-merge commit, so the fleet's
+    # ruleset tooling can enable the queue. No path filters, no branch
+    # narrowing — the two base-diff gates below take their comparison base
+    # from github.event.merge_group.base_sha on these runs.
 
 permissions:
   contents: read
@@ -66,17 +72,45 @@ jobs:
         # PEX templates; the test proves the 255-unit ladder chain closes.
         run: python3 sim/tools/test_gen_pex_netlist_body.py
 
+      - name: LVS reference generator self-test
+        # Issue #582: the resistor symbol-formula paths assume b=0/m=1; the
+        # guard now enforces that (rejects bent/multiplied calls loudly) and
+        # each formula helper's value is pinned. White-box, stdlib only --
+        # lvs_reference imports no klayout.
+        run: python3 layout/test_lvs_reference.py
+
+      - name: PDK-convention serpentine self-test
+        # Issue #907: every folded poly resistor must draw so that the
+        # (w, l, b, ps) the IHP LVS runset reports reproduce the schematic's
+        # l under the PDK compact model. Checks the plan and geometry for
+        # R1/R2/RPU (both PDK variants) and the trim unit, with #173's
+        # corner-squares-in-the-legs fold as a known-bad control. Stdlib only
+        # -- serpentine imports no klayout.
+        run: python3 layout/test_serpentine.py
+
       - name: Loop-gain solve-quality gate self-test
         # Issue #297: the guard that stops numerically corrupted AC solves
         # (#289's 36.3 / 43.9 deg artifacts) from being recorded as evidence.
         # Replays committed responses read-only; temp dirs for anything else.
         run: python3 sim/loop-gain-phase-margin/tools/test_solve_quality.py
 
+      - name: klt-sim shell runner and submission identity self-test
+        run: python3 sim/harness/test_harness_runners.py
+
       - name: klt-sim harness transformer self-test
         # Issue #297: shard merge, batch-report deck fixup, PVT derived
         # columns + closed-loop verdict, and the evidence adapter's record
         # shaping -- the transforms whose output becomes append-only evidence.
         run: python3 sim/harness/test_harness_transformers.py
+
+      - name: TC companion self-test
+        # Issues #465 / #496 / #510: the box-method and endpoint-method TC
+        # companions (boxtc_companion.py, tc_companion.py) -- committed
+        # companions regenerate byte-for-byte, the formula's parts, the
+        # shared shell seam, and a non-zero exit when a derivation omits
+        # every group (checked through a real subprocess, #746). No
+        # simulation, no PDK.
+        run: python3 sim/harness/test_tc_companions.py
 
       - name: SG13CMOS5L klt-sim conversion self-test
         # Issue #337: corner mapping vs the legacy scripts, generated request
@@ -89,6 +123,27 @@ jobs:
         # closed-loop verdict, ladder-coverage gates. No simulation, no PDK.
         run: python3 sim/harness/test_trim_coverage_klt.py
 
+      - name: closed-loop-vref-boxtc-trim klt-sim conversion self-test
+        # Issue #973: shard plan / expected grid (the legacy seed-temperature
+        # mapping), the amplifier guard, code-axis + transient relabel and
+        # merge, the tran<->op validation gate, and the two TC companions (the
+        # committed legacy ones regenerate byte for byte). No simulation, no PDK.
+        run: python3 sim/harness/test_boxtc_trim_klt.py
+
+      - name: trim-knob-jacobian klt-sim conversion self-test
+        # Issue #975: knob-axis shard plan / expected grid, params-echo relabel
+        # + merge, closed-loop verdict, the ported Jacobian analysis against
+        # the legacy record's own digest, the resized-amplifier body template.
+        # No simulation, no PDK.
+        run: python3 sim/harness/test_trim_knob_jacobian_klt.py
+
+      - name: closed-loop-offset klt-sim conversion self-test
+        # Issue #972: the committed bench carries the design amplifier's
+        # geometry and the legacy pass criteria; Vos-axis shard plan,
+        # relabel + merge, applied-offset check, record spec and the drift
+        # table against the superseded record. No simulation, no PDK.
+        run: python3 sim/harness/test_offset_klt.py
+
       - name: closed-loop-vref-mc klt-sim self-test
         # Issue #403: guards vref_mc_klt.py, the closed-loop-vref-mc fleet path.
         run: python3 sim/harness/test_vref_mc_klt.py
@@ -100,6 +155,53 @@ jobs:
       - name: PEX batch-request generator self-test
         # Issue #432: guards gen_pex_batch_requests.py (klt 0.8.x .lib-root fix).
         run: python3 sim/harness/test_gen_pex_batch_requests.py
+
+      - name: closed-loop-psrr attribution probe-deck generator self-test
+        # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
+        run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
+
+      - name: closed-loop-vref-mc seed-parity read-out generator self-test
+        # Issue #967: guards gen_readout_deck.py and binds the committed per-device
+        # read-outs under seed-parity/results/ to their frozen templates and records.
+        run: python3 sim/closed-loop-vref-mc/seed-parity/test_gen_readout_deck.py
+
+      - name: closed-loop-psrr sizing-screen generator self-test
+        # Issue #971: guards gen_screen.py -- amp cards off the netlist only in
+        # their named sizes, deck grammar and ids, the committed decks,
+        # requests and per-deck results (no simulation, no PDK).
+        run: python3 sim/closed-loop-psrr/screen/test_gen_screen.py
+
+      - name: Install pinned loom-daemon for the Guide suites
+        # Issue #797: the receipt suite's guard-hook assertions (Guide Steps 3
+        # and 5) call loom-daemon; without it 2 of 109 fail. Pinned release,
+        # sha256 checked, installed into the runner's temp dir only.
+        run: |
+          v=0.20.59
+          want=b4ce4f6d5f56f9bda7b8ec28cb80bd70f23be6f4171e67facf5f47c4dca038ff
+          mkdir -p "$RUNNER_TEMP/loom-bin"
+          curl -fsSL -o "$RUNNER_TEMP/loom-bin/loom-daemon" \
+            "https://github.com/2AMLogic/loom/releases/download/v$v/loom-daemon-x86_64-unknown-linux-gnu"
+          echo "$want  $RUNNER_TEMP/loom-bin/loom-daemon" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/loom-bin/loom-daemon"
+          "$RUNNER_TEMP/loom-bin/loom-daemon" --version
+          echo "$RUNNER_TEMP/loom-bin" >> "$GITHUB_PATH"
+
+      - name: Pinned Guide shell suites pass
+        # Issue #797: .loom/resync-ignore declares these suites must pass on
+        # every checkout; it is the single source of the list. An empty
+        # selection, a missing file or a nonzero exit fails the step.
+        run: |
+          mapfile -t suites < <(sed -n 's|^\(scripts/tests/test-guide-[A-Za-z0-9._-]*\.sh\)$|.loom/\1|p' .loom/resync-ignore)
+          if [ "${#suites[@]}" -eq 0 ]; then
+            echo "no active scripts/tests/test-guide-*.sh pins in .loom/resync-ignore" >&2
+            exit 1
+          fi
+          for s in "${suites[@]}"; do
+            echo "::group::$s"
+            [ -f "$s" ] || { echo "missing pinned suite $s" >&2; exit 1; }
+            bash "$s" || { echo "FAILED: $s" >&2; exit 1; }
+            echo "::endgroup::"
+          done
 
       - name: Self-test wiring guard self-test
         # Issue #444: hermetic temp-git-repo cases for the guard below.
@@ -118,7 +220,64 @@ jobs:
       - name: Evidence formats and freshness
         # --require-append-only: fail loudly rather than silently skipping if
         # the merge base stops resolving (a skipped check reads as a pass).
-        run: python3 .github/scripts/check_evidence_formats.py --require-append-only
+        # Merge queue (issue #614): on merge_group runs the comparison base
+        # is the trial-merge base_sha from the event payload — github.base_ref
+        # is empty there, so the origin/main default would diff against the
+        # live tip instead of the queued base. An absent/empty base_sha fails
+        # explicitly, never falls through to the default. pull_request/push
+        # runs are unchanged: the if never fires and BASE_REF stays origin/main.
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          BASE_REF=origin/main
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            if [ -z "$MG_BASE_SHA" ]; then
+              echo "merge_group run without base_sha — refusing to guess the append-only comparison base" >&2
+              exit 1
+            fi
+            BASE_REF=$MG_BASE_SHA
+          fi
+          python3 .github/scripts/check_evidence_formats.py --require-append-only --base-ref "$BASE_REF"
+
+      - name: Report-regression checker self-test
+        # Issue #594: the guard that stops a fresh, well-formed re-mint whose
+        # outcome is much worse than the report it replaces (PR #591 moved the
+        # core LVS error_count 4 → 1022 with every checker green) from passing.
+        # Hermetic two-commit temp-git-repo cases: the #591 shape fails,
+        # improvement/equal pass, exact waiver passes, stale/missing/extra
+        # waiver values fail, new/unparseable/deleted reports are loud.
+        run: python3 .github/scripts/test_check_report_regression.py
+
+      - name: DRC/LVS report regression against merge base
+        # Issue #594: each bandgap_* lvs/drc report a PR modifies is compared
+        # against its own merge-base revision; any worsened headline count
+        # fails unless waived (layout/report-regression-waivers.json, which
+        # self-expires). --require-regression-base mirrors
+        # --require-append-only: this job's checkout is fetch-depth: 0, so an
+        # unresolvable merge base is a failure, never a skip-as-pass.
+        # Merge queue (issue #614): same base selection as the append-only
+        # gate above — merge_group.base_sha on merge_group runs, origin/main
+        # otherwise, explicit failure on an absent/empty base_sha.
+        env:
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          BASE_REF=origin/main
+          if [ "$GITHUB_EVENT_NAME" = merge_group ]; then
+            if [ -z "$MG_BASE_SHA" ]; then
+              echo "merge_group run without base_sha — refusing to guess the regression comparison base" >&2
+              exit 1
+            fi
+            BASE_REF=$MG_BASE_SHA
+          fi
+          python3 .github/scripts/check_report_regression.py --require-regression-base --base-ref "$BASE_REF"
+
+      - name: LVS tolerance-scope checker self-test
+        run: python3 .github/scripts/test_check_lvs_tolerance_scope.py
+
+      - name: LVS tolerance absorbs folded resistors only
+        # Record 0018: klt's parameter_tolerance is compare-wide, so the
+        # scope is enforced on the reports' device.parameter_tolerated findings.
+        run: python3 .github/scripts/check_lvs_tolerance_scope.py
 
       - name: Characterization-report dependency checker self-test
         # Issue #315: hermetic defect injection (changed DUT, newer record,
@@ -142,6 +301,23 @@ jobs:
         # only; never runs xschem and never refreshes the attestation.
         run: python3 .github/scripts/check_design_source_dependencies.py
 
+      - name: Characterization spot-check figures
+        run: python3 measurements/lib/test_spotcheck_common.py
+
+      - name: Spot-check output-block checker self-test
+        # Issue #516: hermetic defect injection (drifted block digit, missing
+        # section/fence, unclosed fence, non-zero spotcheck exit, CRLF and
+        # decoy fences, skipped scriptless report).
+        run: python3 .github/scripts/test_check_spotcheck_outputs.py
+
+      - name: Characterization spot-check blocks match live output
+        # Issue #516: every measurements/*-characterization-report with a
+        # spotcheck.py must have its README's committed "Reproducing the
+        # spot-check" block re-derived by running that script (stdlib CSV
+        # re-reads, no simulator). Re-derives committed evidence only;
+        # never mints or rewrites it.
+        run: python3 .github/scripts/check_spotcheck_outputs.py
+
   signoff-manifest:
     # Re-derives the block's T1 verdict of record (issue #226): re-runs
     # `klt signoff --manifest` over the committed block manifest and requires
@@ -164,13 +340,17 @@ jobs:
           python-version: '3.14'
 
       - name: Install pinned klt
-        # Pinned to the exact PyPI release whose bundled design-evidence-tiers
-        # checklist the committed verdict was graded against. Bump the version
-        # => re-run klt signoff and commit the new *.signoff.json in the same
-        # PR, or this job fails. Keep the PyPI form: a git build reports a dev
-        # version that no longer satisfies an exact pin (klayout-tools#2823).
+        # Pinned to the exact PyPI release that is the repo's evidence
+        # standard (spec/decision-records/0018, superseding DR-0016): every
+        # layout report and the signoff verdict are minted under it, and its
+        # bundled design-evidence-tiers checklist is the one the committed
+        # verdict was graded against. Bump the version => re-mint every
+        # affected report, re-run klt signoff and commit the new
+        # *.signoff.json in the same PR, or this job fails. Keep the PyPI
+        # form: a git build reports a dev version that no longer satisfies an
+        # exact pin (klayout-tools#2823).
         run: |
-          python3 -m pip install "klayout-tools==0.8.0"
+          python3 -m pip install "klayout-tools==0.10.9"
           klt --version
 
       - name: Signoff checker self-test
@@ -181,3 +361,6 @@ jobs:
 
       - name: Signoff manifest freshness and verdict of record
         run: python3 .github/scripts/check_signoff_manifest.py
+
+      - name: SG13CMOS5L PNP contact geometry
+        run: python3 layout/test_sg13cmos5l_pnp_contacts.py

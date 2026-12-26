@@ -1,0 +1,558 @@
+{
+  "samples": "20261224-210638-ba3631ae-yield-samples.json",
+  "limits": "20261224-210638-ba3631ae-yield-limits.json",
+  "source": {
+    "kind": "sample-set",
+    "netlist": null,
+    "monte_carlo": null,
+    "provenance": null,
+    "sample_count": 5994,
+    "native": {
+      "module": "klt_yield_native",
+      "version": "0.1.0"
+    }
+  },
+  "schema_version": 1,
+  "confidence": 0.95,
+  "target_ci_halfwidth": 0.01,
+  "min_samples": 2,
+  "status": "insufficient_evidence",
+  "measurement_count": 5,
+  "measurements": [
+    {
+      "name": "nominal",
+      "unit": "V",
+      "n": 1200,
+      "errored": 0,
+      "failed_unmeasurable": 0,
+      "censored": 0,
+      "inconclusive": 0,
+      "limits": {
+        "min": 0.882,
+        "max": 1.218,
+        "target_sigma": 3.0,
+        "min_converged_samples": 1200
+      },
+      "source_corners": [],
+      "distribution": {
+        "model": "normal",
+        "mean": 1.0503001120000008,
+        "stddev": 0.030835189565915234,
+        "min": 0.9522304,
+        "max": 1.162433,
+        "median": 1.0495165,
+        "skewness": 0.14277676354123503,
+        "excess_kurtosis": 0.2661976779718844,
+        "normality": {
+          "test": "anderson-darling",
+          "statistic": 0.5067198800642173,
+          "critical_value": 0.787,
+          "significance": 0.05,
+          "verdict": "consistent"
+        }
+      },
+      "yield": {
+        "empirical": {
+          "method": "clopper-pearson",
+          "estimate": 1.0,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9969306538918998,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "normal": {
+          "method": "normal-delta",
+          "estimate": 0.9999999490785978,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9999998866917241,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "variance_reduced": null
+      },
+      "capability": {
+        "cp": 1.8161068826994198,
+        "cpk": 1.8128626239566685,
+        "cpk_confidence_interval": {
+          "low": 1.7378931034983125,
+          "high": 1.8878321444150246
+        },
+        "sigma_to_spec": 5.438587871870006,
+        "sigma_to_spec_confidence_interval": {
+          "low": 5.213679310494937,
+          "high": 5.663496433245074
+        },
+        "limiting_side": "upper"
+      },
+      "sample_size": {
+        "n": 1200,
+        "observed_ci_halfwidth": 0.0015346730540500841,
+        "target_ci_halfwidth": 0.01,
+        "required_n": 183,
+        "required_n_for_target": null,
+        "verdict": "sufficient",
+        "method": "clopper-pearson-zero-failures",
+        "variance_reduced": null
+      },
+      "negative_control": null,
+      "analytic_cross_check": null,
+      "sampling": {
+        "strategy": "plain_random",
+        "replicates": null,
+        "effective_sample_size": null
+      },
+      "sigma_target": {
+        "k": 3.0,
+        "sigma_to_spec": 5.438587871870006,
+        "lower_bound": 5.213679310494937,
+        "gate": "lower_bound",
+        "met": true
+      },
+      "converged_n": {
+        "n_requested": 1200,
+        "n_converged": 1200,
+        "min_converged_samples": 1200,
+        "verdict": "sufficient"
+      },
+      "status": "pass",
+      "warnings": [
+        "measurement 'nominal': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.6931% at 95% confidence, N = 1200\" is the honest statement, not \"100% yield\""
+      ],
+      "spec_row": "output-reference-untrimmed"
+    },
+    {
+      "name": "bcs_n40",
+      "unit": "V",
+      "n": 1200,
+      "errored": 0,
+      "failed_unmeasurable": 0,
+      "censored": 0,
+      "inconclusive": 0,
+      "limits": {
+        "min": 0.882,
+        "max": 1.218,
+        "target_sigma": 3.0,
+        "min_converged_samples": 1200
+      },
+      "source_corners": [],
+      "distribution": {
+        "model": "normal",
+        "mean": 1.0490642884999986,
+        "stddev": 0.02677310384420426,
+        "min": 0.9628333,
+        "max": 1.145905,
+        "median": 1.048516,
+        "skewness": 0.15559503761950935,
+        "excess_kurtosis": 0.31200626081391203,
+        "normality": {
+          "test": "anderson-darling",
+          "statistic": 0.6307233988530407,
+          "critical_value": 0.787,
+          "significance": 0.05,
+          "verdict": "consistent"
+        }
+      },
+      "yield": {
+        "empirical": {
+          "method": "clopper-pearson",
+          "estimate": 1.0,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9969306538918998,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "normal": {
+          "method": "normal-delta",
+          "estimate": 0.9999999996416165,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9999999990640557,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "variance_reduced": null
+      },
+      "capability": {
+        "cp": 2.091651394842763,
+        "cpk": 2.0800015004133083,
+        "cpk_confidence_interval": {
+          "low": 1.9946414047267464,
+          "high": 2.1653615960998702
+        },
+        "sigma_to_spec": 6.240004501239925,
+        "sigma_to_spec_confidence_interval": {
+          "low": 5.98392421418024,
+          "high": 6.49608478829961
+        },
+        "limiting_side": "lower"
+      },
+      "sample_size": {
+        "n": 1200,
+        "observed_ci_halfwidth": 0.0015346730540500841,
+        "target_ci_halfwidth": 0.01,
+        "required_n": 183,
+        "required_n_for_target": null,
+        "verdict": "sufficient",
+        "method": "clopper-pearson-zero-failures",
+        "variance_reduced": null
+      },
+      "negative_control": null,
+      "analytic_cross_check": null,
+      "sampling": {
+        "strategy": "plain_random",
+        "replicates": null,
+        "effective_sample_size": null
+      },
+      "sigma_target": {
+        "k": 3.0,
+        "sigma_to_spec": 6.240004501239925,
+        "lower_bound": 5.98392421418024,
+        "gate": "lower_bound",
+        "met": true
+      },
+      "converged_n": {
+        "n_requested": 1200,
+        "n_converged": 1200,
+        "min_converged_samples": 1200,
+        "verdict": "sufficient"
+      },
+      "status": "pass",
+      "warnings": [
+        "measurement 'bcs_n40': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.6931% at 95% confidence, N = 1200\" is the honest statement, not \"100% yield\""
+      ],
+      "spec_row": "output-reference-untrimmed"
+    },
+    {
+      "name": "bcs_125",
+      "unit": "V",
+      "n": 1195,
+      "errored": 5,
+      "failed_unmeasurable": 0,
+      "censored": 0,
+      "inconclusive": 0,
+      "limits": {
+        "min": 0.882,
+        "max": 1.218,
+        "target_sigma": 3.0,
+        "min_converged_samples": 1200
+      },
+      "source_corners": [],
+      "distribution": {
+        "model": "normal",
+        "mean": 1.0450965466108786,
+        "stddev": 0.03798406028501546,
+        "min": 0.9289886,
+        "max": 1.185361,
+        "median": 1.044435,
+        "skewness": 0.12016833232888058,
+        "excess_kurtosis": 0.21418959228032497,
+        "normality": {
+          "test": "anderson-darling",
+          "statistic": 0.3587995699467825,
+          "critical_value": 0.787,
+          "significance": 0.05,
+          "verdict": "consistent"
+        }
+      },
+      "yield": {
+        "empirical": {
+          "method": "clopper-pearson",
+          "estimate": 1.0,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9969178312511902,
+            "high": 1.0
+          },
+          "n": 1195
+        },
+        "normal": {
+          "method": "normal-delta",
+          "estimate": 0.999988561664666,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9999793170912838,
+            "high": 0.9999978062380481
+          },
+          "n": 1195
+        },
+        "variance_reduced": null
+      },
+      "capability": {
+        "cp": 1.4743026306245555,
+        "cpk": 1.4312718316321353,
+        "cpk_confidence_interval": {
+          "low": 1.3708353899971957,
+          "high": 1.491708273267075
+        },
+        "sigma_to_spec": 4.293815494896406,
+        "sigma_to_spec_confidence_interval": {
+          "low": 4.112506169991587,
+          "high": 4.475124819801225
+        },
+        "limiting_side": "lower"
+      },
+      "sample_size": {
+        "n": 1195,
+        "observed_ci_halfwidth": 0.0015410843744049219,
+        "target_ci_halfwidth": 0.01,
+        "required_n": 183,
+        "required_n_for_target": null,
+        "verdict": "sufficient",
+        "method": "clopper-pearson-zero-failures",
+        "variance_reduced": null
+      },
+      "negative_control": null,
+      "analytic_cross_check": null,
+      "sampling": {
+        "strategy": "plain_random",
+        "replicates": null,
+        "effective_sample_size": null
+      },
+      "sigma_target": {
+        "k": 3.0,
+        "sigma_to_spec": 4.293815494896406,
+        "lower_bound": 4.112506169991587,
+        "gate": "lower_bound",
+        "met": true
+      },
+      "converged_n": {
+        "n_requested": 1200,
+        "n_converged": 1195,
+        "min_converged_samples": 1200,
+        "verdict": "insufficient"
+      },
+      "status": "insufficient_evidence",
+      "warnings": [
+        "measurement 'bcs_125': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.6918% at 95% confidence, N = 1195\" is the honest statement, not \"100% yield\"",
+        "measurement 'bcs_125': 5 sample(s) produced no usable value and were excluded from every statistic below",
+        "measurement 'bcs_125': 5 of the 1200 sample(s) drawn (0.4%) produced no usable value, so the empirical yield reported here is conditional on the 1195 sample(s) that produced one -- it is not the fraction of the whole draw that met spec. If a missing value is itself a failure for this measurement (an extraction only defined in-regime, a search that reports no operating point in range, a `.meas` that does not trigger), then counting every errored sample as a failure puts the yield over the whole draw at 0.995833, and the estimate reported here is an upper bound; see docs/cli/yield.md#errored-samples-and-conditional-yield",
+        "measurement 'bcs_125': only 1195 of 1200 sample(s) converged, below min_converged_samples 1200 -- insufficient evidence"
+      ],
+      "spec_row": "output-reference-untrimmed"
+    },
+    {
+      "name": "wcs_n40",
+      "unit": "V",
+      "n": 1200,
+      "errored": 0,
+      "failed_unmeasurable": 0,
+      "censored": 0,
+      "inconclusive": 0,
+      "limits": {
+        "min": 0.882,
+        "max": 1.218,
+        "target_sigma": 3.0,
+        "min_converged_samples": 1200
+      },
+      "source_corners": [],
+      "distribution": {
+        "model": "normal",
+        "mean": 1.0516060971666676,
+        "stddev": 0.026405881635303458,
+        "min": 0.9659221,
+        "max": 1.147056,
+        "median": 1.0509555,
+        "skewness": 0.15244744685131287,
+        "excess_kurtosis": 0.3062817182054376,
+        "normality": {
+          "test": "anderson-darling",
+          "statistic": 0.6339214338298413,
+          "critical_value": 0.787,
+          "significance": 0.05,
+          "verdict": "consistent"
+        }
+      },
+      "yield": {
+        "empirical": {
+          "method": "clopper-pearson",
+          "estimate": 1.0,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9969306538918998,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "normal": {
+          "method": "normal-delta",
+          "estimate": 0.9999999997857225,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9999999994318017,
+            "high": 1.0
+          },
+          "n": 1200
+        },
+        "variance_reduced": null
+      },
+      "capability": {
+        "cp": 2.1207396432895673,
+        "cpk": 2.100465155597144,
+        "cpk_confidence_interval": {
+          "low": 2.0143060681941787,
+          "high": 2.186624243000109
+        },
+        "sigma_to_spec": 6.301395466791432,
+        "sigma_to_spec_confidence_interval": {
+          "low": 6.042918204582536,
+          "high": 6.559872729000327
+        },
+        "limiting_side": "upper"
+      },
+      "sample_size": {
+        "n": 1200,
+        "observed_ci_halfwidth": 0.0015346730540500841,
+        "target_ci_halfwidth": 0.01,
+        "required_n": 183,
+        "required_n_for_target": null,
+        "verdict": "sufficient",
+        "method": "clopper-pearson-zero-failures",
+        "variance_reduced": null
+      },
+      "negative_control": null,
+      "analytic_cross_check": null,
+      "sampling": {
+        "strategy": "plain_random",
+        "replicates": null,
+        "effective_sample_size": null
+      },
+      "sigma_target": {
+        "k": 3.0,
+        "sigma_to_spec": 6.301395466791432,
+        "lower_bound": 6.042918204582536,
+        "gate": "lower_bound",
+        "met": true
+      },
+      "converged_n": {
+        "n_requested": 1200,
+        "n_converged": 1200,
+        "min_converged_samples": 1200,
+        "verdict": "sufficient"
+      },
+      "status": "pass",
+      "warnings": [
+        "measurement 'wcs_n40': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.6931% at 95% confidence, N = 1200\" is the honest statement, not \"100% yield\""
+      ],
+      "spec_row": "output-reference-untrimmed"
+    },
+    {
+      "name": "wcs_125",
+      "unit": "V",
+      "n": 1199,
+      "errored": 1,
+      "failed_unmeasurable": 0,
+      "censored": 0,
+      "inconclusive": 0,
+      "limits": {
+        "min": 0.882,
+        "max": 1.218,
+        "target_sigma": 3.0,
+        "min_converged_samples": 1200
+      },
+      "source_corners": [],
+      "distribution": {
+        "model": "normal",
+        "mean": 1.0510892646371992,
+        "stddev": 0.0375157982873495,
+        "min": 0.940608,
+        "max": 1.18927,
+        "median": 1.05044,
+        "skewness": 0.12271079867272722,
+        "excess_kurtosis": 0.20640206921872295,
+        "normality": {
+          "test": "anderson-darling",
+          "statistic": 0.33249729162274794,
+          "critical_value": 0.787,
+          "significance": 0.05,
+          "verdict": "consistent"
+        }
+      },
+      "yield": {
+        "empirical": {
+          "method": "clopper-pearson",
+          "estimate": 1.0,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9969280979061541,
+            "high": 1.0
+          },
+          "n": 1199
+        },
+        "normal": {
+          "method": "normal-delta",
+          "estimate": 0.9999924027909226,
+          "confidence": 0.95,
+          "confidence_interval": {
+            "low": 0.9999860308427725,
+            "high": 0.9999987747390727
+          },
+          "n": 1199
+        },
+        "variance_reduced": null
+      },
+      "capability": {
+        "cp": 1.492704475353879,
+        "cpk": 1.4830262003610695,
+        "cpk_confidence_interval": {
+          "low": 1.4207189945697347,
+          "high": 1.5453334061524042
+        },
+        "sigma_to_spec": 4.449078601083208,
+        "sigma_to_spec_confidence_interval": {
+          "low": 4.262156983709204,
+          "high": 4.636000218457212
+        },
+        "limiting_side": "upper"
+      },
+      "sample_size": {
+        "n": 1199,
+        "observed_ci_halfwidth": 0.0015359510469229454,
+        "target_ci_halfwidth": 0.01,
+        "required_n": 183,
+        "required_n_for_target": null,
+        "verdict": "sufficient",
+        "method": "clopper-pearson-zero-failures",
+        "variance_reduced": null
+      },
+      "negative_control": null,
+      "analytic_cross_check": null,
+      "sampling": {
+        "strategy": "plain_random",
+        "replicates": null,
+        "effective_sample_size": null
+      },
+      "sigma_target": {
+        "k": 3.0,
+        "sigma_to_spec": 4.449078601083208,
+        "lower_bound": 4.262156983709204,
+        "gate": "lower_bound",
+        "met": true
+      },
+      "converged_n": {
+        "n_requested": 1200,
+        "n_converged": 1199,
+        "min_converged_samples": 1200,
+        "verdict": "insufficient"
+      },
+      "status": "insufficient_evidence",
+      "warnings": [
+        "measurement 'wcs_125': no sample fell outside the limits, so the empirical yield is bounded only from below -- \"at least 99.6928% at 95% confidence, N = 1199\" is the honest statement, not \"100% yield\"",
+        "measurement 'wcs_125': 1 sample(s) produced no usable value and were excluded from every statistic below",
+        "measurement 'wcs_125': 1 of the 1200 sample(s) drawn (0.1%) produced no usable value, so the empirical yield reported here is conditional on the 1199 sample(s) that produced one -- it is not the fraction of the whole draw that met spec. If a missing value is itself a failure for this measurement (an extraction only defined in-regime, a search that reports no operating point in range, a `.meas` that does not trigger), then counting every errored sample as a failure puts the yield over the whole draw at 0.999167, and the estimate reported here is an upper bound; see docs/cli/yield.md#errored-samples-and-conditional-yield",
+        "measurement 'wcs_125': only 1199 of 1200 sample(s) converged, below min_converged_samples 1200 -- insufficient evidence"
+      ],
+      "spec_row": "output-reference-untrimmed"
+    }
+  ],
+  "warnings": [
+    "no measurement declared a negative_control -- this campaign has no seeded, known-bad variant demonstrating that the statistics above can actually detect a degraded design; see docs/cli/yield.md#negative-control",
+    "at least one measurement excluded errored samples from its denominator, so its empirical yield is conditional on the samples that produced a value rather than over the whole draw -- see that measurement's own warnings, and docs/cli/yield.md#errored-samples-and-conditional-yield"
+  ]
+}

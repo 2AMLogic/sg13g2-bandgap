@@ -43,10 +43,9 @@ Three things the translation is not allowed to fudge, because
    every local `.include`/`.lib` into the snapshot, recursively, so the
    committed artifact is the full deck that ran.
 
-3. **No absolute host paths in committed evidence.** The same
-   `inline_deck` rewrites any surviving path under `$PDK_ROOT` to a
-   `${PDK_ROOT}`-relative form, the convention `sim/env.sh` already
-   establishes, so a record does not pin one machine's directory layout.
+3. **PDK references in snapshots are portable.** The same
+   `inline_deck` rewrites PDK model paths on `.include`, `.lib` and
+   `pre_osdi` cards to the `${PDK_ROOT}`-relative form used by `sim/env.sh`.
    (`klt sim`'s own report does this for its `environment.models_lib` field
    too -- klayout-tools #1261/#1274, the same concern.)
 
@@ -68,6 +67,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_store as es  # noqa: E402
@@ -82,6 +82,10 @@ PDK_ROOT_PLACEHOLDER = "${PDK_ROOT}"
 
 _INCLUDE_RE = re.compile(r'^\s*\.include\s+"?([^"\s]+)"?\s*$', re.IGNORECASE)
 _LIB_RE = re.compile(r'^\s*\.lib\s+"?([^"\s]+)"?(?:\s+(\S+))?\s*$', re.IGNORECASE)
+_PRE_OSDI_RE = re.compile(
+    r"""^\s*pre_osdi\s+(?:"([^"]+)"|'([^']+)'|([^\s"']+))(?=\s|$)""", re.IGNORECASE
+)
+_PDK_PLACEHOLDER_RE = re.compile(r"^\$(\{PDK_ROOT\}|PDK_ROOT)(/|$)")
 _SECTION_RE = r'^\s*\.lib\s+{section}\s*$'
 _ENDL_RE = r'^\s*\.endl(\s+{section})?\s*$'
 
@@ -130,7 +134,7 @@ def _is_pdk_ref(raw_path: str, target: Path | None, pdk_root: str | None) -> boo
     * a path that resolves under the configured `pdk_root` (the form `klt`
       and `fixup_batch_report.py` emit after repointing `/opt/pdk`).
     """
-    if re.match(r"^\$(\{PDK_ROOT\}|PDK_ROOT)(/|$)", raw_path):
+    if _PDK_PLACEHOLDER_RE.match(raw_path):
         return True
     return bool(
         pdk_root and target and str(target).startswith(os.path.abspath(pdk_root) + os.sep)
@@ -175,6 +179,9 @@ def inline_deck(
     that is missing, unreadable or part of an include cycle raises
     `SystemExit` naming the deck/include chain (issue #333): a snapshot with
     an unresolved local dependency would silently weaken the D2 freshness check.
+
+    A `pre_osdi` card loads a binary model. Its path is made PDK-relative
+    when it resolves under `pdk_root`. External overrides pass through verbatim.
     """
     if not _seen:
         _seen = (deck_path.resolve(),)
@@ -196,6 +203,20 @@ def _process_lines(
         )
     out: list[str] = []
     for raw in lines:
+        osdi = _PRE_OSDI_RE.match(raw)
+        if osdi:
+            # Each alternative captures just the path, leaving the surrounding card intact.
+            start, end = osdi.span(osdi.lastindex)
+            path = raw[start:end]
+            if pdk_root and not _PDK_PLACEHOLDER_RE.match(path):
+                root = Path(pdk_root).resolve()
+                target = (base / path).resolve()
+                if target.is_relative_to(root):
+                    relative = target.relative_to(root)
+                    raw = f"{raw[:start]}{PDK_ROOT_PLACEHOLDER}/{relative}{raw[end:]}"
+            out.append(raw)
+            continue
+
         inc = _INCLUDE_RE.match(raw)
         lib = None if inc else _LIB_RE.match(raw)
         target: Path | None = None
@@ -311,6 +332,28 @@ def corner_passed(corner: dict, required: list[str]) -> bool:
     return all(got.get(name) is not None for name in required)
 
 
+def _cell(value: object) -> str:
+    """One measurement cell: six significant figures, or the value verbatim.
+
+    Every measurement a `klt sim` report carries is numeric, and six
+    significant figures is this repo's committed-record convention for all of
+    them. An enricher may also derive a *categorical* column, which has no
+    such rendering: `sim/startup-time-to-release`'s `release_time_us` is a
+    checkpoint in microseconds **or** the string `NOT_RELEASED`, and its
+    `checkpoint_verdicts` is a `<N>u:<PASS|FAIL|MISSING>` trajectory -- both
+    spellings the legacy `run_pvt_sweep.sh` CSV already used, so a reader
+    comparing the two records sees the same vocabulary. A non-numeric value is
+    written as its own text rather than crashing the mint (issue #468).
+    """
+    if value is None:
+        return ""
+    if isinstance(value, bool):  # a bool is an int in Python; it is not a measurement
+        return str(value)
+    if isinstance(value, (int, float)):
+        return f"{value:.6e}"
+    return str(value)
+
+
 def build_csv(report: dict, spec: dict, names: list[str]) -> tuple[list[dict], int]:
     extra = spec.get("extra_columns") or {}
     rows: list[dict] = []
@@ -328,8 +371,7 @@ def build_csv(report: dict, spec: dict, names: list[str]) -> tuple[list[dict], i
         }
         got = {m["name"]: m.get("value") for m in corner.get("measurements", [])}
         for name in names:
-            value = got.get(name)
-            row[name] = "" if value is None else f"{value:.6e}"
+            row[name] = _cell(got.get(name))
         rows.append(row)
     return rows, passed
 
@@ -379,7 +421,7 @@ def build_md(
     lines = [f"# Record {rid}", ""]
     for field in ("Experiment", "Claim"):
         lines.append(f"- **{field}**: {spec[field]}")
-    for field in ("Devices", "Netlist provenance"):
+    for field in ("Variant", "Devices", "Netlist provenance", "Nodeset seed provenance"):
         if spec.get(field):
             lines.append(f"- **{field}**: {spec[field]}")
     lines.append(f"- **PDK**: {spec['PDK']}")
@@ -416,6 +458,11 @@ def build_md(
         lines.append(f"  - Per-point generated netlists: `netlist-snapshots/{rid}/`")
         lines.append(f"  - Per-point raw ngspice logs: `corners/{rid}/`")
     lines.append(f"  - Parsed CSV: `records/{rid}.csv`")
+    lines.append(
+        f"  - Committed `klt sim` report: `records/{rid}-report.json` (the run's own"
+        " response document, host paths scrubbed; the citable envelope for a"
+        " `klt signoff` item-5 style citation, issue #629)"
+    )
     for link in spec.get("extra_links") or []:
         lines.append(f"  - {link}")
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -476,6 +523,10 @@ def emit(
     extraction: list[dict] | None = None,
     expected_grid: list[str] | None = None,
     store: es.Store | None = None,
+    report_path: Path | None = None,
+    draws_csv: Path | None = None,
+    companions: dict[str, bytes] | None = None,
+    check_snapshots: Callable[[dict[str, str]], object] | None = None,
 ) -> tuple[int, int]:
     """Validate a report and publish it as a stored record (issue #379).
 
@@ -516,6 +567,8 @@ def emit(
     records_out = experiment / "records"
     csv_out = records_out / f"{rid}.csv"
     md_out = records_out / f"{rid}.md"
+    report_out = records_out / f"{rid}-report.json"
+    draws_out = records_out / f"{rid}-draws.csv"
     try:
         manifest_out = es.manifest_path(repo_root, experiment.name, rid)
     except es.StoreError as exc:
@@ -534,7 +587,30 @@ def emit(
             f"klt_sim_evidence.py: corner ids are not unique after normalisation: {dupes}"
             " (their logs and snapshots would overwrite each other)"
         )
-    _reject_existing(rid, (csv_out, md_out, manifest_out))
+    companions = companions or {}
+    for suffix in companions:
+        validate_record_id(suffix, what="companion suffix")
+    _reject_existing(rid, (csv_out, md_out, manifest_out, report_out, draws_out,
+                           *(records_out / f"{rid}-{s}.csv" for s in companions)))
+
+    draws_bytes: bytes | None = None
+    if draws_csv is not None:
+        if not _readable(draws_csv):
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is missing or unreadable"
+                " -- refusing to publish an incomplete Monte Carlo record"
+            )
+        try:
+            draws_bytes = draws_csv.read_bytes()
+        except OSError as exc:
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is unreadable: {exc}"
+            ) from None
+        if not draws_bytes:
+            raise SystemExit(
+                f"klt_sim_evidence.py: per-draw CSV {draws_csv} is empty"
+                " -- refusing to publish an incomplete Monte Carlo record"
+            )
 
     logs: dict[str, Path] = {}
     snapshots: dict[str, str] = {}
@@ -560,13 +636,27 @@ def emit(
         except SystemExit as exc:
             raise SystemExit(f"{exc} [corner {cid}, deck {deck}]") from None
 
+    if check_snapshots is not None:
+        # The adapter's own gate, on the exact texts that will be stored.
+        check_snapshots(snapshots)
+
     if dry_run:
+        draws_note = f", {records_out}/{rid}-draws.csv" if draws_bytes is not None else ""
         print(
             f"would store {len(logs)} log(s) + {len(snapshots)} netlist snapshot(s), then write"
-            f" {records_out}/{rid}.{{md,csv}} and {manifest_out}"
+            f" {records_out}/{rid}.{{md,csv,report.json}}{draws_note} and {manifest_out}"
         )
         print(f"  {passed}/{total} PASS; measurement columns: {', '.join(names)}")
         return passed, total
+
+    report_json = json.dumps(
+        sanitize_report_strings(
+            report,
+            report_replacements(report_path, pdk_root) if report_path else [],
+        ),
+        indent=2,
+        sort_keys=False,
+    ) + "\n"
 
     _publish(
         experiment,
@@ -581,11 +671,54 @@ def emit(
         ),
         store or es.Store(),
         recheck=(lambda: xb.verify_captured(extraction, repo_root)) if extraction else None,
+        report_json=report_json,
+        draws_bytes=draws_bytes,
+        companions=companions,
     )
     return passed, total
 
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]*$")
+
+
+def sanitize_report_strings(node, replacements: list[tuple[str, str]]):
+    """Replace absolute host-path prefixes in a report's string values.
+
+    The committed `klt sim` report (issue #629, T1 item 5's citable envelope)
+    carries the corners' `artifacts` paths, the engine binary path and other
+    scratch locations that live under the run's WORK directory or the host's
+    PDK root. Committed evidence pins no machine's directory layout -- the
+    same discipline :func:`inline_deck` applies to netlist snapshots, and
+    `klt sim` itself applies to `environment.models_lib`
+    (klayout-tools #1261/#1274). Only exact string values are rewritten;
+    keys and numbers are untouched, and a path that matches no replacement
+    survives verbatim.
+    """
+    if isinstance(node, dict):
+        return {k: sanitize_report_strings(v, replacements) for k, v in node.items()}
+    if isinstance(node, list):
+        return [sanitize_report_strings(v, replacements) for v in node]
+    if isinstance(node, str):
+        for prefix, placeholder in replacements:
+            if prefix and node.startswith(prefix):
+                return placeholder + node[len(prefix):]
+        return node
+    return node
+
+
+def report_replacements(report_path: Path, pdk_root: str | None) -> list[tuple[str, str]]:
+    """The (prefix, placeholder) pairs for :func:`sanitize_report_strings`:
+    the run's WORK directory, then the PDK root (the `${PDK_ROOT}` convention
+    `sim/env.sh` establishes), then the home directory as a belt."""
+    pairs: list[tuple[str, str]] = []
+    work = report_path.resolve().parent
+    pairs.append((str(work), "<work>"))
+    if pdk_root:
+        pairs.append((str(Path(pdk_root).resolve()), "${PDK_ROOT}"))
+    home = os.environ.get("HOME")
+    if home:
+        pairs.append((home, "<home>"))
+    return pairs
 
 
 def validate_record_id(value: str, *, what: str = "record id") -> None:
@@ -641,6 +774,9 @@ def _publish(
     store: es.Store,
     *,
     recheck=None,
+    report_json: str | None = None,
+    draws_bytes: bytes | None = None,
+    companions: dict[str, bytes] | None = None,
 ) -> None:
     """Store the raw outputs, then publish manifest + record without overwriting.
 
@@ -653,10 +789,20 @@ def _publish(
     the CSV. Any failure removes only what this call created; a failed put
     leaves the staged bytes in the scratch tree (they are git-ignored) and
     nothing under `sim/` or `manifests/`.
+
+    ``report_json`` (issue #629): the run's own report, host paths scrubbed,
+    committed beside the record as ``records/<rid>-report.json`` -- the
+    citable ``klt sim`` envelope for T1 item 5. ``draws_bytes`` (issue #874):
+    the Monte Carlo per-draw companion, committed exclusively beside the record
+    as ``records/<rid>-draws.csv``. Both are installed just before the CSV so
+    the commit marker stays last. ``companions`` (issue #973): derived
+    ``records/<rid>-<suffix>.csv`` files, installed the same way.
     """
     records_out = experiment / "records"
     csv_out = records_out / f"{rid}.csv"
     md_out = records_out / f"{rid}.md"
+    report_out = records_out / f"{rid}-report.json"
+    draws_out = records_out / f"{rid}-draws.csv"
     manifest_out = es.manifest_path(repo_root, experiment.name, rid)
     manifest_rel = manifest_out.relative_to(repo_root).as_posix()
     prefix = f"sim/{experiment.name}"
@@ -681,7 +827,8 @@ def _publish(
     try:
         # The placeholder is ours alone now; anything else under this id is a
         # pre-existing partial record. Leave it untouched and back out.
-        _reject_existing(rid, (md_out, manifest_out))
+        extra_out = {records_out / f"{rid}-{s}.csv": data for s, data in (companions or {}).items()}
+        _reject_existing(rid, (md_out, manifest_out, report_out, draws_out, *extra_out))
         _rmtree_quiet(scratch)
         files: list[tuple[Path, str]] = []
         for sub, items in (("corners", logs), ("netlist-snapshots", snapshots)):
@@ -715,8 +862,20 @@ def _publish(
         es.install_manifest(manifest, manifest_out)
         installed.append(manifest_out)
         with open(md_out, "x", encoding="utf-8") as handle:
+            installed.append(md_out)
             handle.write(md_text)
-        installed.append(md_out)
+        if report_json is not None:
+            with open(report_out, "x", encoding="utf-8") as handle:
+                installed.append(report_out)
+                handle.write(report_json)
+        if draws_bytes is not None:
+            with open(draws_out, "xb") as handle:
+                installed.append(draws_out)
+                handle.write(draws_bytes)
+        for path, data in extra_out.items():
+            with open(path, "xb") as handle:
+                installed.append(path)
+                handle.write(data)
         os.replace(tmp_csv, csv_out)  # commit: the placeholder becomes the record
         reserved = False
     except BaseException as exc:
@@ -764,14 +923,27 @@ def main(argv: list[str] | None = None) -> int:
         help="expected-grid file (see merge_batch_shards.load_expected); overrides"
         " the grid a batch merge embedded in the report",
     )
+    parser.add_argument(
+        "--draws-csv",
+        metavar="CSV",
+        help="per-draw companion CSV to publish exclusively as records/<id>-draws.csv",
+    )
+    parser.add_argument(
+        "--allow-graded-fail",
+        action="store_true",
+        help="exit 0 after a completed publication even when points are graded FAIL"
+        " (publication errors still exit nonzero)",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
     report = json.loads(Path(args.report).read_text(encoding="utf-8"))
+    mbs.refresh_rollup(report)
     spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
     experiment = Path(args.experiment).resolve()
     repo_root = Path(__file__).resolve().parents[2]
     rid = args.record_id or record_id(repo_root)
+    draws_csv = Path(args.draws_csv) if args.draws_csv is not None else None
 
     extraction = None
     if args.extraction_sources:
@@ -789,9 +961,11 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=args.dry_run,
         extraction=extraction,
         expected_grid=mbs.load_expected(args.expected_grid) if args.expected_grid else None,
+        report_path=Path(args.report),
+        draws_csv=draws_csv,
     )
     print(f"klt_sim_evidence.py: {passed}/{total} PASS -> {experiment.name}/records/{rid}.md")
-    return 0 if passed == total else 1
+    return 0 if (passed == total or args.allow_graded_fail) else 1
 
 
 if __name__ == "__main__":

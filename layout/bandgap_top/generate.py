@@ -15,7 +15,10 @@ Run from the repo root::
 Output is byte-for-byte deterministic (GDSII header timestamps disabled via
 ``SaveLayoutOptions.gds2_write_timestamps = False``), so re-running leaves
 ``git diff`` empty (as long as the three leaf GDS files it reads are
-themselves unchanged).
+themselves unchanged). Since issue #588 the run also writes
+``leaf_inputs.json`` beside the GDS -- the sha256 of each leaf GDS read,
+re-derived by CI's freshness checker, so a top that no longer matches its
+own committed leaves cannot land green.
 
 Connectivity, one-to-one against ``design/netlist/bandgap_top.spice``'s own
 ``.subckt bandgap_top vdd vss vref`` line -- verified against that file's
@@ -72,12 +75,12 @@ them::
     row B (top, y = 49.9 .. 124.7)
         bandgap_core     (-5.4, 49.9)-(185.4, 124.7)
           | 17.5 um gap |
-        bandgap_startup  (202.9, 51.7)-(253.0, 102.2)
+        bandgap_startup  (202.9, 51.7)-(256.94, 102.2)
 
     routing channel (y = 34 .. 46) -- five Metal1 buses, no leaf geometry
 
-    row A (bottom, y = -1.6 .. 32.2)
-        bandgap_amp      (-10.8, -1.59)-(205.1, 32.175)
+    row A (bottom, y = -3.1 .. 32.2)
+        bandgap_amp      (-20.8, -3.09)-(220.1, 32.613)
 
 (Issue #272 widened row B: `bandgap_core` grew 137.5 -> 185.4 um when #229's
 255-unit trim ladder was laid out beside its device field, and
@@ -125,8 +128,8 @@ same argument plus one new global rule:
    only *leaf* geometry it can meet is its own cell's. That is exactly the
    property the old disjoint-x invariant bought, re-derived on (row, x)
    instead of x alone, and it is what keeps each leaf-internal crossing
-   checkable one net at a time (see the ``_riser_up``/``LANDING_UM``
-   comment below for those checks).
+   checkable one net at a time (see the crossing note above :func:`_riser_up`
+   and :func:`_route`'s per-net comments below).
 3. **Globally distinct riser columns.** What (1) and (2) do *not* give for
    free: risers from *both* rows coexist inside the channel, so two
    different nets' risers may no longer share a column anywhere in the
@@ -184,10 +187,10 @@ there.
 each leaf cell's own *internal* routing (unmodified, already committed
 before this issue) also uses Metal2 in places, and a new riser can still
 merge with one of those if its column happens to fall inside that leaf's
-own internal Metal2 footprint. See the ``_riser_up``/``LANDING_UM`` module
-comment below (just above that function) for the specific leaf-internal
-crossings this issue's own `klt extract` re-run found and how each was
-fixed -- `klt drc` alone cannot catch this class of bug (see that comment).
+own internal Metal2 footprint. See the leaf-internal Metal2 crossings
+comment above :func:`_riser_up` for why ``klt drc`` alone cannot catch this
+class of short (making ``klt extract`` necessary), and :func:`_route`'s
+per-net comments below for each net's current crossing-avoidance geometry.
 
 DRC verification (``klt drc --deck sg13g2``) and net-connectivity
 verification (``klt extract``, device-free net extraction -- not a
@@ -220,7 +223,11 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 import klayout.db as kdb  # noqa: E402
-from _klayout_builder_base import _assert_column_pitch, _shift  # noqa: E402
+from _klayout_builder_base import (  # noqa: E402
+    _assert_column_pitch,
+    _shift,
+    write_leaf_inputs_sidecar,
+)
 from common import (  # noqa: E402
     L_METAL1,
     L_METAL2,
@@ -278,9 +285,10 @@ STARTUP_GDS = os.path.join(HERE, "..", "bandgap_startup", "bandgap_startup.gds")
 # `STARTUP_DX + local` and every bus spans its own riser set, so re-placing
 # the leaf moves its columns and stretches its buses with it. What is given
 # up is #177's "neither row overhangs the other" property (startup's right
-# edge, 208.0 + 44.972 = 252.972, now overhangs `bandgap_amp`'s 205.1) --
-# row B is simply the wider row now, and `_assert_column_pitch` below is
-# what actually guards the routing.
+# edge, 208.0 + 48.94 = 256.94 -- issue #573's grid-constrained fold widened
+# RPU's block 44.972 -> 48.94, from 252.972 -- now overhangs `bandgap_amp`'s
+# 220.1) -- row B is simply the wider row now, and `_assert_column_pitch`
+# below is what actually guards the routing.
 #
 # Every riser column in `_route` below is written as `<CELL>_DX + local`
 # rather than as a baked-in absolute, so re-placing moves the columns with
@@ -293,10 +301,13 @@ STARTUP_DX, STARTUP_DY = 208.0, ROW_B_DY
 
 TRUNK_W = 0.3
 METAL2_W = 0.35
-VIA = 0.25
+# The deck's via1.width.1 is a *fixed* 0.19um cut size, not a floor -- any
+# wider cut violates it (issue #557; was 31x via1.width.1 at 0.25 in this
+# cell's own shapes).
+VIA = 0.19
 #: Extra same-layer overshoot past a jog/bridge transition's own via1_tap
 #: point (see `_riser_up`'s own docstring) -- must clear the via's own
-#: half-width (``VIA / 2 = 0.125``) plus `metal1.enclosing.via1.1`'s 0.01um
+#: half-width (``VIA / 2 = 0.095``) plus `metal1.enclosing.via1.1`'s 0.01um
 #: floor, not just the floor alone (an earlier, too-small 0.1 value left a
 #: bare 0.025um sliver of the via poking past a too-short Metal1 run,
 #: caught by this issue's own `klt drc` re-run) -- 0.15 clears
@@ -304,6 +315,15 @@ VIA = 0.25
 #: elsewhere in this module (e.g. every jog's own perpendicular ``TRUNK_W``
 #: vs. ``VIA`` clearance).
 OVERSHOOT_UM = 0.15
+#: Extra margin every Metal2 landing carries past a Via1's own edge
+#: (issue #557), the same constant bandgap_amp's #556 fix and
+#: bandgap_core's own `generate.py` use: a Metal2 bar ending at a via
+#: centre leaves half the cut outside (metal2.enclosing.via1.1, a
+#: require_containment deck rule, klayout-tools#6174 -- was 30x in this
+#: cell's own shapes at VIA=0.25 plus bare-centre ends).
+VIA_ENCLOSE = 0.05
+#: Metal2 end-cap overhang past a via-bearing route end (issue #557).
+VIA_CAP = VIA / 2 + VIA_ENCLOSE
 
 # Bus heights (Metal1) -- the routing channel between the two rows (issue
 # #177). Distinct per net purely for visual/manufacturing separation --
@@ -364,8 +384,8 @@ _CORE_FB_GATE_Y_CENTER = 22.0
 
 _AMP_PORTS_LOCAL = {
     "vdd": (75.0, 30.55, 145.0, 30.9),
-    "vss": (-5.0, -0.9, 205.0, -0.55),
-    "fb": (139.7, 0.9, 140.3, 29.1),  # amp's own "out" net -- see docstring
+    "vss": (-20.0, -2.4, 220.0, -2.05),
+    "fb": (139.7, 2.4, 140.3, 29.1),  # amp's own "out" net -- see docstring
     "sns1": (50.4, 29.83, 50.8, 30.17),  # amp's own "in_n" net
     "sns2": (-10.8, 29.83, -10.4, 30.17),  # amp's own "in_p" net
 }
@@ -435,8 +455,10 @@ def build() -> Builder:
 #: on a Metal1 pad (issue #169's own `klt drc` re-run caught this: some
 #: leaf pads are thinner than VIA + 2*metal1.enclosing.via1.1's 0.01um floor
 #: in their own short axis -- e.g. bandgap_startup's own vss bar is only
-#: 0.2um tall, under VIA=0.25um -- so a via landed directly on the bare pad
-#: pokes out on both edges. LANDING_UM comfortably clears VIA on every side
+#: 0.2um tall, under the 0.25um cut this cell drew before issue #557 (the
+#: deck's fixed via1.width.1 is 0.19um) -- so a via landed directly on the
+#: bare pad pokes out on both edges. LANDING_UM comfortably clears VIA on
+#: every side
 #: regardless of the target pad's own thickness; drawing it as an extra,
 #: merged Metal1 box (not a replacement) is safe since it is always placed
 #: fully inside/against an already-same-net pad, well clear of every other
@@ -444,63 +466,13 @@ def build() -> Builder:
 #: inspection -- see _route()'s own per-net riser-x comments).
 LANDING_UM = 0.5
 
-#: **Leaf-internal Metal2 crossings -- a real short `klt drc` cannot catch,
-#: found and fixed by this issue's own `klt extract` re-run.** This module's
-#: risers are Metal2, same as this module's own inter-cell buses' claim
-#: ("buses are Metal1, risers are Metal2, so no two *this-module's* nets can
-#: ever cross") -- but `bandgap_core`'s own **internal**, already-committed
-#: routing (issue #20, unrelated to and unmodified by this issue) ALSO uses
-#: Metal2 for two of its own horizontal jogs: the ``sns2``/``cb2`` riser jog
-#: at ``y~=40`` (``bandgap_core/generate.py``'s own ``_riser``, x in
-#: roughly ``[-0.25, 49]`` and ``[63.5, 83]``) and the ``vref``/``cb3`` jog
-#: at ``y~=60`` (``_tie_and_riser``, x in roughly ``[-0.25, 120.25]`` and
-#: ``[125, 511.25]``, together spanning nearly `bandgap_core`'s *entire*
-#: width). A brand-new top-level Metal2 riser climbing straight through
-#: those Y-bands at a column inside either X-range physically merges with
-#: that jog -- same layer, real overlap, no via required for a same-layer
-#: merge -- which is exactly the kind of same-net-looking, `klt drc`-clean
-#: short this issue's own test plan flagged ("a swapped sns1/sns2/fb
-#: connection is a silent bug DRC won't catch"): `klt drc` never complains
-#: because the result is one clean merged polygon, not two shapes placed too
-#: close together. Caught here only by re-running `klt extract` (device-free
-#: net extraction, not a reference-comparison LVS run -- still out of this
-#: issue's own LVS scope) and finding far fewer nets than pins (`vdd`,
-#: `vss`, `sns1`, `sns2`, `vref` all merged into one net; separately,
-#: `bandgap_amp`'s own internal ``pn``-net jog at its ``y~=17`` Metal2 band
-#: merged into the new ``fb`` riser passing through `bandgap_amp` at the
-#: same column). Two independent fixes below, chosen per net:
-#:
-#: 1. **Route around the leaf's own busy Y-band entirely** (``jog_to``,
-#:    used for `bandgap_core`'s own ``vdd``/``vss``/``sns1``) -- a short,
-#:    same-Y jog (on the pad's own layer) from the pad's own column out to
-#:    a column left of `bandgap_core`'s own bounding box (``x < -5.4``,
-#:    verified empty at every height by construction -- no leaf geometry
-#:    exists there at all), then a single uninterrupted Metal2 climb with
-#:    nothing left to cross.
-#: 2. **Bridge through the busy Y-band on Metal1** (``bridges``, used for
-#:    `bandgap_core`'s own ``sns2``, whose own pad column (``x=49``) cannot
-#:    move without leaving its own pad's X-range) -- Metal2 up to just below
-#:    the busy band, a short Metal1 detour across it (verified clear: this
-#:    deck's own Metal1 there is only two small resistor end-pads, at
-#:    ``x<=0`` and ``x>=82.7``, both well clear of every bridge column used
-#:    below), Metal2 again above it.
-#:
-#: `bandgap_amp`'s own ``fb`` (``out``-net) riser uses a third fix: since
-#: `bandgap_amp` already draws a real Metal1 conductor (its own ``out``
-#: trunk) spanning the *entire* Y-range this riser needs to cross, landing
-#: the Metal1->Metal2 transition higher up that same, already-same-net
-#: trunk (``y=25``, clear of every one of `bandgap_amp`'s own Metal2 jogs,
-#: the highest of which sits at ``y~=17``) reaches the same electrical point
-#: with nothing left to cross at all. `bandgap_amp`'s own ``vss`` riser
-#: needed only a column change (``x=547``, clear of every one of
-#: `bandgap_amp`'s own four Metal2 jogs' combined ``x`` span,
-#: ``[550, 750]``) -- see ``_route``'s own per-net comments for the mapping.
-#:
-#: Verified, not just reasoned through: after this fix, `klt extract`
-#: (`layout/bandgap_top/bandgap_top.gds`) reports exactly six nets, one per
-#: `bandgap_top`'s own external pin (``vdd``, ``vss``, ``fb``, ``sns1``,
-#: ``sns2``, ``vref``), with no unexpected merges -- see this issue's own PR
-#: description for the exact command/output.
+# Leaf-internal Metal2 crossings: top-level buses (Metal1) and risers (Metal2)
+# cannot short each other, but the unmodified leaf cells also use Metal2
+# internally. A riser overlapping a leaf's internal Metal2 merges into one
+# clean same-layer polygon, so `klt drc` reports zero violations even when
+# distinct nets are shorted. Re-run `klt extract` (connectivity extraction)
+# after route changes to catch unexpected merges; each net's current column,
+# jog, bridge, and landing geometry is documented beside its route in `_route`.
 def _riser_up(
     b: Builder,
     x: float,
@@ -520,8 +492,8 @@ def _riser_up(
     ``jog_to``, when given, first jogs sideways (on ``pad``'s own layer, a
     same-layer extension -- no via needed for the jog itself) from ``x`` to
     a column clear of the originating leaf's own internal Metal2 routing,
-    before rising -- see the ``LANDING_UM`` module comment above ("Avoiding
-    leaf-internal Metal2 crossings").
+    before rising -- see the leaf-internal Metal2 crossings comment above
+    and :func:`_route`'s per-net comments.
 
     ``bridges``, when given, is a sequence of ascending, non-overlapping
     ``(lo, hi)`` Y-windows (each within ``[y_land, bus_y]``) where the riser
@@ -536,7 +508,21 @@ def _riser_up(
     (0.01um floor) on the other (caught by this issue's own `klt drc`
     re-run after the jog/bridge fix above; `_bus()`'s own vias never hit
     this since every riser there lands mid-span on a bar that already
-    extends ``0.5um`` past every riser's own column on both sides)."""
+    extends ``0.5um`` past every riser's own column on both sides).
+
+    Issue #557 (the deck's `require_containment` rules): every Via1's
+    **Metal2** upper landing must fully enclose the cut. Three ends here
+    used to stop exactly at the via centre, leaving half the cut outside
+    (``metal2.enclosing.via1.1``): the riser's own pad-end start, its
+    bus-side end, and -- worst -- the landing via of a jogged leg, whose
+    riser rises at the *jog* column, so the landing via had no Metal2 over
+    it at all. Each is now capped: the riser start and bus end overshoot
+    their via centres by ``VIA_CAP`` (half the cut plus enclosure, the
+    same constant bandgap_amp's #556 fix and bandgap_core's own
+    `generate.py` use), and the jogged leg's landing via gets its own
+    ``METAL2_W``-square Metal2 landing pad (the jog itself must stay
+    Metal1 -- see the leaf-internal Metal2 crossings comment above --
+    so the cap is a small same-net island over the via, not a reroute)."""
     y_land = (pad[1] + pad[3]) / 2
     cur_x = x
     if pad_layer is L_METAL2:
@@ -544,23 +530,34 @@ def _riser_up(
             far_x = jog_to + (OVERSHOOT_UM if jog_to > x else -OVERSHOOT_UM)
             route_h(b, L_METAL2, y_land, x, far_x, width=METAL2_W)
             cur_x = jog_to
+        # No via at this end (the riser merges directly onto the Metal2
+        # pad) -- the start needs no cap.
+        y_start = y_land
     else:
         half = LANDING_UM / 2
         b.box(L_METAL1, x - half, y_land - half, x + half, y_land + half)
         via1_tap(b, x, y_land, size=VIA)
         if jog_to is not None:
+            # The riser rises at the jog column, so this landing via would
+            # otherwise carry no Metal2 at all (a bare, electrically
+            # useless cut -- caught as metal2.enclosing.via1.1 by the
+            # containment deck, issue #557). Cap it in place.
+            cap_half = METAL2_W / 2
+            b.box(L_METAL2, x - cap_half, y_land - cap_half, x + cap_half, y_land + cap_half)
             far_x = jog_to + (OVERSHOOT_UM if jog_to > x else -OVERSHOOT_UM)
             route_h(b, L_METAL1, y_land, x, far_x, width=TRUNK_W)
             via1_tap(b, jog_to, y_land, size=VIA)
             cur_x = jog_to
-    y = y_land
+        y_start = y_land + (VIA_CAP if y_land > bus_y else -VIA_CAP)
+    y = y_start
     for lo, hi in bridges:
         route_v(b, L_METAL2, cur_x, y, lo + OVERSHOOT_UM, width=METAL2_W)
         via1_tap(b, cur_x, lo, size=VIA)
         route_v(b, L_METAL1, cur_x, lo - OVERSHOOT_UM, hi + OVERSHOOT_UM, width=TRUNK_W)
         via1_tap(b, cur_x, hi, size=VIA)
         y = hi - OVERSHOOT_UM
-    route_v(b, L_METAL2, cur_x, y, bus_y, width=METAL2_W)
+    bus_end = bus_y + (VIA_CAP if bus_y > y_land else -VIA_CAP)
+    route_v(b, L_METAL2, cur_x, y, bus_end, width=METAL2_W)
 
 
 def _bus(b: Builder, bus_y: float, riser_xs: list[float]) -> None:
@@ -577,9 +574,10 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     """Wire every schematic net -- see this module's own docstring for the
     two-row routing invariant (row disjointness / risers stay in their own
     row / globally distinct columns) and the "buses are Metal1, risers are
-    Metal2" non-crossing argument, plus the ``_riser_up``/``LANDING_UM``
-    module comment above for the separate ("leaf-internal Metal2 crossing")
-    hazard this function's own column choices below are chosen to avoid.
+    Metal2" non-crossing argument, plus the leaf-internal Metal2 crossings
+    comment above :func:`_riser_up` for why clean DRC still requires
+    ``klt extract``. Each net's current crossing-avoidance geometry is
+    documented beside its route below.
 
     Direction of travel is now per row (issue #177): row A
     (``bandgap_amp``) rises into the channel, row B (``bandgap_core``,
@@ -636,7 +634,7 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     #
     # amp's own local x=-3 is outside the combined x-range (local [0, 200])
     # of all four of amp's own internal Metal2 jogs (JOG_D1/D2/OUT/PN) and
-    # still within amp's own vss pad (local x in [-5, 205]).
+    # still within amp's own vss pad (local x in [-20, 220]).
     x_core = CORE_DX + 30.0
     x_amp = AMP_DX - 3.0
     x_startup = STARTUP_DX + 10.0
@@ -651,7 +649,7 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     # (y=15, which sits below amp's own JOG_PN at y~=17); it lands higher up
     # the *same*, already-same-net "out" trunk (y=25, clear of every one of
     # amp's own Metal2 jogs, the highest of which is JOG_PN at y~=17, and
-    # still within the trunk's own y in [0.9, 29.1]) -- nothing left to
+    # still within the trunk's own y in [2.4, 29.1]) -- nothing left to
     # cross once the transition itself is above every jog. core's own tab
     # column (x~=-5.6) is clear by construction: `draw_gate_tab(side="left")`
     # puts the pad entirely left of the gate edge it extends (-5.1), i.e.
@@ -720,21 +718,30 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     via1_tap(b, CORE_DX + 49.0, y_land, size=VIA)
     route_v(b, L_METAL2, CORE_DX + 49.0, y_land, y_cross, width=METAL2_W)
     route_h(b, L_METAL2, y_cross, CORE_DX + 49.0, x_core, width=METAL2_W)
-    route_v(b, L_METAL2, x_core, y_cross, Y_BUS_SNS2, width=METAL2_W)
+    # The bus end is via-bearing (issue #557): overshoot the bus via's
+    # centre by VIA_CAP -- stopping at the centre left half the cut
+    # outside Metal2 (metal2.enclosing.via1.1).
+    route_v(b, L_METAL2, x_core, y_cross, Y_BUS_SNS2 + (VIA_CAP if Y_BUS_SNS2 > y_cross else -VIA_CAP), width=METAL2_W)
     _riser_up(b, AMP_DX - 10.6, AMP["sns2"], Y_BUS_SNS2, jog_to=x_amp)
     _bus(b, Y_BUS_SNS2, [x_core, x_amp])
 
     # -- vref: core only, brought straight up to bandgap_top's own external
     # port and labeled there (single-terminal net at this level -- no bus
     # needed, mirrors bandgap_startup's own single-terminal-pin reasoning).
-    # Local x=120 crosses only `bandgap_core`'s own vref/cb3 jog band at its
-    # own vref column (same net, safe) -- it sits left of cb3's own jog leg
-    # and right of the sns2/cb2 jog band's own x-extent, so no other-net
-    # crossing needs a detour here. Issue #177 stops the stub 1.4um above
-    # `bandgap_core`'s own bbox top (local 70.623) instead of carrying it
-    # past a bus stack that is no longer up there; the whole path is a
-    # subset of the one #173 already proved DRC-clean.
-    x_vref = CORE_DX + 120.0
+    # Local x=120.25 -- the vref pad's own centre -- crosses only
+    # `bandgap_core`'s own vref/cb3 jog band at its own vref column (same
+    # net, safe) -- it sits left of cb3's own jog leg and right of the
+    # sns2/cb2 jog band's own x-extent, so no other-net crossing needs a
+    # detour here. Landing at the pad centre is load-bearing since #557:
+    # the pad's centre is exactly where `bandgap_core`'s own vref drain
+    # via sits, so this leg's landing via merges with it into one cut --
+    # at the pre-#557 0.25um cuts the two vias merely edge-touched
+    # (x=120.0 vs 120.25), and the deck-fixed 0.19um cuts left them 0.06um
+    # apart, a fresh via1.space.1 violation. Issue #177 stops the stub
+    # 1.4um above `bandgap_core`'s own bbox top (local 70.623) instead of
+    # carrying it past a bus stack that is no longer up there; the whole
+    # path is a subset of the one #173 already proved DRC-clean.
+    x_vref = (CORE["vref"][0] + CORE["vref"][2]) / 2
     vref_port_y = CORE_DY + 72.0
     columns.append(("vref", x_vref))
     _riser_up(b, x_vref, CORE["vref"], vref_port_y)
@@ -752,4 +759,8 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
 if __name__ == "__main__":
     builder = build()
     builder.write(OUTPUT)
+    # Issue #588: bind the committed top to the exact leaf GDS bytes it just
+    # embedded, so CI can catch an edited leaf plus a subset regeneration.
+    sidecar = write_leaf_inputs_sidecar(OUTPUT, [CORE_GDS, AMP_GDS, STARTUP_GDS])
     print(f"wrote {OUTPUT}: bbox={builder.cell.dbbox()}")
+    print(f"wrote {sidecar}")

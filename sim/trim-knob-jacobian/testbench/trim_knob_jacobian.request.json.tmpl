@@ -1,0 +1,76 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- `klt sim` request template for trim-knob-jacobian (issue #267; klt path issue #975): the measured (level, drift) column of each candidate second trim knob on the real trim-bearing closed loop.",
+    "One .op per (process, supply, temperature, knob point). The knob point rides `corners.params` rows (a top-level `.param` trio -- trim_code, gctat, ggain -- in the body; klayout-tools #3035): the seven numeric knob points are seven rows of ONE request, and knob B (a device added in series with R2) is a second body family whose two rows alter its `r2t_l` length. The temperature and supply axes ride `corners.temperature_c` and `corners.supply_v` natively (the fixture's Vvdd is a plain DC source); the .nodeset seed (the process's 27 C / 3.30 V row, a convergence aid) is baked into the per-process body. The runner image's single-models.lib carries one process per request (klayout-tools#2668), so --batch writes two requests per process: 10 requests, 405 points. Mechanics: sim/harness/trim_knob_jacobian_klt.py.",
+    "Measurements are `expr` figures (an operating point has no .meas search); values arrive as `print` output at ngspice's default precision. dvsns_v, the knob columns and the closed-loop verdict are formed by sim/harness/trim_knob_jacobian_klt.py from the reported operands and the request's own params echo, the same practice the committed records use.",
+    "The `corners` block below is the --sanity anchor point (typ / 27 C / 3.30 V / the base knob); `prepare` rewrites process, temperature_c (3 values), supply_v (3 values) and params per request -- 63 or 18 units per request, each its own netlist."
+  ],
+  "engine": "ngspice",
+  "netlist": "@@BODY@@",
+  "netlist_source": "schematic",
+  "models": {
+    "lib": "@@CORNER_BUNDLE@@"
+  },
+  "corners": {
+    "process": [
+      "typ"
+    ],
+    "temperature_c": [
+      27
+    ],
+    "supply_v": {
+      "Vvdd": [
+        3.30
+      ]
+    },
+    "params": {
+      "trim_code": [
+        128
+      ],
+      "gctat": [
+        0
+      ],
+      "ggain": [
+        0
+      ]
+    }
+  },
+  "analysis": {
+    "kind": "op",
+    "args": ""
+  },
+  "measurements": [
+    {
+      "name": "fb_v",
+      "expr": "v(fb)"
+    },
+    {
+      "name": "sns1_v",
+      "expr": "v(sns1)"
+    },
+    {
+      "name": "sns2_v",
+      "expr": "v(sns2)"
+    },
+    {
+      "name": "vref_v",
+      "expr": "v(vref)"
+    },
+    {
+      "name": "det_v",
+      "expr": "v(det)"
+    },
+    {
+      "name": "vbeq3_v",
+      "expr": "v(cb3)"
+    },
+    {
+      "name": "i_mkfb_a",
+      "expr": "i(vmkfb)"
+    }
+  ],
+  "options": {
+    "timeout_s": 900,
+    "keep_artifacts": true
+  }
+}

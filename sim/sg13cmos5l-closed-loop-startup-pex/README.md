@@ -1,5 +1,14 @@
 # sg13cmos5l-closed-loop-startup-pex
 
+> **Superseded input (issue #480):** the claims below that `klt extract
+> --deck sg13cmos5l --parasitics` "fails outright" (klayout-tools#1440) are
+> historical. Under the `klayout-tools==0.8.0` pin that flag works for this
+> deck, and the committed
+> `layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.pex.spice` now carries
+> real wire R/C (65 R / 13 C). The committed records in `records/` were
+> produced from the earlier plain extraction and are append-only evidence;
+> re-running this sweep against the new netlist is tracked in #698.
+
 > **Resolved (issue #176, `records/20260905-033836-fe97115.{md,csv}` —
 > the current record):** unlike its two SG13G2 siblings, this experiment
 > never spliced a wire-parasitic block at all (`klt extract --deck
@@ -105,7 +114,9 @@ authoritative, fuller account.
   inconsequential here — disclosed, not silently assumed, mirroring the
   SG13G2 precedent's own equivalent finding.
 
-**NOT modelled (disclosed, not silently omitted):**
+**NOT modelled (disclosed, not silently omitted) — as of the committed
+records, which used the earlier plain-extraction netlist (superseded input,
+see the note at the top; #480 / #698):**
 
 - **No wire (metal) parasitics anywhere in this netlist.** This is the one
   material way this experiment is *weaker* than its SG13G2 counterpart
@@ -204,20 +215,24 @@ splices schematic devices into. Regenerate that input with:
 
 ```bash
 cd layout/sg13cmos5l-bandgap_top
-klt extract --deck sg13cmos5l sg13cmos5l-bandgap_top.gds \
-  -o sg13cmos5l-bandgap_top.pex.spice --format json > pex_extract_report.json
+uvx --from "klayout-tools==0.10.9" klt extract --deck sg13cmos5l --parasitics \
+  sg13cmos5l-bandgap_top.gds -o sg13cmos5l-bandgap_top.pex.spice \
+  --format json > pex_extract_report.json
 ```
 
-(No `--parasitics` — see "What this does and does not model" above for
-why; a re-attempt is worth trying first, in case
-[klayout-tools#1440](https://github.com/2AMLogic/klayout-tools/issues/1440)
-has since been fixed upstream — if `--parasitics` starts succeeding with a
-non-`unknown deck` result, re-derive whether it reports non-zero R/C before
-assuming this experiment should be extended to model wire parasitics.)
+(`--parasitics` is required: the committed netlist carries real wire R/C as
+of issue #480, and a plain `klt extract` would overwrite it with a
+device-only extraction. klayout-tools#1440 is fixed in the pinned release (0.10.9,
+record 0018; an older release does not reproduce the committed netlist). The
+"What this does and does not model" text above describes the earlier
+plain-extraction netlist the committed records were run against.)
 
 **Re-verify the deck version before regenerating.** The committed
-`pex_extract_report.json`/`sg13cmos5l-bandgap_top.pex.spice` (issue #84,
-2026-08-26) were produced from a `klt` build at content hash
+`pex_extract_report.json`/`sg13cmos5l-bandgap_top.pex.spice` are the #947
+re-mint (2026-12-26): `klt 0.10.9`, deck content hash
+`sha256:fabcfa5293acf50dcf62c6212dc74ad5af1a0830143e93a93615b0a19a63690d`.
+Historically, the original extraction this template was transcribed from
+(issue #84, 2026-08-26) was produced from a `klt` build at content hash
 `sha256:9a4e18f2fd7a0d39d02abc220141dd5c300158e2540cd19f2f2ea9151f965b80`
 (`provenance.deck.content_hash` in the JSON — `klt deck info --deck
 sg13cmos5l`), `klt` version `0.3.0` (`klt --version` reported

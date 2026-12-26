@@ -152,6 +152,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 
 from common import (  # noqa: E402
+    HBT_STEP_X_UM,
     L_GATPOLY,
     L_METAL1,
     L_METAL2,
@@ -169,11 +170,12 @@ TOP_CELL = "bandgap_core"
 OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bandgap_core.gds")
 
 # Routing widths/sizes -- comfortably clear of the curated sg13g2 deck's own
-# minimums (metal1.width.1/metal2.width.1: 0.16/0.20um; via1.width.1:
-# 0.19um) with margin, not razor-thin -- see layout/common.py's route_h/
-# route_v/via1_tap docstrings for the exact clearance each leaves.
+# minimums (metal1.width.1/metal2.width.1: 0.16/0.20um) with margin, not
+# razor-thin -- see layout/common.py's route_h/route_v/via1_tap docstrings
+# for the exact clearance each leaves. ``via1.width.1`` is not a minimum but
+# a *fixed* 0.19um cut size, so ``VIA`` is exactly that.
 TRUNK_W = 0.3
-VIA = 0.25
+VIA = 0.19
 # Metal2 riser/jog width -- wider than the 0.20um metal2.width.1 floor would
 # strictly require on a straight run, because a right-angle T-junction
 # between a vertical riser and a horizontal jog of the *same* nominal width
@@ -190,6 +192,15 @@ METAL2_W = 0.35
 # floor) with real margin -- a first pass that stopped the tie exactly at
 # the via's edge (zero enclosure) violated this rule (`klt drc` re-run).
 VIA_ENCLOSE = 0.05
+# Metal2 end-cap overhang past a Via1 landing (issue #557): every Via1 in
+# this cell sits at an *end* of a Metal2 riser/jog/strap bar, and
+# route_h/route_v draw bars that stop exactly at the given end coordinate
+# -- so each via-bearing end is extended by half the cut plus
+# VIA_ENCLOSE, keeping the whole via inside Metal2 with 0.05um to spare
+# (was 9x metal2.enclosing.via1.1, half of each cut outside). VIA itself
+# is the deck's fixed via1.width.1 size (0.19um, was 17x via1.width.1 at
+# 0.25). Same pattern bandgap_amp's #556 fix established.
+VIA_CAP = VIA / 2 + VIA_ENCLOSE
 
 # Serpentine fold counts (issue #173). Both resistors used to be drawn as
 # single straight bars whose length alone set this cell's bounding box --
@@ -204,9 +215,10 @@ VIA_ENCLOSE = 0.05
 # `draw_poly_res`), which is what lets `_riser`/`_tie_and_riser` keep landing
 # on both pads from the same Metal2 row.
 #
-# Folding conserves the drawn conductor length exactly (see
-# `_klayout_builder_base.fold_plan`), so neither resistor's nominal value
-# moves: `klt extract` reports R1/R2 at the same ohms before and after.
+# The fold is the PDK's own serpentine convention, sized so the parameters
+# the IHP LVS runset reports reproduce each resistor's schematic `l` under
+# the compact model (`layout/serpentine.py`, issue #907); the x-footprint is
+# #173's, so neither resistor's terminals move.
 # `R1` is now the trim network's fixed base only (l=37.2u, issue #229), so
 # its own fold count drops from 14 to 5. **Odd on purpose**: an odd leg
 # count brings end B out on the block's *top* row (see `draw_poly_res`),
@@ -215,7 +227,7 @@ VIA_ENCLOSE = 0.05
 # sharing a pad row -- the exact collision an even count (both pads on the
 # bottom row, one net's jog passing straight over the other's via) would
 # force. sqrt(37.2/2.4) = 3.9, so 5 is also the nearest odd count to the
-# square-block optimum (11.6 x 7.12 um, aspect 1.63).
+# square-block optimum (11.6 x 7.39 um, aspect 1.57).
 R1_LEGS = 5
 R2_LEGS = 6
 
@@ -287,7 +299,7 @@ TRIM_STRAP_NODES = ((0, 1), (1, 3), (3, 7), (7, 15), (15, 31), (31, 63), (63, 12
 #: budget, and `klt extract --parasitics` measures what it actually is.
 TRIM_STRAP_W = 1.0
 
-#: `tn0`'s own Metal1 crossing band -- 3.4 um above R1's end-B pad row and
+#: `tn0`'s own Metal1 crossing band -- 7.1 um above R1's end-B pad row and
 #: 4.25 um below the ladder's first row-9 pad, i.e. the middle of the only
 #: band in the cell with nothing drawn on Metal1 between R1 and the ladder.
 TRIM_TN0_Y = 45.0
@@ -339,7 +351,7 @@ def build() -> Builder:
     q2 = draw_npn13g2(b, "Q2", 8, (x2a + x2b) / 2, hbt_y, collector_net="cb2", base_net="cb2", emitter_net="vss")
     # R2 folded into R2_LEGS legs (issue #173) and placed directly above its
     # own branch (x0=42, i.e. spanning the M2A/M2B pair below it) instead of
-    # starting at x=0 the way an 82.7um bar had to. 14.0 x 13.45 um.
+    # starting at x=0 the way an 82.7um bar had to. 14.0 x 13.65 um.
     r2 = draw_poly_res(
         b, "R2", "rppd", 2.0, 82.7, 42.0, res_y,
         end_a_net="sns2", end_b_net="cb2", legs=R2_LEGS,
@@ -362,7 +374,7 @@ def build() -> Builder:
     # R1 folded into R1_LEGS legs (issue #173), resized to l=37.2u by issue
     # #272 to match design/bandgap_core.sch's own #229 split: this is now
     # only the summing resistor's *fixed base* (vref -> tn0), with the
-    # 255-unit trim ladder below continuing tn0 -> cb3. 11.6 x 7.12 um,
+    # 255-unit trim ladder below continuing tn0 -> cb3. 11.6 x 7.39 um,
     # still placed directly above its own M3A-M3C branch on the same row as
     # R2 (pre-#229 this was a 33.3 x 36.1 um block that alone set the
     # cell's 137.5 um width).
@@ -547,10 +559,26 @@ def _draw_trim_straps(b: Builder, node_pad: dict) -> None:
         ax, ay = (pad_a[0] + pad_a[2]) / 2, (pad_a[1] + pad_a[3]) / 2
         bx, by = (pad_b[0] + pad_b[2]) / 2, (pad_b[1] + pad_b[3]) / 2
         via1_tap(b, ax, ay, size=VIA)
+        # Both vias sit at *ends* of the bar(s) drawn toward the other pad,
+        # and a bar stopping at a via centre leaves half the cut outside
+        # Metal2 (metal2.enclosing.via1.1, issue #557) -- so every
+        # via-bearing end overshoots the via centre by VIA_CAP. When only
+        # one bar exists (same column or same row), both of that bar's
+        # ends are via-bearing and both get the cap.
         if abs(bx - ax) > 1e-9:
-            route_h(b, L_METAL2, ay, ax, bx, width=TRIM_STRAP_W)
+            ax_end = ax + (-VIA_CAP if bx > ax else VIA_CAP)
+            bx_end = (
+                bx
+                if abs(by - ay) > 1e-9
+                else bx + (-VIA_CAP if ax > bx else VIA_CAP)
+            )
+            route_h(b, L_METAL2, ay, ax_end, bx_end, width=TRIM_STRAP_W)
         if abs(by - ay) > 1e-9:
-            route_v(b, L_METAL2, bx, ay, by, width=TRIM_STRAP_W)
+            ay_end = ay if abs(bx - ax) > 1e-9 else (
+                ay + (-VIA_CAP if by > ay else VIA_CAP)
+            )
+            by_end = by + (-VIA_CAP if ay > by else VIA_CAP)
+            route_v(b, L_METAL2, bx, ay_end, by_end, width=TRIM_STRAP_W)
         via1_tap(b, bx, by, size=VIA)
 
 
@@ -640,8 +668,15 @@ def _route(
     _riser(b, sns2_drain, r2["end_a_pad"], jog_y=_pad_row(r2["end_a_pad"]))
 
     # -- cb2: R2.end_b, Q2.collector, Q2.base -- Q2's own collector/base tie
-    # (mirrors sns1's Q1 tie) plus a riser up to R2's far end.
-    cb2_x = (q2["collector_pad"][0] + q2["collector_pad"][2]) / 2 + 6.0
+    # (mirrors sns1's Q1 tie) plus a riser up to R2's far end. The offset is
+    # +3 stripe pitches (6.475 + 5.55 = 12.025um from stripe 0 = stripe
+    # index 6.5, the middle of the gap between stripes 6 and 7 this strap
+    # already ran through): `draw_npn13g2`'s Metal1 base-contact landing
+    # strips (issue #572) occupy each stripe's x-band, and this strap must
+    # keep `metal1.space.1`'s 0.18um floor clear of the nearest strip's
+    # edge -- at the old +6.0um the strap sat 0.075um from stripe 7's strip.
+    # Centred here it clears both neighbouring strips by 0.525um.
+    cb2_x = (q2["collector_pad"][0] + q2["collector_pad"][2]) / 2 + 3 * HBT_STEP_X_UM
     _tie_and_riser(b, q2, cb2_x, r2["end_b_pad"], jog_y=_pad_row(r2["end_b_pad"]))
 
     # -- vref: M3A-M3C.drain (tied together, issue #149), R1.end_a --
@@ -650,7 +685,7 @@ def _route(
     _riser(b, vref_drain, r1["end_a_pad"], jog_y=_pad_row(r1["end_a_pad"]))
 
     # -- tn0 (issue #272): R1.end_b -> the trim ladder's node-0 pad. R1's
-    # odd leg count puts end B on its block's *top* row (y=41.37), clear of
+    # odd leg count puts end B on its block's *top* row (y=37.64), clear of
     # the vref jog that occupies its bottom row (y=33.75) -- so this net
     # leaves upward on Metal1, crosses the empty band above the resistor
     # row to the channel just left of the ladder, and only then drops to
@@ -669,13 +704,15 @@ def _route(
     # VIA_ENCLOSE: a run that *stops* at the via's centre leaves zero
     # enclosure on that side, which `metal1.enclosing.via1.1` (0.01 um
     # floor) catches -- it did, on this issue's own first `klt drc` pass.
-    via_overrun = VIA / 2 + VIA_ENCLOSE
-    route_h(b, L_METAL1, TRIM_TN0_Y, tn0_x, TRIM_TN0_VIA_X + via_overrun, width=TN0_TRUNK_W)
+    route_h(b, L_METAL1, TRIM_TN0_Y, tn0_x, TRIM_TN0_VIA_X + VIA_CAP, width=TN0_TRUNK_W)
     via1_tap(b, TRIM_TN0_VIA_X, TRIM_TN0_Y, size=VIA)
     tn0_y = _pad_row(tn0_pad)
-    route_v(b, L_METAL2, TRIM_TN0_VIA_X, tn0_y, TRIM_TN0_Y + via_overrun, width=METAL2_W)
+    route_v(b, L_METAL2, TRIM_TN0_VIA_X, tn0_y, TRIM_TN0_Y + VIA_CAP, width=METAL2_W)
     tn0_target_x = (tn0_pad[0] + tn0_pad[2]) / 2
-    route_h(b, L_METAL2, tn0_y, TRIM_TN0_VIA_X, tn0_target_x, width=METAL2_W)
+    # The pad-side end of this bar is via-bearing too (issue #557): the
+    # node-0 via sits at its end, so the bar overshoots the via centre by
+    # VIA_CAP (was a metal2.enclosing.via1.1 half-cut).
+    route_h(b, L_METAL2, tn0_y, TRIM_TN0_VIA_X, tn0_target_x + VIA_CAP, width=METAL2_W)
     via1_tap(b, tn0_target_x, tn0_y, size=VIA)
 
     # -- cb3 (issue #272): the ladder's node-255 pad, Q3.collector,
@@ -718,7 +755,10 @@ def _riser(b: Builder, drain_pad: tuple[float, float, float, float], target_pad:
     via1_tap(b, x, via_y, size=VIA)
     route_v(b, L_METAL2, x, drain_pad[1], jog_y, width=METAL2_W)
     target_x = (target_pad[0] + target_pad[2]) / 2
-    route_h(b, L_METAL2, jog_y, x, target_x, width=METAL2_W)
+    # The target end is via-bearing (issue #557): overshoot the target
+    # via's centre by VIA_CAP -- a bar stopping at the centre left half the
+    # cut outside Metal2 (metal2.enclosing.via1.1).
+    route_h(b, L_METAL2, jog_y, x, target_x + (-VIA_CAP if target_x < x else VIA_CAP), width=METAL2_W)
     via1_tap(b, target_x, jog_y, size=VIA)
 
 
@@ -749,7 +789,10 @@ def _tie_and_riser_over_top(
     target_x = (target_pad[0] + target_pad[2]) / 2
     target_y = _pad_row(target_pad)
     route_h(b, L_METAL2, top_y, tie_x, target_x, width=METAL2_W)
-    route_v(b, L_METAL2, target_x, target_y, top_y, width=METAL2_W)
+    # The drop's pad end is via-bearing (issue #557): overshoot the target
+    # via's centre by VIA_CAP -- stopping at the centre left half the cut
+    # outside Metal2 (metal2.enclosing.via1.1).
+    route_v(b, L_METAL2, target_x, target_y + (-VIA_CAP if target_y < top_y else VIA_CAP), top_y, width=METAL2_W)
     via1_tap(b, target_x, target_y, size=VIA)
 
 
@@ -767,7 +810,10 @@ def _tie_and_riser(b: Builder, hbt: dict, tie_x: float, target_pad: tuple[float,
     via1_tap(b, tie_x, via_y, size=VIA)
     route_v(b, L_METAL2, tie_x, via_y_lo, jog_y, width=METAL2_W)
     target_x = (target_pad[0] + target_pad[2]) / 2
-    route_h(b, L_METAL2, jog_y, tie_x, target_x, width=METAL2_W)
+    # The target end is via-bearing (issue #557): overshoot the target
+    # via's centre by VIA_CAP -- a bar stopping at the centre left half the
+    # cut outside Metal2 (metal2.enclosing.via1.1).
+    route_h(b, L_METAL2, jog_y, tie_x, target_x + (-VIA_CAP if target_x < tie_x else VIA_CAP), width=METAL2_W)
     via1_tap(b, target_x, jog_y, size=VIA)
 
 

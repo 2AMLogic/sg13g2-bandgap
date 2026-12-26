@@ -46,6 +46,8 @@ from __future__ import annotations
 import os
 import re
 
+import serpentine
+
 REPO_ROOT = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 )
@@ -58,19 +60,6 @@ _MOS_CLASS = {
     "sg13_hv_pmos": "pfet",
     "sg13_hv_nmos": "nfet",
 }
-
-# Poly-resistor sheet resistance, from spec/porting-plan.md's own citation
-# table ("Rppd ... ~260 Ohm/sq", "Rhigh ... ~1360 Ohm/sq") -- approximate
-# (that table itself says "~"), not a calibrated PDK model value. Used to
-# compute the R-element's own literal resistance value below (issue #20:
-# now a real, compared device.property, not merely a placeholder -- see
-# that issue's own marker-layer work landing `rppd`/`rhigh` recognition in
-# klt's curated sg13g2 deck, klayout-tools#1236/#1248).
-_RES_SHEET_OHM_PER_SQ = {
-    "rppd": 260.0,
-    "rhigh": 1360.0,
-}
-
 
 #: A SPICE engineering suffix, as xschem writes them into the netlists this
 #: script reads (`1u`, `35e-6`, `1.2k`). `M` is *milli* here, matching
@@ -143,64 +132,73 @@ def _element_name(instance: str, letter: str) -> str:
     return instance if instance[:1].upper() == letter else f"{letter}{instance}"
 
 
-def _cmos5l_rppd_ohms(w_um: float, l_um: float) -> float:
-    """SG13CMOS5L ``rppd`` resistance, evaluated with **that PDK's own**
-    symbol formula rather than the flat sheet-resistance approximation
-    ``_RES_SHEET_OHM_PER_SQ`` uses for the SG13G2 port.
+def _rppd_ohms(w_um: float, l_um: float) -> float:
+    """Straight, single ``rppd`` resistance from the xschem symbol in both PDKs.
 
-    Read verbatim from ``ihp-sg13cmos5l/libs.tech/xschem/sg13cmos5l_pr/
-    rppd.sym``'s ``value=`` expression::
-
-        (70.0e-6/@w + 260.0*((@b+1)*@l + (1.081*(@w+6.0e-9)+0.18e-6)*@b)
-         / (@w+6.0e-9)) / @m
-
-    with ``b=0`` (no bends -- every ``rppd`` instance in
-    ``design/sg13cmos5l/bandgap_core.sch`` is drawn straight, ``b=0``) and
-    ``m=1``, i.e. a ``70 uOhm*m`` end/contact term plus a 260 Ohm/sq body
-    term over the width-corrected ``w + 6 nm``. Worth keeping distinct from
-    the SG13G2 path: CMOS5L's ``techParams`` table carries **two** sheet
-    values (``rppd_rspec = 250.0`` and ``rppdG2_rspec = 260.0``), and it is
-    the symbol -- not the bare ``rppd_rspec`` -- that says which one the
-    schematic's own annotated value uses.
+    The ``value=`` expressions in both xschem symbols agree:
+    ``ihp-sg13g2/libs.tech/xschem/sg13g2_pr/rppd.sym`` (IHP-Open-PDK v0.3.0)
+    and ``ihp-sg13cmos5l/libs.tech/xschem/sg13cmos5l_pr/rppd.sym``.
+    With ``b=0`` and ``m=1``, they reduce to ``70.0e-6/w + 260.0*l/(w+6.0e-9)``
+    with dimensions in metres.
     """
     w_m, l_m = w_um * 1e-6, l_um * 1e-6
     return 70.0e-6 / w_m + 260.0 * l_m / (w_m + 6.0e-9)
 
 
-def _cmos5l_rhigh_ohms(w_um: float, l_um: float) -> float:
-    """SG13CMOS5L ``rhigh`` resistance, evaluated with that PDK's own symbol
-    formula -- the ``rhigh`` sibling of :func:`_cmos5l_rppd_ohms` (issue #74,
-    needed by ``bandgap_startup``'s ``RPU``).
+def _rhigh_ohms(w_um: float, l_um: float) -> float:
+    """Straight, single ``rhigh`` resistance from the xschem symbol in both PDKs.
 
-    Read verbatim from ``ihp-sg13cmos5l/libs.tech/xschem/sg13cmos5l_pr/
-    rhigh.sym``'s ``value=`` expression::
-
-        (1.6e-4/@w + 1360.0*((@b+1)*@l + (1.081*(@w-0.04e-6)+0.18e-6)*@b)
-         / (@w-0.04e-6)) / @m
-
-    with ``b=0`` (``design/sg13cmos5l/bandgap_startup.sch``'s ``RPU`` is
-    drawn straight, ``b=0``) and ``m=1``: a ``160 uOhm*m`` end/contact term
-    plus 1360 Ohm/sq over the width-corrected ``w - 40 nm``. Two things
-    differ from the ``rppd`` formula beyond the constants -- the width
-    correction is **negative** here (``rhigh_lwd = -0.04u`` in CMOS5L's own
-    ``techParams``, where ``rppd``'s is ``+6 nm``), and the sheet value the
-    symbol uses is ``rhighG2_rspec`` (1360.0), not the bare ``rhigh_rspec``
-    (1300.0) -- the same "it is the symbol, not the bare ``rspec``, that says
-    which sheet value the schematic's annotated value uses" point
-    :func:`_cmos5l_rppd_ohms` documents for ``rppd``'s own 250/260 pair.
+    The ``value=`` expressions in both xschem symbols agree:
+    ``ihp-sg13g2/libs.tech/xschem/sg13g2_pr/rhigh.sym`` (IHP-Open-PDK v0.3.0)
+    and ``ihp-sg13cmos5l/libs.tech/xschem/sg13cmos5l_pr/rhigh.sym``.
+    With ``b=0`` and ``m=1``, they reduce to ``1.6e-4/w + 1360.0*l/(w-0.04e-6)``
+    with dimensions in metres.
     """
     w_m, l_m = w_um * 1e-6, l_um * 1e-6
     return 1.6e-4 / w_m + 1360.0 * l_m / (w_m - 0.04e-6)
 
 
-#: ``pdk="sg13cmos5l"`` resistor value formulae, keyed by schematic model
-#: name -- each that PDK's own ``.sym`` ``value=`` expression rather than the
-#: flat sheet-resistance approximation ``_RES_SHEET_OHM_PER_SQ`` uses for the
-#: SG13G2 port.
-_CMOS5L_RES_OHMS = {
-    "rppd": _cmos5l_rppd_ohms,
-    "rhigh": _cmos5l_rhigh_ohms,
+_RES_OHMS = {
+    "rppd": _rppd_ohms,
+    "rhigh": _rhigh_ohms,
 }
+
+
+def _require_formula_preconditions(
+    model_lower: str, params: dict[str, str], line: str, allow_bends: bool = False
+) -> None:
+    """Require the straight, single resistor assumed by each symbol formula.
+
+    Omitted parameters take the symbols' defaults. Numeric comparison also
+    accepts equivalent spellings such as ``m=1.0``. ``allow_bends`` lifts only
+    the ``b=0`` requirement (the caller then evaluates the formula at the
+    bend-aware effective length); ``m=1`` is always required.
+    """
+    for name, allowed in (("b", "0"), ("m", "1")):
+        if name == "b" and allow_bends:
+            got = params.get("b", allowed)
+            try:
+                float(got)
+            except ValueError:
+                raise ValueError(
+                    f"{model_lower} b={got} on line: {line} -- non-numeric "
+                    "b= value on a symbol-formula resistor call"
+                ) from None
+            continue
+        got = params.get(name, allowed)
+        try:
+            mismatch = float(got) != float(allowed)
+        except ValueError:
+            raise ValueError(
+                f"{model_lower} {name}={got} on line: {line} -- non-numeric "
+                f"{name}= value on a symbol-formula resistor call"
+            ) from None
+        if mismatch:
+            raise ValueError(
+                f"{model_lower} {name}={got} on line: {line} -- the symbol-formula "
+                f"resistor path is transcribed for {name}={allowed} only; extend "
+                "the formula before using it"
+            )
 
 
 def _res_element_line(
@@ -209,30 +207,38 @@ def _res_element_line(
     model_lower: str,
     params: dict[str, str],
     r_ohm: float,
+    r_fmt: str,
 ) -> str:
-    """Format one plain-element R-element line, given its already-computed
-    resistance -- shared by the SG13G2 sheet-resistance path and the
-    CMOS5L symbol-formula path in :func:`_convert_device_line`, which
-    differ only in how ``r_ohm`` is derived."""
+    """Emit the two-terminal resistor with its model name for LVS class matching.
+
+    SG13G2 uses six decimal places to keep R within the comparer's 1e-6
+    relative tolerance. SG13CMOS5L references use one decimal place.
+    """
     n1, n2, _sub = nodes
     return (
-        f"{_element_name(instance, 'R')} {n1} {n2} {r_ohm:.1f} "
+        f"{_element_name(instance, 'R')} {n1} {n2} {format(r_ohm, r_fmt)} "
         f"{model_lower} L={_um(params['l'])} W={_um(params['w'])}"
     )
 
 
 def _convert_runset_device_line(
-    instance: str, nodes: list[str], model: str, params: dict[str, str]
+    instance: str, nodes: list[str], model: str, params: dict[str, str], pdk: str
 ) -> str:
     """Convert one device line to the PDK LVS runset's own SPICE dialect
-    (`klt lvs` ``engine: "klayout-runset"``, issue #352).
+    (`klt lvs` ``engine: "klayout-runset"``; issue #352 for SG13G2, #937 for
+    SG13CMOS5L).
 
     The runset does its own extraction, so its device classes are the PDK's
     model names, not the curated deck's ``pfet``/``nfet``: MOS keep
     ``sg13_hv_pmos``/``sg13_hv_nmos`` with ``w``/``l``/``ng``/``m``; the HBT
     is a 4-terminal ``Q`` with the PDK testcases' ``npn13G2 le=900n we=70n``
-    geometry, ``Nx`` emitters becoming ``m``; resistors are 2-terminal
-    ``R`` elements named by model, as in the curated form.
+    geometry, ``Nx`` emitters becoming ``m``; the lateral ``pnpMPA`` is a
+    3-terminal ``Q`` whose ``a``/``p``/``m`` the runset's reader takes in
+    metres (``rule_decks/custom_reader.lvs``, ``map_bjt_params``). Resistors
+    keep the substrate as their third node, followed by the model and
+    geometry -- ``l``/``w`` for SG13G2, and for SG13CMOS5L also the
+    serpentine ``m``/``b``/``ps`` the runset extracts and compares exactly
+    (``map_resistor_params``), carried verbatim from the schematic card.
     """
     model_lower = model.lower()
     if model_lower in _MOS_CLASS:
@@ -248,15 +254,23 @@ def _convert_runset_device_line(
             f"{_element_name(instance, 'Q')} {c} {b} {e} {s} npn13G2 "
             f"le=900.0n we=70.00n m={params.get('Nx', params.get('nx', '1'))}"
         )
-    if model_lower in _RES_SHEET_OHM_PER_SQ:
+    if model_lower == "pnpmpa":
+        c, b, e = nodes
+        area_um2, perim_um = _pnpmpa_a_p(params)
+        return (
+            f"{_element_name(instance, 'Q')} {c} {b} {e} {model} "
+            f"a={area_um2 * 1e-12:g} p={perim_um * 1e-6:g} m={float(params.get('m', '1')):g}"
+        )
+    if model_lower in _RES_OHMS:
         # The runset's own SPICE reader delegate requires the 3-node
         # `R a b sub model` form (the substrate tie is kept) and no literal
         # value -- a bare number would be read as a node.
         n1, n2, sub = nodes
-        return (
-            f"{_element_name(instance, 'R')} {n1} {n2} {sub} {model_lower} "
-            f"l={params['l']} w={params['w']}"
-        )
+        card = f"{_element_name(instance, 'R')} {n1} {n2} {sub} {model_lower} "
+        if pdk == "sg13cmos5l-runset":
+            extra = " ".join(f"{k}={params[k]}" for k in ("w", "l", "m", "b", "ps") if k in params)
+            return (card + extra).rstrip()
+        return card + f"l={params['l']} w={params['w']}"
     raise ValueError(f"unrecognised device model {model!r} for the runset dialect")
 
 
@@ -275,8 +289,8 @@ def _convert_device_line(line: str, pdk: str) -> str:
     instance, nodes, model, params = _parse_device_line(line)
     model_lower = model.lower()
 
-    if pdk == "sg13g2-runset":
-        return _convert_runset_device_line(instance, nodes, model, params)
+    if pdk in ("sg13g2-runset", "sg13cmos5l-runset"):
+        return _convert_runset_device_line(instance, nodes, model, params, pdk)
 
     if model_lower == "pnpmpa":
         # SG13CMOS5L's only bipolar device (DR-0004) -- a *three*-
@@ -312,16 +326,6 @@ def _convert_device_line(line: str, pdk: str) -> str:
             f"{_element_name(instance, 'Q')} {c} {b} {e} {model_lower} "
             f"AE={area_um2:g}P PE={perim_um:g}U M={float(m):g}"
         )
-    elif model_lower in _CMOS5L_RES_OHMS and pdk == "sg13cmos5l":
-        # Same 2-terminal R-element shape as the SG13G2 path below
-        # (third, substrate-tie node dropped; model name written as
-        # the positional model token so the reader assigns an RPPD /
-        # RHIGH device class rather than the generic "RES"), but
-        # valued with CMOS5L's own per-flavour symbol formula.
-        l_um = float(params["l"].rstrip("uU"))
-        w_um = float(params["w"].rstrip("uU"))
-        r_ohm = _CMOS5L_RES_OHMS[model_lower](w_um, l_um)
-        return _res_element_line(instance, nodes, model_lower, params, r_ohm)
     elif model_lower in _MOS_CLASS:
         d, g, s, b = nodes
         return (
@@ -339,36 +343,30 @@ def _convert_device_line(line: str, pdk: str) -> str:
         # devices at all (see this file's module docstring).
         c, b, e, s = nodes
         return f"{_element_name(instance, 'Q')} {c} {b} {e} {s} {model_lower}"
-    elif model_lower in _RES_SHEET_OHM_PER_SQ:
-        # 2-terminal R-element -- the third (substrate-tie) node
-        # this circuit's XR* calls carry is dropped; klayout's
-        # built-in resistor device class is 2-terminal only
-        # (verified interactively: terminals A/B).
-        #
-        # Model-name form (issue #20): `R<name> n1 n2 <value> <model>
-        # L=... W=...` -- **not** a bare `R<name> n1 n2 <value>`
-        # card. `NetlistSpiceReader` names a bare-value R-element's
-        # device class the fixed generic "RES" (verified
-        # interactively), which never matches klt's sg13g2 deck's
-        # own `rppd`/`rhigh` `ResistorDevice.name` on the layout
-        # side -- `NetlistComparer.same_device_classes` pairs by
-        # name (case-insensitively, per its own docs; confirmed
-        # against this repo's own `nfet`/`pfet` MOS classes, which
-        # already round-trip through the same reader's uppercasing
-        # unaffected), so a literally different word ("RES" vs
-        # "rppd") never pairs regardless of case. Writing the real
-        # schematic model name (`rppd`/`rhigh`, matching
-        # `layout/common.py::draw_poly_res`'s own class-selecting
-        # marker-layer choice for each flavour) as the positional
-        # model token lets `NetlistSpiceReader` assign the device
-        # class from it instead (verified interactively: produces a
-        # `RPPD`/`RHIGH`-named class, `NetlistComparer` pairs case-
-        # insensitively against the layout's own lowercase
-        # `rppd`/`rhigh`).
-        l_um = float(params["l"].rstrip("uU"))
+    elif model_lower in _RES_OHMS:
+        # SG13CMOS5L's resistor cards are (l, b, ps) serpentines (#914): the
+        # formula is evaluated at the model-effective length
+        # ``serpentine.model_leff_um`` (the straight-resistor length these
+        # references always carried), and that length -- not the raw stripe
+        # ``l`` -- is what the emitted ``L=`` reports, so regenerated
+        # reference bytes keep their meaning. SG13G2 stays b=0 only.
+        _require_formula_preconditions(
+            model_lower, params, line, allow_bends=(pdk == "sg13cmos5l")
+        )
         w_um = float(params["w"].rstrip("uU"))
-        r_ohm = _RES_SHEET_OHM_PER_SQ[model_lower] * (l_um / w_um)
-        return _res_element_line(instance, nodes, model_lower, params, r_ohm)
+        l_um = float(params["l"].rstrip("uU"))
+        b = int(float(params.get("b", "0")))
+        if b > 0:
+            ps_um = float(params.get("ps", "0").rstrip("uU"))
+            # Cards carry the stripe to 1 nm; the references carry the
+            # model length to 0.1 um (the precision the circuit sizing is
+            # quoted at), so round there rather than leak sub-0.1 um noise.
+            l_um = round(serpentine.model_leff_um(w_um, l_um, b, ps_um), 1)
+        r_ohm = _RES_OHMS[model_lower](w_um, l_um)
+        r_fmt = ".1f" if pdk == "sg13cmos5l" else ".6f"
+        return _res_element_line(
+            instance, nodes, model_lower, {**params, "l": f"{l_um:.10g}u"}, r_ohm, r_fmt
+        )
     else:
         raise ValueError(f"unrecognised device model {model!r} on line: {line}")
 
@@ -376,12 +374,9 @@ def _convert_device_line(line: str, pdk: str) -> str:
 def convert(reference_path: str, pdk: str = "sg13g2") -> list[str]:
     """Convert one subckt-call reference netlist to plain-element lines.
 
-    ``pdk`` selects the device-model vocabulary and the resistor-value
-    formula: ``"sg13g2"`` (default) for this repo's original port,
-    ``"sg13cmos5l"`` for the CMOS5L port (issue #66), whose device set is
-    ``sg13_hv_pmos``/``rppd``/``pnpMPA`` -- no HBT, and an ``rppd`` whose
-    value comes from CMOS5L's own symbol formula (see
-    :func:`_cmos5l_rppd_ohms`).
+    ``pdk`` selects the output dialect. Both plain-element dialects use
+    the same resistor formulae, with six decimal places for SG13G2
+    (the default) and one for SG13CMOS5L.
     """
     out: list[str] = [
         "* Auto-generated by layout/lvs_reference.py -- DO NOT EDIT BY HAND.",
@@ -528,6 +523,32 @@ def _resolve_metal_option_subckt(
     return out
 
 
+def _apply_merge_aliases(device_lines: list[str], merge: _Merge, pdk: str) -> list[str]:
+    """The final pass :func:`convert_with_metal_options` and :func:`flatten`
+    share: resolve the completed net-merge aliases onto every device's nodes
+    and emit each card in the selected LVS dialect through
+    :func:`_convert_device_line`.
+
+    Call it only once the caller has collected *every* device line and strap
+    connection into ``merge``: a shorted class can reach out of the
+    metal-option subckt into its parent (``tn0`` is both the trim's ``in``
+    port and ``bandgap_core``'s own R1 end-B node), so aliasing any earlier
+    would leave a parent device on the stale net name.
+    """
+    aliases = merge.alias_map()
+    out: list[str] = []
+    for line in device_lines:
+        instance, nodes, model, params = _parse_device_line(line)
+        renamed = [aliases.get(n, n) for n in nodes]
+        param_str = " ".join(f"{k}={v}" for k, v in params.items())
+        out.append(
+            _convert_device_line(
+                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
+            )
+        )
+    return out
+
+
 def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list[str]:
     """:func:`convert`, extended to a netlist carrying metal-option subckts.
 
@@ -590,16 +611,7 @@ def convert_with_metal_options(reference_path: str, pdk: str = "sg13g2") -> list
         else:
             device_lines.append(line)
 
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
@@ -744,20 +756,11 @@ def _internal_net_scopes(
             for node in d_nodes:
                 if node not in ports:
                     owners.setdefault(node, set()).add(instance)
-    scopes: dict[tuple[str, str], str] = {}
-    for instance, _call_nodes, subckt_name in calls:
-        child = subckts[subckt_name]
-        ports = set(child["ports"])
-        for device_line in child["lines"]:
-            if not device_line.startswith("X"):
-                continue
-            _d_instance, d_nodes, _d_model, _d_params = _parse_device_line(device_line)
-            for node in d_nodes:
-                if node not in ports and (instance, node) not in scopes:
-                    scopes[(instance, node)] = (
-                        node if len(owners[node]) <= 1 else f"{instance}.{node}"
-                    )
-    return scopes
+    return {
+        (instance, node): node if len(instances) <= 1 else f"{instance}.{node}"
+        for node, instances in owners.items()
+        for instance in instances
+    }
 
 
 def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
@@ -869,138 +872,79 @@ def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
     # convert_with_metal_options() does it last: a shorted class can reach
     # out of the metal-option subckt into its parent (`tn0` is both the
     # trim's `in` port and `bandgap_core`'s own R1 end-B node).
-    aliases = merge.alias_map()
-    for line in device_lines:
-        instance, nodes, model, params = _parse_device_line(line)
-        renamed = [aliases.get(n, n) for n in nodes]
-        param_str = " ".join(f"{k}={v}" for k, v in params.items())
-        out.append(
-            _convert_device_line(
-                f"X{instance} {' '.join(renamed)} {model} {param_str}".strip(), pdk
-            )
-        )
+    out.extend(_apply_merge_aliases(device_lines, merge, pdk))
 
     out.append(".end")
     return out
 
 
-def _write(reference_path: str, output_path: str, pdk: str = "sg13g2") -> None:
-    lines = convert(reference_path, pdk=pdk)
+def _write(output_path: str, lines: list[str]) -> None:
     with open(output_path, "w") as f:
         f.write("\n".join(lines) + "\n")
     print(f"wrote {output_path}")
 
 
-def _write_flattened(top_path: str, output_path: str, pdk: str = "sg13cmos5l") -> None:
-    lines = flatten(top_path, pdk=pdk)
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
-
-
-def _write_runset_flattened(top_path: str, output_path: str, ports: list[str]) -> None:
+def _flatten_runset(
+    top_path: str, ports: list[str], pdk: str, top: str | None = None
+) -> list[str]:
     """:func:`flatten` in the runset dialect, wrapped in a ``.subckt`` named
     for the top cell: the runset's ``align`` pairs the layout's top cell with
-    a schematic *circuit* of the same name, which a bare device list lacks."""
-    top = os.path.splitext(os.path.basename(top_path))[0]
-    body = flatten(top_path, pdk="sg13g2-runset")
+    a schematic *circuit* of the same name, which a bare device list lacks.
+    ``ports`` are that circuit's declared ports, in the schematic's own
+    order. ``top`` defaults to the netlist file's stem, which is the SG13G2
+    layout cell's name; the SG13CMOS5L layout cell is prefixed
+    ``sg13cmos5l_`` where its netlist is not."""
+    top = top or os.path.splitext(os.path.basename(top_path))[0]
+    body = flatten(top_path, pdk=pdk)
     assert body[-1] == ".end"
     first_device = next(i for i, ln in enumerate(body) if not ln.startswith("*"))
-    lines = (
+    return (
         body[:first_device]
         + [f".subckt {top} {' '.join(ports)}"]
         + body[first_device:-1]
         + [".ends", ".end"]
     )
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
 
 
-def _write_with_metal_options(
-    reference_path: str, output_path: str, pdk: str = "sg13g2"
-) -> None:
-    lines = convert_with_metal_options(reference_path, pdk=pdk)
-    with open(output_path, "w") as f:
-        f.write("\n".join(lines) + "\n")
-    print(f"wrote {output_path}")
+#: Each variant's top cell -- the layout cell the runset's ``align`` pairs by
+#: name with ``_flatten_runset``'s ``.subckt`` -- keyed by runset dialect.
+#: Both equal the netlist file's stem on SG13G2; the SG13CMOS5L layout cell
+#: carries its ``sg13cmos5l_`` prefix where its netlist does not.
+_RUNSET_TOP_CELLS = {
+    "sg13g2-runset": "bandgap_top",
+    "sg13cmos5l-runset": "sg13cmos5l_bandgap_top",
+}
+#: ``.subckt bandgap_top vdd vss vref`` in both variants' top netlists: the
+#: three external ports the runset's strict-port compare has to find named.
+_TOP_PORTS = ["vdd", "vss", "vref"]
 
 
 if __name__ == "__main__":
-    # bandgap_core carries the metal-option trim ladder as of issue #229
-    # (XXTRIM -> .subckt bandgap_trim), so it needs the per-code resolution
-    # convert_with_metal_options() applies rather than convert()'s flat
-    # every-X-line-is-a-device grammar -- see issue #272.
-    _write_with_metal_options(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_core.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_core/bandgap_core.lvs_reference.spice"),
-    )
-    _write(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_startup.spice"),
-        os.path.join(
-            REPO_ROOT, "layout/bandgap_startup/bandgap_startup.lvs_reference.spice"
-        ),
-    )
-    # bandgap_amp (issue #169) -- a pure-CMOS netlist (no bipolar/resistor
-    # devices at all), so convert()'s existing _MOS_CLASS dispatch is
-    # already everything this file needs.
-    _write(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_amp.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_amp/bandgap_amp.lvs_reference.spice"),
-    )
-    # bandgap_top (issue #169) -- the SG13G2 hierarchical assembly netlist,
-    # whose own X-calls are subckt instantiations rather than devices (see
-    # flatten()'s own docstring), same shape as SG13CMOS5L's own
-    # bandgap_top.spice below -- just this PDK's device vocabulary
-    # (pdk="sg13g2", the default).
-    _write_flattened(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_top.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_top/bandgap_top.lvs_reference.spice"),
-        pdk="sg13g2",
-    )
-    # bandgap_top in the PDK LVS runset's own dialect (issue #352) -- the
-    # curated-deck reference above stays as is.
-    _write_runset_flattened(
-        os.path.join(REPO_ROOT, "design/netlist/bandgap_top.spice"),
-        os.path.join(REPO_ROOT, "layout/bandgap_top/bandgap_top.lvs_reference.runset.spice"),
-        ports=["vdd", "vss", "vref"],
-    )
-    # SG13CMOS5L port (issue #66) -- same conversion, that PDK's own device
-    # vocabulary. Directory name mirrors sim/'s own `sg13cmos5l-<slug>`
-    # per-PDK prefix convention (see layout/README.md "SG13CMOS5L port").
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_core.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_core/sg13cmos5l-bandgap_core.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    # The other two CMOS5L leaf cells (issue #74).
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_startup.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_startup/sg13cmos5l-bandgap_startup.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    _write(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_amp.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_amp/sg13cmos5l-bandgap_amp.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
-    # bandgap_top (issue #81) -- the hierarchical assembly netlist, whose own
-    # X-calls are subckt instantiations rather than devices (see flatten()'s
-    # own docstring for why convert() cannot express this file directly).
-    _write_flattened(
-        os.path.join(REPO_ROOT, "design/sg13cmos5l/netlist/bandgap_top.spice"),
-        os.path.join(
-            REPO_ROOT,
-            "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.spice",
-        ),
-        pdk="sg13cmos5l",
-    )
+    # Only the SG13G2 core contains the metal-option trim ladder (#272).
+    for pdk, convert_core in (
+        ("sg13g2", convert_with_metal_options),
+        ("sg13cmos5l", convert),
+    ):
+        design_dir = os.path.join(REPO_ROOT, "design")
+        if pdk != "sg13g2":
+            design_dir = os.path.join(design_dir, pdk)
+        for cell, render in (
+            ("bandgap_core", convert_core),
+            ("bandgap_startup", convert),
+            ("bandgap_amp", convert),
+            ("bandgap_top", flatten),
+        ):
+            source = os.path.join(design_dir, "netlist", f"{cell}.spice")
+            name = cell if pdk == "sg13g2" else f"{pdk}-{cell}"
+            dest = os.path.join(REPO_ROOT, "layout", name, f"{name}.lvs_reference")
+            _write(f"{dest}.spice", render(source, pdk=pdk))
+            if cell == "bandgap_top":
+                # The top's runset-dialect reference beside the curated one
+                # (SG13G2: issue #352; SG13CMOS5L: issue #937).
+                runset_pdk = f"{pdk}-runset"
+                _write(
+                    f"{dest}.runset.spice",
+                    _flatten_runset(
+                        source, _TOP_PORTS, runset_pdk, top=_RUNSET_TOP_CELLS[runset_pdk]
+                    ),
+                )

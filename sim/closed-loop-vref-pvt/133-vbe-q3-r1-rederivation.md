@@ -13,6 +13,12 @@ band the re-derived R1 actually achieves across the full PVT grid.
 `spec/target-spec.md`, PR #128, or the ratification tooling, and step 3 below
 is explicitly **sim-only** — no `design/` file is changed by this issue.
 
+> **History note (#896):** the `tb_closed_loop_vref.spice.tmpl` this analysis
+> cites as a file on disk (`sim/closed-loop-vref-pvt/testbench/`) was removed
+> in #896; recoverable from git history. That bench's point definition is now
+> `closed_loop_vref_pvt.body.spice.tmpl` + `closed_loop_vref_pvt.request.json.tmpl`
+> in the same directory.
+
 ## 1. Measured VBE(Q3), from a committed testbench
 
 `sim/closed-loop-vref-pvt/testbench/tb_closed_loop_vref.spice.tmpl` was
@@ -189,8 +195,10 @@ needs.
 
 ## Reproducing
 
-Step 1 (committed): `sim/closed-loop-vref-pvt/run_pvt_sweep.sh` (see that
-experiment's own `README.md`).
+Step 1 (committed): the 45-point record was minted by
+`sim/closed-loop-vref-pvt/run_pvt_sweep.sh` (removed in #519; see git
+history) — this experiment's own `README.md` documents the current
+`run_klt_sim.sh` flow that replaced it.
 
 Step 3 (scratch, sim-only, not part of this repo): copy
 `sim/closed-loop-vref-pvt/testbench/tb_closed_loop_vref.spice.tmpl`, change

@@ -108,24 +108,22 @@ TC_ppm_per_C = 1e6 * (vref(125C) - vref(-40C)) / (165 * vref(27C))
 to convert an absolute V/°C slope into the relative ppm/°C figure
 `spec/porting-plan.md` §6's own draft target row uses.)
 
-**It does not claim conformance to any ratified spec row.**
-`spec/porting-plan.md` §6 is still a **draft, unratified** table (#125) — per
-`klayout-tools`' `docs/design-evidence-tiers.md` T1 checklist (referenced
-from issue #4), no checklist item on #4 closes from this record alone, and
-this README does not compare
-its own numbers against that draft table's `< 50 ppm/°C` TC target as a
-pass/fail bar. It reports what the endpoint-method computation finds
-(**~349-376 ppm/°C** across this run's 15 corner/supply groups — see
-`records/<record-id>-tc.csv` for the full table) as **evidence**, not a
-verdict. That number is not a surprise given `design/README.md`'s own
-explicit scope cut: **no trim network exists in this design yet**
-("Neither sibling repo's first-pass core had one either" —
-`design/README.md`'s "Explicitly out of scope" section for issue #9), and
-an untrimmed VBE-based bandgap reference's TC is expected to be in the
-hundreds-of-ppm/°C range without one. This experiment is the capability to
-re-check that number the moment a trim network and a ratified spec row both
-exist — it is not, by itself, a claim that the design meets or misses any
-target.
+**Since issue #629 the nominal row is claimed — graded by the run itself.**
+The spec table is ratified (`spec/decision-records/0007`, re-cast by
+`0011`), and the request template now carries the Output-reference nominal
+row's deterministic bound as a limit on `vref_3ms_v` ([0.882, 1.218] V —
+the ±16 % window of the 1.050 V nominal, `spec_row
+output-reference-nominal`), so the run's own report grades it and the
+committed `records/<record-id>-report.json` is the citable T1 item-5
+envelope (currently passing 45/45). The **endpoint-method TC companion
+stays informal**: the ratified TC row (`< 50 ppm/°C`) is a box-method
+figure this bench does not measure — see
+[`../closed-loop-vref-pvt-boxtc/`](../closed-loop-vref-pvt-boxtc/README.md)
+and the gap declaration in `manifests/sg13g2-bandgap.json`
+(klayout-tools#7184). The endpoint computation finds **~349-376 ppm/°C**
+across this run's 15 corner/supply groups (see
+`records/<record-id>-tc.csv`) — reported as evidence, not a verdict
+against the box-method row.
 
 It also does not claim anything about loop stability/phase margin (see
 [`../loop-gain-phase-margin/`](../loop-gain-phase-margin/README.md) for
@@ -211,6 +209,30 @@ in the record's own `.md`) reads 349-376 ppm/°C across the 15
 corner/supply groups — see "What this testbench claims" above for why that
 number is expected, not a target miss.
 
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-200936-2cdf67d1.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the replaced record `records/20261122-181757-c5b84561.md` read
+`w=10u l=1u`). Same request, corners, limits and solve options; 15 fleet
+jobs through `run_klt_sim.sh --batch`.
+
+**45/45 PASS**, as in the replaced record; every point settled
+(`vref_settle_delta_v` = 0 at all 45) and `vref_3ms_v` stays inside
+[0.882, 1.218] V. `vref_3ms_v` moved **+0.72 to +2.62 mV** at every point
+(new range 1.04252-1.05199 V against 1.04060-1.05052 V; `typ`/27 °C/3.30 V
+1.04881 V against 1.04728 V). The loop balances tighter: `dvsns_v` reads
+0.107-0.361 mV against 0.242-0.646 mV. The informal endpoint TC
+(`records/20261224-200936-2cdf67d1-tc.csv`) reads -30.4 to -6.7 ppm/°C
+against -37.3 to -14.1 ppm/°C. Reported as graded; no limit, target or
+design value changed here.
+
+The 15 shards were collected on a resumed set (`KLT_SIM_SET_RESUME=1`):
+the fleet provision script, a submission-identity input, changed on the
+host while the first pass was in flight, so that pass's identities were
+not committed. The resume re-attached to the same 15 job ids and wrote no
+new launch.
+
 ## VBE(Q3) measurement (issue #133)
 
 Alongside `vref`, this testbench also measures `v(cb3)` — Q3's
@@ -238,9 +260,28 @@ current).
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk
 export PDK=ihp-sg13g2
-sim/tools/build-osdi.sh              # one-time: build the OSDI models
-sim/closed-loop-vref-pvt/run_pvt_sweep.sh
+sim/tools/build-osdi.sh                              # one-time: build the OSDI models
+sim/closed-loop-vref-pvt/run_klt_sim.sh --sanity     # one local corner, vs the sanity anchor
+sim/closed-loop-vref-pvt/run_klt_sim.sh --batch      # the 45-point grid, on the fleet (resumable)
+sim/closed-loop-vref-pvt/run_klt_sim.sh --record     # mint the record from the merged report
 ```
+
+The grid runs through the `klt sim` batch harness (`sim/harness/README.md`,
+the #275 decision; wrapper added by issue #467), not the `run_pvt_sweep.sh`
+shell loop that minted the records through 2026-10-01 — that script was
+removed in #519 and is recoverable from git history only. Its `JOBS=N`
+wall-clock knob has no successor here: the 45 points are no longer `ngspice`
+processes on the invoking host at all. `--batch` dispatches through the shared
+`pex_batch_dispatch` (one request per process x supply, merged before the
+adapter) and inherits the harness's `--wait-for-capacity` handling; a
+failed dispatch is reported, never re-run as a local grid. The local
+`--sanity` corner (typ / 27 °C / 3.30 V) is gated on this bench's own
+committed record's `vref_3ms_v` (1.04881 V ± 0.5 mV, the typ/27 °C/3.30 V row
+of `records/20261224-200936-2cdf67d1`, re-stamped on the resized amplifier in
+#957; through `20261122-181757-c5b84561` it was 1.04728 V, and
+[`../closed-loop-vref-pvt-pex/`](../closed-loop-vref-pvt-pex/README.md) and
+[`../closed-loop-vref-pvt-boxtc/`](../closed-loop-vref-pvt-boxtc/README.md)
+still gate on that value) — the tolerance is unchanged.
 
 See `sim/README.md` for the append-only `records/`/`corners/`/
 `netlist-snapshots/` convention every experiment in this tree follows.

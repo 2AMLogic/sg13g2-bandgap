@@ -14,10 +14,10 @@ that produced it.
 - `sg13g2-bandgap.signoff.json` — the committed **verdict of record**: the
   exact output of `klt signoff --manifest manifests/sg13g2-bandgap.json
   --format json`.
-  As of the commit that last regenerated it (#300): **tier: none — 5/11 T1
-  items met** (items 1, 2, 3, 8, 10; read the count from the report's
-  `t1_met_count`, not from this sentence). That is the honest state; an
-  all-`unmet` manifest is a correct result, and nothing here inflates it.
+  The pinned grader reports **tier none, 5/11 T1 items met** (1, 2, 3, 8
+  and 10). Item 6 grades `unmet`/`undersized_sample` (the yield report is
+  `insufficient_evidence`). Item 5 grades `unmet`/`check_failed`: its PSRR
+  grid reads 52.65 dB against the > 60 dB bound at bcs/125 °C/3.63 V.
 - `artifacts/` — **stored-run manifests** (issue #379, DR-0015): one
   `<bench>-<run-id>.manifest.json` per new `klt sim` run, naming the run's raw
   logs and netlist snapshots in the fleet artifact store by sha256. See
@@ -90,19 +90,37 @@ The binding used here:
 - **Item 2 (Layout) — cited: `layout/bandgap_top/drc_report.json`**: proves
   the committed GDS exists and was DRC-checkable at the pinned content hash;
   the generator (`layout/bandgap_top/generate.py`) is committed and
-  deterministic.
+  deterministic. The #579 rebase regenerated the GDS with #571's tap-margin
+  fix composed onto #574's Via1 Metal2-landing enclosures, and #572 composed
+  its Metal1 base-contact landing onto that; the item is
+  `met` again (it had regressed to `check_failed` on the pre-#574 branch,
+  whose assembled GDS still carried the Via1 classes).
 - **Item 3 (DRC clean) — cited: `layout/bandgap_top/drc_report.json`**:
-  `status: clean`, input hash pinned to the current committed GDS. **DRC
-  coverage disclosure (claimant-enforced, quoted from the citation's
-  `coverage` block):** the curated starter deck checks 16 chapters
-  (`deck_scope`: Act, Cnt, Gat, M1–M5, TM1, TM2, TV1, TV2, V1–V4); this run
-  skipped 27 carried rules (`rules_skipped`, all metal3+ / topmetal / topvia
-  width-space-enclosure rules — the block routes on M1/M2 only) and drew 14
-  layers the deck has no rule for (`layers_in_stream_without_rules`: 5/1,
-  7/0, 8/1, 8/25, 10/1, 10/25, 14/0, 28/0, 31/0, 33/0, 63/0, 111/0, 128/0,
-  128/1 — marker/label/implant layers, including the EXTBlock/pSD/SalBlock
-  resistor-recognition markers). A `met` here means "clean inside that
-  scope", not "no DRC-expressible defect exists".
+  `status: clean`, input hash pinned to the current committed GDS, with
+  **4 markers waived** cell-scoped (`drc_waivers.json`, each naming its
+  tracking issue: 4 `cont.ongrid.1` →
+  #573 — every waived marker instance-attributed to a leaf cell, none in
+  top's own geometry). The 11 `nwell.enclosing.nactiv.1` markers #574's
+  waiver carried are gone at the source: #571's tap-margin fix closed the
+  class, and per `drc_waivers.json`'s own rule the two entries naming it
+  were deleted in the #579 rebase; the 18 `metal1.enclosing.cont.1`
+  markers are gone the same way — #572's landing strips closed the class
+  inside `bandgap_core`, and the entry naming it is deleted in this PR
+  (waived set 22 → 4). Every Via1 class is **0** (#574's landings
+  fix, composed into this GDS).
+  **DRC coverage disclosure (claimant-enforced, quoted from the report's
+  `coverage` block):** the curated deck now checks 25 chapters
+  (`deck_scope`: Act, Cnt, Gat, M1–M5, MIM, NW, Offgrid, TM1, TM2, TV1,
+  TV2, V1–V4, pSD, plus the curated Cont/Via1–Via4 upper-landing
+  containment chapters); this run skipped 32 carried rules
+  (`rules_skipped`, all Via2+/metal3+/topmetal/topvia
+  width-space-enclosure rules — the block routes on M1/M2 with Cont/Via1
+  only) and drew 10 layers the deck has no rule for
+  (`layers_in_stream_without_rules`: 5/1, 8/1, 8/25, 10/1, 10/25, 28/0,
+  33/0, 111/0, 128/0, 128/1 — label/pin-purpose variants and marker
+  layers, including the EXTBlock/SalBlock/PolyRes resistor-recognition
+  markers and EmWind). A `met` here means "clean inside that scope",
+  not "no DRC-expressible defect exists".
 - **Item 4 (LVS clean) — cited unpinned: `layout/bandgap_top/lvs_report.json`**:
   grades `check_failed` — `status: mismatch`, honestly. Sole remaining cause
   on the SG13G2 cells: `bandgap_core`/`bandgap_top`'s three `NPN13G2`
@@ -112,16 +130,81 @@ The binding used here:
   `provenance.input` block (upstream JSON contract) — its freshness is
   enforced by `check_evidence_formats.py`'s layout-report staleness gate
   instead, which re-derives every committed report's input hashes.
+- **Item 5 (PVT corners) — cited as four `klt sim` grid envelopes, one per
+  expressible spec row** (issue #629): the committed run reports
+  `records/<id>-report.json` of `sim/closed-loop-vref-pvt`
+  (`20261224-200936-2cdf67d1`), `sim/closed-loop-psrr`
+  (`20261224-193044-632df2cd`), `sim/closed-loop-iq`
+  (`20261224-205122-10ba387a`) and `sim/startup-time-to-release`
+  (`20261224-210055-d339b3e1`), all run on the resized amplifier (#957), each
+  carrying its row's ratified bound as a request-level `limits`.
+  Grades `unmet` / `check_failed`: the PSRR envelope **fails** 8 of 45
+  corners, worst `psrr_dc_lin` 0.00232949 (52.65 dB) against `max` 1e-3 at
+  bcs / 125 °C / 3.63 V. The other three rows pass.
+  Four rows are **declared gaps** in `spec_rows["5"]`: box-method TC and trim
+  range/resolution are derived across corners, which `klt sim` cannot grade
+  (klayout-tools#7184), and have no evidence on the resized amplifier; Supply
+  is a rating argument (DR-0002).
+  The citations carry no `content_hash` pin (a `klt sim` report's
+  `provenance.input` names the run's scratch netlist, which is not
+  committed) — the same unpinned-citation convention as items 4 and 6;
+  freshness is enforced by the append-only rule on `sim/*/records/`
+  (`check_evidence_formats.py::check_append_only`, the gate that actually
+  blocks an edit to an unpinned citation — `check_signoff_manifest.py`'s
+  re-grade reads the envelope's own `status` fields and does not re-check
+  measurement values against their limits, so a value-only edit changes no
+  verdict; measured in issue #646), and by the artifact manifests' sha256s
+  over the run's raw logs and netlist snapshots. One more upstream
+  limitation is disclosed here: the #2668 one-model-library-per-request
+  split means each grid runs as 15 requests whose reports this repo's
+  merger re-assembles, re-deriving the request-declared `measurements[]`
+  rollup over the concatenated corners by klt's own aggregation rule
+  (`sim/harness/merge_batch_shards.py`; klayout-tools#7225 asks for a
+  supported form). What a `met` here
+  would mean: every cited envelope passing and every declared row covered —
+  nothing here relaxes the PSRR miss to get there.
+- **Item 6 (Statistical claims carry Monte Carlo evidence) — cited unpinned:
+  `sim/closed-loop-vref-mc/records/20261224-210638-ba3631ae-yield-report.json`**:
+  a `klt yield` report (producer `klayout-tools[yield]==0.9.2`) from the N=1200
+  campaign `20261224-210624-ba3631ae` on the resized amplifier. It reads
+  `insufficient_evidence`: 6 of 7,200 draws timed out at 300 s, so `bcs_125`
+  (1195) and `wcs_125` (1199) are short of `min_converged_samples: 1200`.
+  Item 6 grades `unmet` / `undersized_sample`. The trimmed ±0.5 % line is also
+  a declared gap, last measured on the pre-resize amplifier. The negative
+  control is not declared (klayout-tools#6974).
+  The citation carries no
+  `content_hash` pin because `klt yield` envelopes record no
+  `provenance.input` block (upstream JSON contract, like `klt lvs`); its
+  freshness is three separate checks, none of which hashes the sample
+  set into the verdict: (1) `klt signoff` re-grades the report, and
+  `check_signoff_manifest.py` fails if the resulting grade differs from the
+  committed `sg13g2-bandgap.signoff.json`; (2) the append-only check
+  (`APPEND_ONLY_RE` in `check_evidence_formats.py`, covering
+  `sim/*/records/`) protects the committed N=1,200 samples document and
+  report once they are on `main`; (3) regenerating the samples and report
+  (`klt yield-csv`, `klt yield`) from the committed
+  `20261224-210624-ba3631ae-draws.csv` and comparing byte for byte
+  verifies their contents against the source CSV and limits. An edit to
+  the samples or report that leaves the grade unchanged is **not** caught
+  by (1) — it was measured under the pinned grader: perturbing a sample
+  value, or editing the report's `distribution.mean` / `sigma_to_spec`
+  without flipping a verdict, leaves the fresh grade byte-identical.
+  The superseded N=300 mint (`20261120-231009-73ef81b4-*`, exit 3, hot
+  lower bounds 2.8845 / 2.8632) stays committed as the history that sized
+  this campaign.
 - **Item 11 (Power delivery, structural) — cited as the compound pair
   `layout/bandgap_top/erc_report.json` (pinned to the `bandgap_top.gds`
   hash) + `layout/bandgap_top/lvs_report.runset.json` (item 4's LVS
   report, unpinned):** grades `unmet` / `lvs_did_not_pass` (#411). The ERC
   half is complete and clean: `layout/bandgap_top/erc-supply-spec.json`
   (SG13G2 stackup GatPoly/Metal1/Metal2, `Cont` + `Via1`, `VDD`/`VSS` as
-  supplies, one n-well `ties[]` entry) run with the 0.8.0 pin reports
-  `erc_status: "clean"` with zero findings — each supply resolves to
-  exactly one island, and all 7 gates and the n-well tie were *checked*
-  (`erc_coverage.checked`). The envelope's top-level `status` reads
+  supplies, one n-well `ties[]` entry), run with `--deck sg13g2` under the
+  `klt 0.10.9` pin (record 0018) against the current GDS,
+  reports `erc_status: "clean"` with zero findings — each supply resolves to
+  exactly one island, and all 7 gates, the n-well tie and the supply-short
+  checks (including `erc.supply_short.substrate`) were *checked*
+  (`erc_coverage.checked`). The deck flag is required: without it 0.10.9
+  cannot decide substrate isolation and rejects the ERC half. The envelope's top-level `status` reads
   `not_checked` (exit 4) only because no `--pdk` antenna table is supplied;
   gate on `erc_status`. Net names are upper-case because the builders
   upper-case every drawn label (`layout/common.py`). No substrate tie is
@@ -140,51 +223,57 @@ The binding used here:
   `vss` (needs klayout-tools#2354). That residue is *not* resolved by #240's
   closure; either reopen that work or fix it when the port is next touched.
 
-- **Item 8 (Characterization report) — cited: `measurements/2026-11-04-characterization-report/envelope.json`**
+- **Item 8 (Characterization report) — cited: `measurements/2026-12-26-characterization-report/envelope.json`**
   (#300; `generic` envelope, `t1_item: 8`, `provenance.input.path` =
   `README.md` beside it, pinned to that report's sha256). The report is
-  [`measurements/2026-11-04-characterization-report/README.md`](../measurements/2026-11-04-characterization-report/README.md),
-  stamped at the audited commit `2a0f04d7`: one entry per row of the
-  `README.md` target-spec table (the Output-reference row as its nominal,
-  untrimmed and trimmed lines), each with bound, verdict, binding corner,
-  whether the verdict is statistical, the newest committed `sim/` record
-  behind it, and a current-or-"predates the current netlist" mark; every
-  quoted number is re-derived from its CSV by the report's `spotcheck.py`.
+  [`measurements/2026-12-26-characterization-report/README.md`](../measurements/2026-12-26-characterization-report/README.md),
+  stamped at audited commit `79d888e8`, the tree the 0.10.9 evidence pin
+  (record 0018, #947) re-minted every layout report on. It carries the 25
+  December report's figures and records unchanged — the five re-run records
+  of #957 are schematic benches that consume no extraction — and marks
+  every other bench stale, the post-layout ones now also because they
+  predate the re-minted extractions (#988).
   **What an item 8 `met` means here — and what it does not.** It means the
   report exists, is current at the stamped commit and cites its evidence. It
-  is **not** a statement that every spec row passes: the report itself
-  records the trimmed ±0.5% line as measured unmet (3σ ≈ 2.4%), the PSRR
-  row as met by 0.0013 dB, and four records as stale against the
-  trim-bearing netlist (`sim/evidence-freshness-waivers.json`). Whether the
-  block conforms to its spec is item 5's question, and item 5 stays unmet.
+  is **not** a statement that every spec row passes: PSRR @ DC fails at 8 of
+  45 points (worst 52.65 dB), the untrimmed yield is
+  `insufficient_evidence`, and the box-method TC, trim and trimmed ±0.5% rows
+  have no evidence on the resized amplifier. Items 5 and 6 are unmet.
   **The pin binds the report, not the envelope**: the grader re-hashes the
   report file, so editing the report without regenerating the envelope and
   this manifest's pin fails `check_signoff_manifest.py` (the exact-bytes
   freshness is tested, not assumed). The pin alone would not notice the
   report's *dependencies* moving while its bytes stay put, so since #315 the
   report also carries a machine-readable dependency inventory,
-  [`dependencies.json`](../measurements/2026-11-04-characterization-report/dependencies.json),
+  [`dependencies.json`](../measurements/2026-12-26-characterization-report/dependencies.json),
   checked by `.github/scripts/check_report_dependencies.py` (see "Item-8
   dependency drift" below): a change to an audited DUT netlist, a spec-table
   bound, a quoted decision-record status, or a newer record in a summarized
-  experiment now fails CI even though the pin still matches (#303 is the
-  change expected to trigger it). The September and October reports
-  (`2026-09-characterization-report/`, `2026-10-characterization-report/`) are superseded and kept as history; it
-  is not required to track newer inputs.
+  experiment now fails CI even though the pin still matches. The twelve earlier
+  reports
+  (`2026-09-characterization-report/`, `2026-10-characterization-report/`,
+  `2026-11-characterization-report/`, `2026-11-04-characterization-report/`,
+  `2026-11-13-characterization-report/`,
+  `2026-11-16-characterization-report/`,
+  `2026-11-18-characterization-report/`,
+  `2026-11-18-klu-retime-characterization-report/`,
+  `2026-11-22-item5-limits-characterization-report/`,
+  `2026-11-23-characterization-report/`,
+  `2026-11-27-characterization-report/`,
+  `2026-12-25-characterization-report/`)
+  are superseded and kept as history; none is required to track newer
+  inputs. The list is self-maintaining by rule — every
+  `measurements/*characterization-report/` directory except the one
+  `evidence["8"]` pins is superseded history — so a rotation moves the
+  links, the audited commit and the narrative to the incoming report and
+  adds the outgoing one to the list;
+  `check_report_dependencies.py` fails CI when the item-8 bullet links any
+  report but the actively pinned one, or stops naming its `envelope.json`.
 
 Items deliberately left **uncited** (they render `unmet` / `no_evidence`,
 which is the honest machine-readable gap — repo evidence exists for several
 of them, but no `klt` envelope grades it yet):
 
-- **5 (PVT corners):** the ratified spec exists
-  (`spec/decision-records/0007`) and `sim/closed-loop-vref-pvt/` holds
-  append-only CSV/MD corner records — joined since #236 by the box-method
-  TC grid on the same 8-point corner set
-  (`sim/closed-loop-vref-pvt-boxtc/`, schematic + PEX) — but no `klt sim`
-  corner-matrix envelope has ever been produced.
-- **6 (Monte Carlo):** `sim/closed-loop-vref-mc/` holds an N=300 seeded
-  mismatch MC with negative control (issue #215) — but no `klt yield`
-  envelope.
 - **7 (Post-layout):** PEX netlists and post-layout PEX sim records exist
   (`layout/*/*.pex.spice`, `sim/closed-loop-*-pex/`) — but no `klt pex`
   delta report; item 7 rejects every other evidence kind by construction.
@@ -272,6 +361,15 @@ records:
   `waiver_issue` (if any) matches a live waiver. Experiments not listed are
   not looked at.
 
+The checker also follows the pin into **this README's own item-8 bullet**
+(#647, the rotation the 2026-11-22 report exposed): the bullet must name
+the actively cited `envelope.json` path, every markdown link into
+`measurements/` inside it must resolve inside the actively cited report's
+directory (superseded reports stay backticked names, never links), and it
+must link the active report's `README.md` and `dependencies.json` — so the
+next rotation cannot move the manifest pin while the heading, the links or
+both keep describing the superseded report.
+
 Every path must be repository-relative and stay inside the repository;
 missing, malformed or changed inputs fail with the row or experiment they
 affect. Only the actively cited report is checked; an inventory beside a
@@ -285,13 +383,28 @@ circuit-performance pass, and no bound is relaxed to make it green.
 ### The pin
 
 The verdict is graded against the exact upstream `klt` release recorded in
-the workflow's `pip install` line (PyPI `klayout-tools==0.8.0`, tag `v0.8.0`,
-commit `c572046b`). The report embeds the governing checklist's own
+the workflow's `pip install` line (PyPI `klayout-tools==0.10.9`, tag
+`v0.10.9`, commit `af426809`; the evidence standard of decision record
+[0018](../spec/decision-records/0018-klt-evidence-standard-pin-bend-model.md),
+which supersedes record 0016's `0.8.0`). The report embeds the governing checklist's own
 `source_doc_content_hash` and the build's `grading_ruleset_id`; when the pin
 is bumped to a release whose checklist or ruleset differs, the committed
 report stops matching and CI fails until the report is regenerated and
 committed — the same "checklist moved, re-read everything" discipline the
 2026-09-17 item-11 incident made necessary fleet-wide.
+
+**Bump to 0.10.9 (from 0.8.0, #947)**: grading the manifest at both pins
+gives the same count — `t1_met_count` 5, items 1/2/3/8/10 `met`,
+4/5/6/7/9/11 `unmet` — after the bump's own re-mints: the item-2/3 DRC
+citation and the item-11 ERC citation were re-minted under the new pin (same
+`bandgap_top.gds`, so their pins did not move), and item 8 moved to the
+26 December report. What changed in the report besides `build` and
+`source_doc_content_hash`: item 11 still reads `lvs_did_not_pass`, with both
+supplies listed (its ERC half needs `--deck sg13g2` at this pin), item 5/6 citations now record
+`input_verified`/`content_hash`, and the DRC citation carries a
+`deck_drift` block and a wider `deck_scope` (the Offgrid and containment
+families the 0.8.0 deck lacked). The per-report before/after counts are in
+record 0018.
 
 **Bump to 0.8.0 (from the git rev `7ee09483`, 0.7.1.dev1743)**: grading this
 unchanged manifest at both gives an identical verdict — `t1_met_count` 5, items

@@ -1,0 +1,17 @@
+{
+  "leaves": [
+    {
+      "path": "../sg13cmos5l-bandgap_amp/sg13cmos5l-bandgap_amp.gds",
+      "sha256": "f277d98557728bb77e2a7332fa5052488a383fb90d233ef1cffd38071c22863a"
+    },
+    {
+      "path": "../sg13cmos5l-bandgap_core/sg13cmos5l-bandgap_core.gds",
+      "sha256": "a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79"
+    },
+    {
+      "path": "../sg13cmos5l-bandgap_startup/sg13cmos5l-bandgap_startup.gds",
+      "sha256": "67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d"
+    }
+  ],
+  "schema_version": 1
+}

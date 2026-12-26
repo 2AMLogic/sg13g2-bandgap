@@ -21,6 +21,9 @@ actively misleading rather than merely awkward:
    ``sg13g2`` deck reads and ``common.py`` therefore draws. A layout that
    labels the wrong layer extracts every net as an anonymous ``$N``, which
    is exactly the trap issue #20 already fell into once on the SG13G2 side.
+   The one place ``(8, 25)`` is drawn here is a top-level *port*, which the
+   PDK's own KLayout LVS runset reads from ``Metal1.text`` alone
+   (:meth:`Builder.port_label`, issue #937); the curated deck ignores it.
 3. **A different device set.** CMOS5L has no SiGe HBT at all (only
    ``pnpMPA``, per DR-0004 and ``design/sg13cmos5l/bandgap_core.sch``), so
    ``draw_npn13g2`` has no CMOS5L counterpart; the substrate-PNP footprint
@@ -51,11 +54,10 @@ from __future__ import annotations
 import klayout.db as kdb
 from _klayout_builder_base import (  # noqa: F401
     BuilderBase,
-    fold_plan,
-    poly_res_core_geometry,
     route_h,
     route_v,
 )
+from serpentine import fold_plan, poly_res_core_geometry
 
 # --------------------------------------------------------------------------- #
 # SG13CMOS5L GDS layer numbers, read from
@@ -75,6 +77,16 @@ L_METAL1 = (8, 0)
 # convention this simplified layout does not follow (it would add shapes
 # `klt extract` reads as labels' host geometry for no benefit here).
 L_METAL1_PIN = (8, 2)
+# The PDK's own KLayout LVS runset's net-name layer: `metal1_text = labels(8, 25)`
+# in ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/rule_decks/layers_definitions.lvs
+# (IHP-Open-PDK f7bca32694fe, sim/pdk-sg13cmos5l.json's pin) -- the layer point
+# 2 above names as the one `layout/common.py` draws. The runset reads no text
+# from (8, 2) (`metal1_pin = get_polygons(8, 2)` is a polygon layer, used only
+# by the MoM capacitor derivations), so a top-level port its strict-port
+# compare must see is named on both (:meth:`Builder.port_label`, issue #937);
+# every leaf-internal net name stays on (8, 2) alone. Text only, like
+# L_METAL1_PIN.
+L_METAL1_TEXT = (8, 25)
 L_PSD = (14, 0)
 L_SALBLOCK = (28, 0)
 L_NWELL = (31, 0)
@@ -94,6 +106,7 @@ LAYER_NAMES: dict[tuple[int, int], str] = {
     L_NSD: "nSD.drawing",
     L_METAL1: "Metal1.drawing",
     L_METAL1_PIN: "Metal1.pin",
+    L_METAL1_TEXT: "Metal1.text",
     L_PSD: "pSD.drawing",
     L_SALBLOCK: "SalBlock.drawing",
     L_NWELL: "NWell.drawing",
@@ -134,7 +147,7 @@ class Builder(BuilderBase):
     ``decks.get_nominal_dbu("sg13cmos5l") == 0.001``), same convention as
     ``layout/common.py``'s own ``Builder``. ``__init__``/``_u``/``box``/
     ``write`` are inherited from :class:`_klayout_builder_base.BuilderBase`;
-    ``ring``/``net_label``/``annotate`` are CMOS5L-specific.
+    ``ring``/``net_label``/``port_label``/``annotate`` are CMOS5L-specific.
     """
 
     def __init__(self, top_cell: str, layout: kdb.Layout | None = None) -> None:
@@ -173,6 +186,22 @@ class Builder(BuilderBase):
         for net naming. Must land on a real ``Metal1.drawing`` shape (the
         deck's ``connect(metals[0], metal_labels[0])``) to name anything."""
         idx = self._layers[L_METAL1_PIN]
+        self.cell.shapes(idx).insert(kdb.Text(text, self._u(x), self._u(y)))
+
+    def port_label(self, text: str, x: float, y: float) -> None:
+        """Name a top-level external port on both net-name layers this layout
+        is read through: :meth:`net_label`'s ``Metal1.pin`` (8, 2), which the
+        curated ``sg13cmos5l`` deck reads, and ``Metal1.text`` (8, 25), which
+        the PDK's own KLayout LVS runset reads (``metal1_text = labels(8, 25)``
+        in ``rule_decks/layers_definitions.lvs``). Under ``"engine":
+        "klayout-runset"`` a top named on 8/2 alone extracts with zero pins
+        and strict-port mode fails an otherwise-correct compare with
+        ``port.name_mismatch`` on every port (klayout-tools#9438, issue #937).
+        The point must land on a real ``Metal1.drawing`` shape of the net, as
+        for :meth:`net_label`. For the assembly's own ports only: leaf
+        net names stay on 8/2 alone."""
+        self.net_label(text, x, y)
+        idx = self._layers[L_METAL1_TEXT]
         self.cell.shapes(idx).insert(kdb.Text(text, self._u(x), self._u(y)))
 
     def annotate(self, text: str, x: float, y: float) -> None:
@@ -500,6 +529,19 @@ def pnpmpa_extent(w_um: float, l_um: float) -> dict[str, float]:
     }
 
 
+def _pnp_ring_contacts(
+    b: Builder, x0: float, y0: float, x1: float, y1: float, wall: float,
+) -> None:
+    """Pack the three contacted walls of an open-top Metal1 ring."""
+    # The bottom row owns both corners. Start each side column at least
+    # Cnt_b above the upper edge of any cut in that row, before centring.
+    bottom_row_top = y0 + wall - CNT_C
+    side_start = bottom_row_top + CNT_B
+    cont_array(b, x0 + CNT_C, y0 + CNT_C, x1 - CNT_C, bottom_row_top)
+    cont_array(b, x0 + CNT_C, side_start, x0 + wall - CNT_C, y1 - CNT_C)
+    cont_array(b, x1 - wall + CNT_C, side_start, x1 - CNT_C, y1 - CNT_C)
+
+
 def draw_pnpmpa(
     b: Builder,
     name: str,
@@ -560,49 +602,48 @@ def draw_pnpmpa(
     b.net_label(emitter_net, x0, y0)
 
     # -- base: n+ Activ ring in the same NWell + Metal1 ring ---------------
-    br_x0, br_y0 = x0 - d["w2act"] - d["dw2act"], y0 - d["h2act"] - d["dh2act"]
-    br_x1, br_y1 = x0 + d["w2act"] + d["dw2act"], y0 + d["h2act"] + d["dh2act"]
-    b.ring(L_ACTIV, br_x0, br_y0, br_x1, br_y1, min(d["dw2act"], d["dh2act"]))
-    # Issue #240: an explicit ``nSD`` ring over the same four walls. The n+
-    # base ring has always been n+ *electrically* (the well is the PNP's
-    # base, and this ring is its contact), but CMOS5L's own PCell idiom
-    # draws n+ as pSD's complement -- no implant marker on the ring -- so
-    # any marker-keyed derivation (klt erc's ``ties[]`` boolean, the deck's
-    # ``tap_nplus``) was structurally blind to it. Drawing the marker makes
-    # the physically-real tie gradeable: same coordinates, same wall width
-    # as the ``Activ`` ring above, and strictly inside the well (``wnwell``
-    # clears the ring's outer edge by 0.31 um for every instantiated size,
-    # per :func:`pnpmpa_extent`'s own formulae). It does deviate from the
-    # PDK PCell's own mask set -- the documented trade issue #240 names for
-    # this cause -- and it must never reach the emitter's ``pSD`` (this
-    # ring's inner edge sits ``PSD_C`` outside it, the same implant spacing
-    # the PCell itself keeps between the two).
-    b.ring(L_NSD, br_x0, br_y0, br_x1, br_y1, min(d["dw2act"], d["dh2act"]))
+    # Issue #633: the PCell formula's own wall, ``min(dw2act, dh2act) =
+    # dh2act = 0.29`` um (``dw2act >= 0.3`` always, since it is
+    # ``max(wact, 0.3)``), is 0.01 um too thin to land even one ``Cnt_a``
+    # cut with ``Cnt_c`` Activ enclosure on both sides -- 0.16 + 2*0.07 =
+    # 0.30 um -- so the three base contact arrays hit their fit
+    # guard and drew **zero** base-ring contacts, leaving the well's base
+    # diffusion disconnected from the ``vss`` Metal1 ring. Widen the wall
+    # to that minimum legal landing, growing the ring
+    # *outward*: the inner edge stays exactly where
+    # :func:`pnpmpa_extent`'s PCell formulae put it (``w2act``/``h2act``,
+    # keeping the ``PSD_C`` implant spacing to the emitter's ``pSD``), and
+    # the outer edge moves at most 0.01 um deeper into the well's own
+    # 0.31 um margin, leaving >= 0.30 um of well beyond the ring for every
+    # instantiated size.
+    pcell_wall = min(d["dw2act"], d["dh2act"])
+    wall = max(pcell_wall, CNT_A + 2 * CNT_C)
+    grow = wall - pcell_wall
+    br_x0, br_y0 = (x0 - d["w2act"] - d["dw2act"] - grow,
+                    y0 - d["h2act"] - d["dh2act"] - grow)
+    br_x1, br_y1 = (x0 + d["w2act"] + d["dw2act"] + grow,
+                    y0 + d["h2act"] + d["dh2act"] + grow)
+    b.ring(L_ACTIV, br_x0, br_y0, br_x1, br_y1, wall)
+    # The PCell represents n+ as the complement of pSD. Issue #240 added
+    # this explicit implant so the deck recognises the active ring as a
+    # well tap. Issue #633 supplies the cuts from that diffusion to Metal1.
+    b.ring(L_NSD, br_x0, br_y0, br_x1, br_y1, wall)
+    # The Metal1 ring sizes with the wall (the same -0.04 um inset pair the
+    # collector ring below uses), so the single centred contact column each
+    # wall now lands stays covered on both sides by ``M1_c1 = 0.05`` um of
+    # metal -- the same endcap the collector ring's column has always had.
     base_ring_m1 = (br_x0 + 0.02, br_y0 + 0.02, br_x1 - 0.02, br_y1 - 0.02)
     b.ring(
         L_METAL1, *base_ring_m1,
-        width=min(d["dw2act"], d["dh2act"]) - 0.04, open_top=True,
+        width=wall - 0.04, open_top=True,
     )
-    wall = min(d["dw2act"], d["dh2act"])
-    cont_array(b, br_x0 + CNT_C, br_y0 + CNT_C, br_x0 + wall - CNT_C, br_y1 - CNT_C)
-    cont_array(b, br_x1 - wall + CNT_C, br_y0 + CNT_C, br_x1 - CNT_C, br_y1 - CNT_C)
-    cont_array(b, br_x0 + CNT_C, br_y0 + CNT_C, br_x1 - CNT_C, br_y0 + wall - CNT_C)
+    _pnp_ring_contacts(b, br_x0, br_y0, br_x1, br_y1, wall)
     base_ring = (br_x0, br_y0, br_x1, br_y1)
     b.net_label(base_net, br_x0 + wall / 2, y0)
 
     # -- the well itself: the PNP's base region ----------------------------
-    # Left deliberately unlabelled (no ``NWell.pin`` text): the well *is*
-    # the PNP's base, and since issue #240's explicit ``nSD`` marker ring
-    # the deck's ``tap_nplus`` derivation (klayout-tools#1414, in klt
-    # builds from 0.5.0 on) connects it to the base ring's own net without
-    # any label -- the marker-keyed tap is the connection, which is the
-    # whole reason the marker is drawn. A ``NWell.pin`` text on top would
-    # name the same net a second way but change nothing else, so it stays
-    # off rather than doubling the label surface. (Pre-#240, against the
-    # 0.3.0-era deck that declared no tap derivation at all, this well
-    # extracted as an isolated region a label could not connect -- the
-    # floating-well evidence ``layout/README.md`` "SG13CMOS5L: LVS
-    # -- ``mismatch``, fully attributed", cause 4, documents.)
+    # The well takes its net name from the labelled Metal1 ring through
+    # the contacts and n+ tap, so it needs no separate NWell.pin text.
     b.box(L_NWELL, x0 - d["wnwell"], y0 - d["hnwell"], x0 + d["wnwell"], y0 + d["hnwell"])
 
     # -- collector: p+ substrate ring outside the well ---------------------
@@ -616,9 +657,7 @@ def draw_pnpmpa(
     b.ring(L_ACTIV, cr_x0, cr_y0, cr_x1, cr_y1, d["d3act"])
     collector_ring_m1 = (cr_x0 + 0.02, cr_y0 + 0.02, cr_x1 - 0.02, cr_y1 - 0.02)
     b.ring(L_METAL1, *collector_ring_m1, width=d["d3act"] - 0.04, open_top=True)
-    cont_array(b, cr_x0 + CNT_C, cr_y0 + CNT_C, cr_x0 + d["d3act"] - CNT_C, cr_y1 - CNT_C)
-    cont_array(b, cr_x1 - d["d3act"] + CNT_C, cr_y0 + CNT_C, cr_x1 - CNT_C, cr_y1 - CNT_C)
-    cont_array(b, cr_x0 + CNT_C, cr_y0 + CNT_C, cr_x1 - CNT_C, cr_y0 + d["d3act"] - CNT_C)
+    _pnp_ring_contacts(b, cr_x0, cr_y0, cr_x1, cr_y1, d["d3act"])
     collector_ring = (cr_x0, cr_y0, cr_x1, cr_y1)
     b.net_label(collector_net, cr_x0 + d["d3act"] / 2, y0)
 
@@ -662,8 +701,11 @@ RES_CONT_MARGIN_UM = 0.1
 #: 0.22 um and still leaves 0.3 um once a terminal head's
 #: ``RES_GATPOLY_Y_MARGIN_UM`` overhang eats into the gap beside its
 #: neighbouring leg. A floor, not the drawn value:
-#: :func:`~_klayout_builder_base.fold_plan` may widen it by a few nanometres
-#: to keep the folded conductor's length exactly the schematic's own ``l``.
+#: :func:`~layout.serpentine.fold_plan` may widen it by a few nanometres
+#: (on the 5 nm manufacturing grid, issue #573) to keep the x-footprint
+#: exactly where the #173 fold drew it, while the stripe length is sized to
+#: the PDK's serpentine model (issue #286 there, #907 here; see
+#: :mod:`layout.serpentine`).
 RES_FOLD_GAP_UM = 0.4
 
 
@@ -752,25 +794,37 @@ def _draw_poly_res(
     ``sg13cmos5l_bandgap_startup`` at **145:1** and the assembled
     ``sg13cmos5l_bandgap_top`` as 77.5% aspect-ratio whitespace.
 
-    The fold conserves the drawn conductor length **exactly** (see
-    :func:`~_klayout_builder_base.fold_plan` for the derivation and for why
-    the gap it returns can exceed ``RES_FOLD_GAP_UM`` by a few nanometres),
-    so it does not re-size the device: it changes the resistor's parasitics
+    **In the PDK's convention (issue #907).** The fold does not re-size the
+    device: the parameters the IHP LVS runset measures off it -- ``w``,
+    ``l``, ``b``, ``ps`` -- reproduce the schematic's straight-bar ``l``
+    under the PDK compact model's ``leff`` (:mod:`layout.serpentine` for the
+    convention, the arithmetic and the measurement behind both, first made
+    on this port's own sibling repo as ``sg13cmos5l-bandgap`` #286 / decision
+    record 0026). #173's first fold conserved ``area / w`` instead, drawing
+    full-height legs that already contained the corner squares, and the
+    runset-plus-model path valued every bend twice: +5.0 % / +12.7 % /
+    +2.4 % in ``leff`` for R1 / R2 / RPU, and with R1/R2 the ``dVbe`` gain
+    ratio, the post-layout ``vref`` -2.66 % and TC 34 -> 124 ppm/degC of
+    #32's delta there. The x-footprint is unchanged from #173's fold (the
+    gap keeps the issue #573 grid-constrained rule); only the stripes'
+    y-geometry moved. What folding changes is the resistor's parasitics
     and its matching (a compact block sees a far smaller across-die gradient
-    than a 1.4 mm bar) but not its nominal value. The leg/link box arithmetic
-    is the same construction ``layout/common.py``'s SG13G2 ``draw_poly_res``
-    uses -- literally so, both now calling the shared
-    :func:`~_klayout_builder_base.poly_res_core_geometry` (issue #211), which
+    than a 1.4 mm bar). The leg/link box arithmetic is the same
+    construction ``layout/common.py``'s SG13G2 ``draw_poly_res`` uses --
+    literally so, both calling the shared
+    :func:`~layout.serpentine.poly_res_core_geometry` (issue #211), which
     keeps the two ports' resistor footprints comparable by construction
     rather than by convention.
 
-    Geometry: ``legs`` vertical bars, leg ``i`` spanning
+    Geometry: ``legs`` vertical stripes, stripe ``i`` spanning
     ``x in [x0 + i*pitch, x0 + i*pitch + w_um]`` and
-    ``y in [y0, y0 + leg_len]``, joined by ``w_um``-thick links alternating
-    top (even ``i``) / bottom (odd ``i``). ``(x0, y0)`` is the **lower-left
-    corner of the marked core**, not a bar centreline as in the pre-fold
-    signature. Both free ends come out on the block's bottom row for an even
-    ``legs``; an odd ``legs`` leaves end B on top.
+    ``y in [y0, y0 + leg_len]``, all over the same span, joined by
+    ``w_um``-thick links alternating beyond the top end (even ``i``) /
+    beyond the bottom end (odd ``i``), each spanning ``[x_i, x_{i+1} +
+    w_um]`` -- ``rppd_code.py``'s own "res bend". ``(x0, y0)`` is the
+    **lower-left corner of the stripes' own span**, not a bar centreline as
+    in the pre-fold signature. Both free ends come out on the block's bottom
+    row for an even ``legs``; an odd ``legs`` leaves end B on top.
 
     The un-marked ``GatPoly`` "head" at each free end -- wider than the leg
     by ``RES_GATPOLY_Y_MARGIN_UM``, ``RES_HEAD_UM`` long, carrying the
@@ -824,10 +878,11 @@ def _draw_poly_res(
     end_a_pad = _terminal(0, at_top=False, net=end_a_net)
     end_b_pad = _terminal(legs - 1, at_top=(legs % 2 == 1), net=end_b_net)
 
+    annotate_y = max(y_top + (RES_HEAD_UM if legs % 2 == 1 else 0.0), geom["y_ext_top"]) + 0.6
     b.annotate(
         f"{name}({flavor} w={w_um}u l={l_um}u x{legs})",
         x0 + plan["width_um"] / 2,
-        (y_top + RES_HEAD_UM + 0.6) if legs % 2 == 1 else (y_top + 0.6),
+        annotate_y,
     )
     bbox = geom["bbox"](end_a_pad, end_b_pad)
     return {

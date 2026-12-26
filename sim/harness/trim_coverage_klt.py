@@ -13,6 +13,8 @@ without touching them:
 * `prepare` writes one request + body variant per (process, supply,
   temperature) -- the supply and the .nodeset seeds are baked into the body
   (the seeds differ per variant) -- and a manifest + expected-grid file;
+  `--mode sanity` writes the one anchor point instead, on the host by default
+  or as a fleet request (`--sanity-backend batch`) through that same writer;
 * `merge` (run after the runner's fixup_batch_report.py pass over each shard)
   relabels every point as `<process>_code<N>` (the grammar the committed
   records use for corner_label), injects the shard's supply, and merges with
@@ -23,7 +25,8 @@ without touching them:
 * `spec` expands the record spec's per-label columns over the code labels;
 * `analysis` computes the ladder-coverage gates (resolution, range, binary
   weights, curvature, monotonicity) per group from the minted record's CSV,
-  a line-for-line port of run_trim_coverage.sh's awk block.
+  a line-for-line port of run_trim_coverage.sh's awk block (that legacy
+  script was removed after 29036349; see git history).
 
 Pure JSON/CSV transforms plus request/body text substitution: no simulator
 is launched from here.
@@ -40,6 +43,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import klt_corner_bundle as bundle  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
+from enrich_pvt_report import (  # noqa: E402
+    _meas_map,
+    closed_loop_verdict_failures,
+    recount_report,
+    write_enriched_report,
+)
+from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row  # noqa: E402
 
 CODES = (0, 1, 2, 4, 8, 16, 32, 64, 128, 129, 255)
 VDDS = (2.97, 3.30, 3.63)
@@ -49,15 +59,6 @@ PROBE_CODES = (128, 129)
 VREF_TARGET_V = 1.050
 RANGE_FLOOR_PCT = 15.0
 RES_CAP_PCT = 0.25
-
-# sim/lib/pvt_verdict_common.sh
-DET_RELEASE_FRAC = 0.2
-I_MKFB_RELEASE_A = 50e-9
-DVSNS_CLOSE_V = 0.020
-FB_RAIL_MARGIN_V = 0.05
-
-SEED_FIELDS = (("@@FB_SEED@@", "fb_final_v"), ("@@SNS1_SEED@@", "sns1_final_v"),
-               ("@@SNS2_SEED@@", "sns2_final_v"), ("@@VREF_SEED@@", "vref_final_v"))
 
 
 def shard_plan() -> list[tuple[str, float, int, tuple[int, ...]]]:
@@ -81,38 +82,44 @@ def expected_points() -> list[str]:
             for label, vdd, temp, codes in shard_plan() for code in codes]
 
 
-def load_seeds(seed_csv: str) -> dict:
-    seeds: dict = {}
-    with open(seed_csv, newline="") as fh:
-        for row in csv.DictReader(fh):
-            if row["status"] == "PASS":
-                seeds[(row["corner_label"], row["temp_c"], row["vdd_v"])] = row
-    return seeds
-
-
-def seed_row(seeds: dict, label: str, temp: int, vdd: float, seed_csv: str) -> dict:
-    row = seeds.get((label, str(temp), f"{vdd:.2f}"))
-    if row is None:
-        raise SystemExit(f"no PASS seed row for {label}/{temp}C/{vdd:.2f}V in {seed_csv}")
-    return row
-
-
-def fill(text: str, mapping: dict[str, str]) -> str:
-    for token, value in mapping.items():
-        text = text.replace(token, value)
-    return text
-
-
 def body_text(template: str, osdi: str, label: str, vdd: float, temp: int,
               msense_w: str, seeds: dict, seed_csv: str) -> str:
-    row = seed_row(seeds, label, temp, vdd, seed_csv)
+    row = seed_row(seeds, label, temp, f"{vdd:.2f}", seed_csv)
     mapping = {"@@OSDI_DIR@@": osdi, "@@VDD@@": f"{vdd}", "@@MSENSE_W@@": msense_w}
     mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    text = fill(template, mapping)
-    left = sorted({w for w in text.split() if w.startswith("@@") and w.endswith("@@")})
-    if left:
-        raise SystemExit(f"body template has unfilled placeholders: {left}")
-    return text
+    return fill_deck(template, mapping, "body")
+
+
+def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
+                         a: argparse.Namespace, *, label: str, vdd: float, temp: int,
+                         codes: tuple[int, ...], body_name: str, req_name: str) -> None:
+    """Write one fleet-shaped body + request for (label, vdd, temp, codes): the
+    body against the runner image's OSDI root, ending in the per-process
+    `.lib` bridge, and the request pointing at it. The one writer behind
+    `prepare --mode batch` and the batch-backed sanity point (issue #813)."""
+    hbt, mos, res = bundle.CORNER_SECTIONS[label]
+    models_dir = f"{a.batch_pdk_root}/{a.pdk}/libs.tech/ngspice/models"
+    osdi = f"{a.batch_osdi_root}/{a.pdk}/libs.tech/ngspice/osdi"
+    text = body_text(body_tmpl, osdi, label, vdd, temp, a.msense_w, seeds, a.seed_csv)
+    text += f"""
+* Batch mode only (the per-process bridge, issue #278): the two families the
+* request's single models.lib cannot reach, as selection-form `.lib` cards
+* against the image's baked PDK root. Corner: {label}; supply: {vdd:.2f} V;
+* temperature: {temp} C.
+.lib "{models_dir}/cornerMOShv.lib" {mos}
+.lib "{models_dir}/cornerRES.lib" {res}
+"""
+    body = work / body_name
+    body.write_text(text)
+    req = json.loads(fill_deck(req_tmpl, {
+        "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": "UNUSED-BATCH"}, "request"))
+    req["backend"] = "batch"
+    req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
+    req["corners"]["process"] = [hbt]
+    req["corners"]["temperature_c"] = [temp]
+    req["corners"]["params"] = {"trim_code": list(codes)}
+    req["batch"] = {"provision_script_path": a.provision}
+    (work / req_name).write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
 
 
 def prepare(a: argparse.Namespace) -> None:
@@ -122,44 +129,31 @@ def prepare(a: argparse.Namespace) -> None:
     seeds = load_seeds(a.seed_csv)
 
     if a.mode == "sanity":
+        if a.sanity_backend == "batch":
+            # The same anchor point on the fleet: the batch-shaped request
+            # (baked PDK root), through the grid's writer.
+            _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label="typ", vdd=3.30,
+                                 temp=TEMP_TRIM_C, codes=(128,),
+                                 body_name="body-sanity-batch.spice", req_name="request.json")
+            return
         # One typ/27C/3.30V point at the default code: the anchor.
         body = work / "body.spice"
         body.write_text(body_text(body_tmpl, a.osdi_dir, "typ", 3.30, TEMP_TRIM_C,
                                   a.msense_w, seeds, a.seed_csv))
-        req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
-                         .replace("@@CORNER_BUNDLE@@", a.bundle))
+        req = json.loads(fill_deck(req_tmpl, {
+            "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": a.bundle}, "request"))
         req["corners"]["process"] = ["typ"]
         req["corners"]["temperature_c"] = [TEMP_TRIM_C]
         req["corners"]["params"] = {"trim_code": [128]}
-        (work / "request.json").write_text(json.dumps(req, indent=2) + "\n")
+        (work / "request.json").write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
         return
 
-    models_dir = f"{a.batch_pdk_root}/{a.pdk}/libs.tech/ngspice/models"
-    osdi = f"{a.batch_osdi_root}/{a.pdk}/libs.tech/ngspice/osdi"
     rows: list[str] = []
     for label, vdd, temp, codes in shard_plan():
-        hbt, mos, res = bundle.CORNER_SECTIONS[label]
         sid = shard_id(label, vdd, temp)
-        text = body_text(body_tmpl, osdi, label, vdd, temp, a.msense_w, seeds, a.seed_csv)
-        text += f"""
-* Batch mode only (the per-process bridge, issue #278): the two families the
-* request's single models.lib cannot reach, as selection-form `.lib` cards
-* against the image's baked PDK root. Corner: {label}; supply: {vdd:.2f} V;
-* temperature: {temp} C.
-.lib "{models_dir}/cornerMOShv.lib" {mos}
-.lib "{models_dir}/cornerRES.lib" {res}
-"""
-        body = work / f"body-{sid}.spice"
-        body.write_text(text)
-        req = json.loads(req_tmpl.replace("@@BODY@@", str(body))
-                         .replace("@@CORNER_BUNDLE@@", "UNUSED-BATCH"))
-        req["backend"] = "batch"
-        req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
-        req["corners"]["process"] = [hbt]
-        req["corners"]["temperature_c"] = [temp]
-        req["corners"]["params"] = {"trim_code": list(codes)}
-        req["batch"] = {"provision_script_path": a.provision}
-        (work / f"request-{sid}.json").write_text(json.dumps(req, indent=2) + "\n")
+        _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label=label, vdd=vdd, temp=temp,
+                             codes=codes, body_name=f"body-{sid}.spice",
+                             req_name=f"request-{sid}.json")
         rows.append("\t".join([
             sid, label, f"{vdd:.2f}", str(temp), f"request-{sid}.json", f"report-{sid}.json",
             f"artifacts-{sid}", f"body-fixed-{sid}.spice", f"report-{sid}-fixed.json",
@@ -199,16 +193,11 @@ def merge(a: argparse.Namespace) -> None:
     print(f"merged {len(merged['corners'])} points: {merged['status']}")
 
 
-def _meas(corner: dict) -> dict[str, float]:
-    return {m["name"]: float(m["value"]) for m in corner.get("measurements", [])
-            if isinstance(m.get("value"), (int, float))}
-
-
 def enrich(a: argparse.Namespace) -> None:
     report = json.loads(Path(a.report).read_text())
     for corner in report["corners"]:
         code = (corner.get("params") or {}).get("trim_code")
-        got = _meas(corner)
+        got = _meas_map(corner)
         if corner.get("status") != "pass":
             continue
         need = ("sns1_v", "sns2_v", "fb_v", "det_v", "i_mkfb_a", "vref_v")
@@ -224,25 +213,13 @@ def enrich(a: argparse.Namespace) -> None:
              "spice": "the request's corners.params.trim_code for this point"},
         ])
         vdd = next(iter(corner["supply_v"].values()))
-        failed: list[str] = []
-        if not (got["det_v"] <= DET_RELEASE_FRAC * vdd and abs(got["i_mkfb_a"]) <= I_MKFB_RELEASE_A):
-            failed.append("startup_not_released")
-        if dvsns > DVSNS_CLOSE_V:
-            failed.append("loop_not_closed")
-        if not (FB_RAIL_MARGIN_V <= got["fb_v"] <= vdd - FB_RAIL_MARGIN_V):
-            failed.append("fb_railed")
+        failed = closed_loop_verdict_failures(got["det_v"], got["i_mkfb_a"],
+                                              dvsns, got["fb_v"], vdd)
         if failed:
             corner["status"] = "fail"
             corner["diagnostics"] = [{"code": "closed_loop_verdict", "message": "; ".join(failed)}]
-    cs = report["corners"]
-    report["passed"] = sum(c["status"] == "pass" for c in cs)
-    report["failed"] = sum(c["status"] == "fail" for c in cs)
-    report["errored"] = sum(c["status"] == "error" for c in cs)
-    report["corner_count"] = len(cs)
-    report["status"] = "fail" if report["failed"] else ("error" if report["errored"] else "pass")
-    Path(a.output).write_text(json.dumps(report, indent=2) + "\n")
-    print(f"enriched: {report['status']} passed={report['passed']} failed={report['failed']} "
-          f"errored={report['errored']}")
+    recount_report(report)
+    write_enriched_report(report, a.output)
 
 
 def spec(a: argparse.Namespace) -> None:
@@ -309,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("prepare")
     p.add_argument("--mode", choices=("sanity", "batch"), required=True)
+    p.add_argument("--sanity-backend", choices=("local", "batch"), default="local")
     p.add_argument("--request-template", required=True)
     p.add_argument("--body-template", required=True)
     p.add_argument("--work", required=True)
