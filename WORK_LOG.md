@@ -13,10 +13,26 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-26
+
+- **PR #978**: sim(closed-loop-psrr): amplifier sizing screen on the 40u/4u baseline -- stage 1, 45-point grids, sensitivity lists queued (#971)
+- **PR #977**: sim: convert closed-loop-vref-boxtc-trim to the klt sim harness on the resized amplifier (issue #973, part 1: harness)
+
 ### 2026-12-25
 
 - **PR #962**: sim: re-run the five T1 item 5/6 benches on the resized amplifier (issue #957)
 - **Issue #957** (closed): sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948
+- **PR #968**: docs(sim): record cross-platform seed mismatch in closed-loop-vref-mc
+- **PR #966**: sim: retire the single-record vsubs tie sensitivity script and its awk summariser
+- **PR #969**: chore(loom): resync installed Loom to v0.20.184
+- **PR #965**: chore: retire the tracker-state comment helper for closed tracker #4
+- **PR #948**: layout: fresh bandgap_top PEX for the resized mirror, folded resistors keyed by terminal net
+- **PR #964**: Retire run_probe.sh --batch and its klt 0.5.0 bridge
+- **Issue #440** (closed): Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run
+- **Issue #961** (closed): Retire the single-record vsubs tie sensitivity script and its only-consumer awk summariser
+- **Issue #955** (closed): Retire the tracker-state comment helper for closed tracker #4
+- **Issue #436** (closed): Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails
+- **Issue #959** (closed): Retire the klt 0.5.0 batch mode from the sim harness probe (run_probe.sh --batch)
 
 ### 2026-12-24
 

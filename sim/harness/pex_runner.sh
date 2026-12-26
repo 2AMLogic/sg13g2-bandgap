@@ -8,7 +8,7 @@
 # Source it, from the experiment's run_klt_sim.sh, AFTER setting
 #   EXP    experiment directory name        STEM   testbench file stem
 #   VDDS   (optional) per-supply body variants; leave unset when the bench
-#          sweeps the supply natively (see pex_merge_call.sh). Any spelling of
+#          sweeps the supply natively (see pex_merge_shards.py). Any spelling of
 #          a value names the same shards (3.3, 3.30): gen_pex_batch_requests.py
 #          writes the shard plan (manifest.tsv), and dispatch, fixup, and merge
 #          consume those rows directly (#924)
@@ -35,9 +35,9 @@
 # cmos5l_runner.sh (sim/harness/klt_sim_preamble.sh, issue #481): each block
 # is a sourced function that returns non-zero, and this base -- which runs at
 # source time, top level -- turns a failure into its `exit` here. Only what
-# is genuinely PEX-runner-specific stays in this file: the pex_merge_call.sh
-# sourcing, CORNER_LABELS, BATCH_LIB_ROOT, and the PEX --extra/--declare list
-# appended to the shared IDENT_ARGS.
+# is genuinely PEX-runner-specific stays in this file: CORNER_LABELS,
+# BATCH_LIB_ROOT, and the PEX --extra/--declare list appended to the shared
+# IDENT_ARGS.
 # shellcheck source=klt_sim_preamble.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/klt_sim_preamble.sh"
 
@@ -49,7 +49,6 @@ klt_sim_dirs "${BASH_SOURCE[1]}"
 klt_sim_require_klt || exit $?
 
 klt_sim_resolve_pdk || exit $?
-source "${HARNESS_DIR}/pex_merge_call.sh"
 
 klt_sim_require_osdi SG13G2_OSDI_DIR " -- run sim/tools/build-osdi.sh." || exit $?
 
@@ -84,7 +83,9 @@ IDENT_ARGS+=(
 
 klt_sim_work_dir "${MODE}" || exit $?
 
-# shellcheck disable=SC2034  # read by pex_merge_call.sh for independent grid validation
+# The runner's process axis: the generator enumerates its shards in this
+# order (klt_corner_bundle.CORNER_SECTIONS) and the merge checks the request
+# template's own process axis against it.
 CORNER_LABELS=(typ bcs wcs sf fs)
 
 # pex_instantiate_body OSDI_DIR PEX_BODY_REF [KEY=VALUE ...]
@@ -141,7 +142,11 @@ PY
 # fleet submission (resumable, #332), and the record-side report fixup that
 # repoints decks at locally resolvable files (the runner's staged include and
 # the image's baked PDK paths do not exist here, and the adapter would ship
-# device-less snapshots). Leaves WORK/report-merged.json.
+# device-less snapshots), then the merge into WORK/report-merged.json. The
+# merge states its grid independently of the shard plan (#327): the request
+# template's processes and temperatures, VDDS (or, unset, the template's
+# native supply rail), while the plan supplies only stems, supply hints and
+# order (#981).
 pex_batch_dispatch() {
   local label vdd stem extra desc
   local manifest="${WORK}/manifest.tsv"
@@ -213,8 +218,11 @@ pex_batch_dispatch() {
       -o "${WORK}/report-${stem}-fixed.json"
   done 3< "${manifest}"
 
-  pex_merge_shards "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" "${WORK}" \
-    "${WORK}/report-merged.json" "${manifest}"
+  local -a merge_args=(--request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl"
+    --work "${WORK}" --plan "${manifest}" -o "${WORK}/report-merged.json"
+    --labels "${CORNER_LABELS[@]}")
+  [[ -n "${VDDS[*]-}" ]] && merge_args+=(--supplies "${VDDS[@]}")
+  python3 "${HARNESS_DIR}/pex_merge_shards.py" "${merge_args[@]}"
 }
 
 # pex_record_mint REPORT

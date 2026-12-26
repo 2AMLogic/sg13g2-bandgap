@@ -26,6 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boxtc_trim_klt as bt
 import fixup_batch_report as fbr
 import klt_corner_bundle as bundle
+import offset_klt as ok
+import pex_merge_shards as pms
 import submission_identity as si
 import trim_coverage_klt as tc
 import trim_mc_klt as tm
@@ -314,7 +316,7 @@ class ResumeIdentityTests(TempDirCase):
         self.assertFalse(fallback.exists())
         # With the opt-in, fixup itself writes the fallback at --body -- the
         # sibling name the runner always used, so the bare include resolves --
-        # repointing the quoted runner path and nothing else.
+        # repointing the runner paths as a submitted body's are (#983).
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             rc = fbr.main([*args, "--allow-unbound", "--decks-out", str(self.tmp / "unbound"),
@@ -323,7 +325,8 @@ class ResumeIdentityTests(TempDirCase):
         self.assertIn("WARNING report-legacy.json is unbound; using --body", err.getvalue())
         want = regenerated.read_text().replace('"/opt/pdk/', '"/p/')
         self.assertIn('.lib "/p/sg13g2/libs.tech/ngspice/models/cornerMOShv.lib" mos_typ\n', want)
-        self.assertIn("pre_osdi /opt/pdk/sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n", want)
+        want = want.replace("pre_osdi /opt/pdk/", "pre_osdi /p/")
+        self.assertIn("pre_osdi /p/sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n", want)
         self.assertEqual(fallback.read_text(), want)
         body = self.fixed_body("unbound")
         self.assertEqual(body, fallback)
@@ -464,7 +467,7 @@ esac
                    "import pathlib, sys\npathlib.Path(sys.argv[2]).touch()\n")
         self.write("harness/enrich_ac_report.py", "import sys\nsys.exit(0)\n")
         self.write("lib/msense_width.sh", 'read_msense_width() { MSENSE_W="10u"; }\n')
-        for name in ("pex_merge_call.sh", "submission_identity.sh", "seed_deck.py",
+        for name in ("submission_identity.sh", "seed_deck.py",
                      "pex_ac_runner.sh", "pex_vref_runner.sh", "supply_bench_runner.sh"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
         self.write("env.sh", "PDK=fixture\n")
@@ -607,8 +610,9 @@ pex_sanity_local "$2" || exit $?
 
 
 # --------------------------------------------------------------------------
-# PWL-ramp PEX runners' merge call (issue #331): the real shell helper both
-# runners source, driven against synthetic fixed shard reports.
+# The PEX runners' merge entry point (issues #331, #981): pex_merge_shards.py,
+# which the shared driver calls after fixup, driven against synthetic fixed
+# shard reports with the inputs pex_batch_dispatch hands it.
 # --------------------------------------------------------------------------
 
 LABELS = ("typ", "bcs", "wcs", "sf", "fs")
@@ -638,7 +642,7 @@ def display_names(vdds) -> list[str]:
     return [f"{label}/{float(vdd)}V" for label in LABELS for vdd in vdds]
 
 
-class PexMergeCallTests(TempDirCase):
+class PexMergeShardsTests(TempDirCase):
     def template(self, exp: str) -> Path:
         return SIM_DIR / exp / "testbench" / f"{PEX_RUNNERS[exp]}.request.json.tmpl"
 
@@ -681,22 +685,20 @@ class PexMergeCallTests(TempDirCase):
         (d / "manifest.tsv").write_text("\n".join(rows) + ("\n" if rows else ""))
         return d
 
-    def call(self, exp: str, work: Path, fn: str = "pex_merge_shards",
-             vdds=SUPPLIES, *, plan: Path | None = None,
-             native: bool = False,
-             template: Path | None = None) -> subprocess.CompletedProcess:
+    def call(self, exp: str, work: Path, *, vdds=SUPPLIES, plan: Path | None = None,
+             native: bool = False, template: Path | None = None,
+             labels=LABELS) -> subprocess.CompletedProcess:
+        """The driver's merge stage on WORK: pex_merge_shards.py with the
+        inputs pex_batch_dispatch passes it (native: VDDS unset, no --supplies)."""
         out = self.tmp / "report-merged.json"
         tmpl = template if template is not None else self.template(exp)
-        vdd_decl = "" if native else f'VDDS=({" ".join(vdds)}); '
-        plan_arg = f' "{plan}"' if plan is not None else ""
-        script = (
-            "set -euo pipefail; enable -n mapfile 2>/dev/null || :; "
-            f'HARNESS_DIR="{SIM_DIR / "harness"}"; '
-            f'source "$HARNESS_DIR/pex_merge_call.sh"; '
-            f'CORNER_LABELS=({" ".join(LABELS)}); {vdd_decl}'
-            f'{fn} "{tmpl}" "{work}" "{out}"{plan_arg}'
-        )
-        return subprocess.run(["bash", "-c", script], check=False, capture_output=True, text=True)
+        argv = [sys.executable, str(HARNESS / "pex_merge_shards.py"),
+                "--request-template", str(tmpl), "--work", str(work), "-o", str(out),
+                "--plan", str(work / "manifest.tsv" if plan is None else plan),
+                "--labels", *labels]
+        if not native:
+            argv += ["--supplies", *vdds]
+        return subprocess.run(argv, check=False, capture_output=True, text=True)
 
     def test_complete_grid_merges_then_reaches_enrichment(self) -> None:
         for exp in PEX_RUNNERS:
@@ -723,26 +725,27 @@ class PexMergeCallTests(TempDirCase):
         for exp in PEX_RUNNERS:
             with self.subTest(exp=exp):
                 work = self.shards(exp)
-                r = self.call(exp, work, "pex_merge_args")
-                self.assertEqual(r.returncode, 0, r.stderr)
-                args = r.stdout.splitlines()
-                shard_args = [a for a in args if "@" in a]
-                self.assertEqual(len(shard_args), len(LABELS) * len(SUPPLIES))
-                for a in shard_args:
-                    spec, path = a.split("=", 1)
-                    label, vdd = spec.split("@")
-                    self.assertTrue(path.endswith(f"report-{label}-{supply_vid(vdd)}-fixed.json"), a)
+                # One merge argument per plan row, in plan order: the row's
+                # supply is the shard's identity hint, its stem names the report.
+                specs = pms.shard_specs(work / "manifest.tsv", work, per_supply=True)
+                self.assertEqual(len(specs), len(LABELS) * len(SUPPLIES))
+                for spec in specs:
+                    hint, path = spec.split("=", 1)
+                    label, vdd = hint.split("@")
+                    self.assertEqual(path, f"{work}/report-{label}-{supply_vid(vdd)}-fixed.json")
+                self.assertEqual([s.partition("@")[0] for s in specs],
+                                 [label for label in LABELS for _ in SUPPLIES])
                 # End to end: every merged corner's baked vdd (vref_v) equals
-                # the supply identity the hint gave it.
+                # the supply identity the hint gave it ...
                 self.assertEqual(self.call(exp, work).returncode, 0)
                 merged = json.loads((self.tmp / "report-merged.json").read_text())
                 ids = merged["grid"]["expected"]
                 for c, ident in zip(merged["corners"], ids):
                     self.assertTrue(ident.endswith(f"_{c['measurements'][0]['value']:.2f}v"), ident)
-                axes = args[args.index("--expect-process") + 1], args[args.index("--expect-supplies") + 1]
-                self.assertEqual(axes, (",".join(LABELS), ",".join(SUPPLIES)))
-                self.assertIn(
-                    "--expect-temps=" + ",".join(f"{t:g}" for t in self.temps(exp)), args)
+                # ... and the expected grid is the runner's VDDS over the
+                # template's own temperatures.
+                self.assertEqual(ids, [f"{l}_{t:g}c_{float(v):.2f}v"
+                                       for l in LABELS for v in SUPPLIES for t in self.temps(exp)])
                 (self.tmp / "report-merged.json").unlink()
 
     def test_supply_spelling_does_not_change_the_shard_names(self) -> None:
@@ -763,11 +766,12 @@ class PexMergeCallTests(TempDirCase):
                     (self.tmp / "report-merged.json").unlink()
                 self.assertEqual(grids[0], grids[1])
                 self.assertEqual(len(grids[0]), len(LABELS) * len(SUPPLIES) * len(self.temps(exp)))
-                r = self.call(exp, work, "pex_merge_args", vdds=short)
-                self.assertEqual(r.returncode, 0, r.stderr)
-                args = r.stdout.splitlines()
-                self.assertEqual(args[args.index("--expect-supplies") + 1], ",".join(short))
-                self.assertIn(f"typ@3.3={work}/report-typ-{supply_vid('3.3')}-fixed.json", args)
+                for vdds in (short, SUPPLIES):
+                    self.assertEqual(pms.grid_axes(self.template(exp), LABELS, [float(v) for v in vdds])[1],
+                                     [2.97, 3.3, 3.63])
+                # The hint keeps the plan row's own spelling; nothing is rebuilt.
+                self.assertIn(f"typ@3.3={work}/report-typ-{supply_vid('3.3')}-fixed.json",
+                              pms.shard_specs(work / "manifest.tsv", work, per_supply=True))
 
     def test_halfway_supply_merges_with_physical_supply_and_fails_when_missing(self) -> None:
         # 3.005 rounds to stem 3p00 in Python (whereas bash printf rounded it
@@ -776,11 +780,9 @@ class PexMergeCallTests(TempDirCase):
         vdds = ("3.005",)
         exp = "closed-loop-vref-pvt-pex"
         work = self.shards(exp, vdds=vdds)
-        r = self.call(exp, work, "pex_merge_args", vdds=vdds)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        args = r.stdout.splitlines()
-        self.assertEqual(args[args.index("--expect-supplies") + 1], "3.005")
-        self.assertIn(f"typ@3.005={work}/report-typ-3p00-fixed.json", args)
+        self.assertEqual(pms.shard_specs(work / "manifest.tsv", work, per_supply=True)[0],
+                         f"typ@3.005={work}/report-typ-3p00-fixed.json")
+        self.assertEqual(pms.grid_axes(self.template(exp), LABELS, [3.005])[1], [3.005])
         r = self.call(exp, work, vdds=vdds)
         self.assertEqual(r.returncode, 0, r.stderr)
         merged = json.loads((self.tmp / "report-merged.json").read_text())
@@ -827,6 +829,7 @@ class PexMergeCallTests(TempDirCase):
         exp = "closed-loop-vref-pvt-pex"
         work = self.shards(exp)
         plan = work / "manifest.tsv"
+        rows = plan.read_text().splitlines()
         for name, content in (
             ("missing", None),
             ("empty", ""),
@@ -843,12 +846,21 @@ class PexMergeCallTests(TempDirCase):
                 self.assertNotEqual(r.returncode, 0)
                 self.assertFalse((self.tmp / "report-merged.json").exists())
 
-        # Per-supply row in a native-supply bench is rejected too, and an
-        # explicit 4th plan-path argument is honored.
-        alt_plan = self.write("alt-manifest.tsv", "typ\t3.3\ttyp-3p30\n")
+        # An explicit --plan path is read instead of WORK/manifest.tsv: the
+        # complete default plan beside it does not rescue an alt plan that
+        # dropped a row, and a per-supply row is refused for a native bench.
+        alt_plan = self.write("alt-manifest.tsv",
+                              "\n".join(ln for ln in rows if not ln.startswith("fs\t")) + "\n")
+        plan.write_text("\n".join(rows) + "\n")
+        r = self.call(exp, work, plan=alt_plan)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("missing", r.stderr)
+        self.assertFalse((self.tmp / "report-merged.json").exists())
+        alt_plan.write_text("typ\t3.3\ttyp-3p30\n")
         native_tmpl = SIM_DIR / "core-open-loop-bias-pex/testbench/core_open_loop_bias_pex.request.json.tmpl"
         r = self.call("core-open-loop-bias-pex", work, plan=alt_plan, native=True, template=native_tmpl)
         self.assertNotEqual(r.returncode, 0)
+        self.assertIn("specifies supply", r.stderr)
         self.assertFalse((self.tmp / "report-merged.json").exists())
 
     def test_native_supply_merges_and_rejects_missing_plan_row(self) -> None:
@@ -910,14 +922,109 @@ class PexMergeCallTests(TempDirCase):
                 self.assertFalse((self.tmp / "report-merged.json").exists())
 
     def test_runners_no_longer_call_merger_without_a_grid(self) -> None:
-        # The merge call lives once, in the shared driver every PEX runner sources.
+        # The merge call lives once, in the shared driver every PEX runner
+        # sources, and goes through the SG13G2 entry point -- never the
+        # generic merger's serialized CLI (#981).
         driver = (SIM_DIR / "harness" / "pex_runner.sh").read_text()
-        self.assertIn("pex_merge_shards", driver)
+        self.assertIn('python3 "${HARNESS_DIR}/pex_merge_shards.py" "${merge_args[@]}"', driver)
+        self.assertIn('--labels "${CORNER_LABELS[@]}"', driver)
+        self.assertIn('--supplies "${VDDS[@]}"', driver)
         self.assertNotIn("merge_batch_shards.py", driver)
+        self.assertNotIn("--expect-", driver)
+        self.assertFalse((HARNESS / "pex_merge_call.sh").exists())
         for exp in PEX_RUNNERS:
             text = (SIM_DIR / exp / "run_klt_sim.sh").read_text()
             self.assertIn("harness/pex_runner.sh", text)
             self.assertNotIn("merge_batch_shards.py", text.replace("(sim/harness/merge_batch_shards.py)", ""))
+
+    def test_plan_rows_set_stems_hints_and_order(self) -> None:
+        # Stems, supply hints and merge order are the plan's, never rebuilt
+        # from CORNER_LABELS x VDDS: a plan whose rows are reordered merges
+        # the same complete grid with its corners in that order.
+        exp = "closed-loop-vref-pvt-pex"
+        work = self.shards(exp)
+        plan = work / "manifest.tsv"
+        rows = plan.read_text().splitlines()
+        self.assertEqual(pms.shard_specs(plan, work, per_supply=True)[:2], [
+            f"typ@2.97={work}/report-typ-2p97-fixed.json",
+            f"typ@3.3={work}/report-typ-3p30-fixed.json",
+        ])
+        plan.write_text("\n".join([rows[-1], *rows[:-1]]) + "\n")
+        r = self.call(exp, work)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        merged = json.loads((self.tmp / "report-merged.json").read_text())
+        self.assertTrue(merged["grid"]["complete"])
+        self.assertEqual([c["process"] for c in merged["corners"]][:len(self.temps(exp))],
+                         ["fs"] * len(self.temps(exp)))
+
+    def test_template_process_axis_checked_against_runner_labels(self) -> None:
+        exp = "closed-loop-vref-pvt-pex"
+        work = self.shards(exp)
+        for name, labels in (("reordered", ("bcs", "typ", "wcs", "sf", "fs")),
+                             ("short", LABELS[:-1]), ("renamed", ("typ", "bcs", "wcs", "sf", "fast"))):
+            with self.subTest(labels=name):
+                r = self.call(exp, work, labels=labels)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("differ from runner CORNER_LABELS", r.stderr)
+                self.assertFalse((self.tmp / "report-merged.json").exists())
+        self.assertEqual(self.call(exp, work).returncode, 0)
+
+    def test_native_supplies_come_from_the_templates_single_rail(self) -> None:
+        exp = "closed-loop-vref-pvt-pex"
+        with self.assertRaises(SystemExit) as ctx:
+            pms.grid_axes(self.template(exp), LABELS, None)
+        self.assertIn("expected exactly one supply_v rail", str(ctx.exception))
+        core = SIM_DIR / "core-open-loop-bias-pex/testbench/core_open_loop_bias_pex.request.json.tmpl"
+        corners = json.loads(core.read_text())["corners"]
+        self.assertEqual(pms.grid_axes(core, LABELS, None),
+                         (list(LABELS), list(corners["supply_v"]["Vvdd"]), list(corners["temperature_c"])))
+        # The declared VDDS is the supply axis of a per-supply bench even
+        # when its template also carries a rail.
+        self.assertEqual(pms.grid_axes(core, LABELS, [3.005])[1], [3.005])
+
+    def test_bad_rows_and_wrong_supply_mode_refused(self) -> None:
+        work = self.tmp / "work"
+        work.mkdir()
+        plan = work / "manifest.tsv"
+        for name, content, per_supply, token in (
+            ("two-columns", "typ\t3.3\n", True, "malformed"),
+            ("four-columns", "typ\t3.3\ttyp-3p30\textra\n", True, "malformed"),
+            ("blank-line", "typ\t3.3\ttyp-3p30\n\n", True, "malformed"),
+            ("empty-field", "typ\t\ttyp-3p30\n", True, "malformed"),
+            ("empty", "", True, "empty"),
+            ("dash-row-in-per-supply", "typ\t-\ttyp\n", True, "omits supply"),
+            ("supply-row-in-native", "typ\t3.3\ttyp-3p30\n", False, "specifies supply '3.3'"),
+        ):
+            with self.subTest(case=name):
+                plan.write_text(content)
+                with self.assertRaises(SystemExit) as ctx:
+                    pms.shard_specs(plan, work, per_supply=per_supply)
+                self.assertIn(token, str(ctx.exception))
+        plan.unlink()
+        with self.assertRaises(SystemExit) as ctx:
+            pms.shard_specs(plan, work, per_supply=True)
+        self.assertIn("shard plan not found", str(ctx.exception))
+        # A well-formed row either side of the mode is accepted as is.
+        plan.write_text("typ\t-\ttyp\nfs\t-\tfs\n")
+        self.assertEqual(pms.shard_specs(plan, work, per_supply=False),
+                         [f"typ={work}/report-typ-fixed.json", f"fs={work}/report-fs-fixed.json"])
+        plan.write_text("typ\t3.3\ttyp-3p30\n")
+        self.assertEqual(pms.shard_specs(plan, work, per_supply=True),
+                         [f"typ@3.3={work}/report-typ-3p30-fixed.json"])
+
+    def test_non_numeric_supplies_refused_and_spaced_work_dir_merges(self) -> None:
+        exp = "closed-loop-vref-pvt-pex"
+        work = self.shards(exp)
+        spaced = self.tmp / "a work dir"
+        work.rename(spaced)
+        self.assertEqual(self.call(exp, spaced).returncode, 0)
+        merged = json.loads((self.tmp / "report-merged.json").read_text())
+        self.assertTrue(merged["grid"]["complete"])
+        (self.tmp / "report-merged.json").unlink()
+        r = self.call(exp, spaced, vdds=("2.97", "three", "3.63"))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--supplies must be numbers", r.stderr)
+        self.assertFalse((self.tmp / "report-merged.json").exists())
 
 
 # --------------------------------------------------------------------------
@@ -929,14 +1036,15 @@ class PexMergeCallTests(TempDirCase):
 # submission identity run against a mock klt; only the two stages that need
 # fleet deck content (the report fixup and the merge) are stood in by a
 # recorder that refuses a shard file that is not on disk (or run through the
-# real merge_batch_shards.py when verifying grid validation).
+# real pex_merge_shards.py when verifying grid validation).
 # --------------------------------------------------------------------------
 
-#: Stands in for fixup_batch_report.py and merge_batch_shards.py: records its
+#: Stands in for fixup_batch_report.py and pex_merge_shards.py: records its
 #: argv to $STAGE_LOG (one JSON list per call), refuses a shard file that is
-#: not on disk, and writes the output the next stage reads. Runs no simulator.
+#: not on disk (the merge's, like the entry point's, from the plan's stems
+#: under --work), and writes the output the next stage reads. Runs no simulator.
 STAGE_RECORDER = """\
-import json, os, pathlib, re, shutil, sys
+import json, os, pathlib, shutil, sys
 prog, argv = pathlib.Path(sys.argv[1]).name, sys.argv[2:]
 with open(os.environ["STAGE_LOG"], "a") as log:
     log.write(json.dumps([prog, *argv]) + "\\n")
@@ -946,8 +1054,8 @@ if prog == "fixup_batch_report.py":
     # source; --body names a destination a bound campaign never writes (#980)
     shards = [pathlib.Path(argv[0]), pathlib.Path(argv[argv.index("--body-source") + 1])]
 else:
-    shards = [pathlib.Path(spec.split("=", 1)[1])
-              for spec in argv if re.fullmatch(r"[a-z]+(@[^=]+)?=.+", spec)]
+    plan, work = pathlib.Path(argv[argv.index("--plan") + 1]), pathlib.Path(argv[argv.index("--work") + 1])
+    shards = [work / f"report-{row.split(chr(9))[2]}-fixed.json" for row in plan.read_text().splitlines()]
 missing = [str(p) for p in shards if not p.is_file()]
 if missing:
     sys.exit(f"{prog}: no shard file on disk: {missing}")
@@ -968,7 +1076,7 @@ class PexShardNamingTests(TempDirCase):
         self.write("env.sh", "PDK=fixture\n")
         self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "")
         (self.tmp / "harness").mkdir()
-        for name in ("pex_merge_call.sh", "submission_identity.sh", "submission_identity.py",
+        for name in ("submission_identity.sh", "submission_identity.py",
                      "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py",
                      "fixup_batch_report.py"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
@@ -1000,7 +1108,7 @@ class PexShardNamingTests(TempDirCase):
             lines.append(f"VDDS=({' '.join(vdds)})")
         if in_flight is not None:
             lines.append(f"PEX_BATCH_MAX_IN_FLIGHT={in_flight}")
-        recorded = "merge_batch_shards.py" if real_fixup else "fixup_batch_report.py|merge_batch_shards.py"
+        recorded = "pex_merge_shards.py" if real_fixup else "fixup_batch_report.py|pex_merge_shards.py"
         lines += [
             "python3() {",
             '  case "${1##*/}" in',
@@ -1055,23 +1163,22 @@ class PexShardNamingTests(TempDirCase):
     def recorded(self, prog: str) -> list[list[str]]:
         return [a for a in map(json.loads, self.log.read_text().splitlines()) if a[0] == prog]
 
-    def assert_filed_under(self, work: Path, vdds, supplies: str, *,
+    def assert_filed_under(self, work: Path, vdds, *,
                            check_exact_dir: bool = True) -> list[str]:
         """Every stage filed each shard under the stem the generator wrote to
         manifest.tsv (per `label-<supply vid>` with VDDS, bare `label`
         without): dispatch handed the mock klt exactly those requests, fixup
         was handed each report with the manifest's fallback destination and the
         regenerated body as its source and wrote each -fixed report under it,
-        and the merge call was pointed at exactly those with each row's
-        physical supply while hearing SUPPLIES from the independent grid
-        declaration. Returns the stems, in dispatch order."""
+        and the merge entry point was pointed at that plan and work dir,
+        hearing the runner's labels and (with VDDS) supplies as spelled -- and
+        with no VDDS, no --supplies at all, so the template's rail is its
+        axis. Returns the stems, in dispatch order."""
         labels = list(LABELS)
         if vdds is None:
-            stems, declared = labels, labels
-            expected_rows = [f"{label}\t-\t{label}" for label in labels]
+            stems, expected_rows = labels, [f"{label}\t-\t{label}" for label in labels]
         else:
             stems = [f"{label}-{supply_vid(vdd)}" for label in labels for vdd in vdds]
-            declared = [f"{label}@{float(vdd)}" for label in labels for vdd in vdds]
             expected_rows = [
                 f"{label}\t{float(vdd)}\t{label}-{supply_vid(vdd)}"
                 for label in labels for vdd in vdds
@@ -1097,12 +1204,19 @@ class PexShardNamingTests(TempDirCase):
                          [f"body-{s}.spice" for s in stems])
         self.assertEqual([Path(a[a.index("-o") + 1]).name for a in fixups],
                          [f"report-{s}-fixed.json" for s in stems])
-        (merge,) = self.recorded("merge_batch_shards.py")
-        specs = [a for a in merge if re.fullmatch(r"[a-z]+(@[^=]+)?=.+", a)]
-        self.assertEqual([s.split("=", 1)[0] for s in specs], declared)
-        self.assertEqual([Path(s.split("=", 1)[1]).name for s in specs],
-                         [f"report-{s}-fixed.json" for s in stems])
-        self.assertEqual(merge[merge.index("--expect-supplies") + 1], supplies)
+        (merge,) = self.recorded("pex_merge_shards.py")
+        self.assertEqual(merge[merge.index("--request-template") + 1],
+                         str(self.tmp / "bench/testbench/bench.request.json.tmpl"))
+        self.assertEqual(merge[merge.index("--work") + 1], str(work))
+        self.assertEqual(merge[merge.index("--plan") + 1], str(work / "manifest.tsv"))
+        self.assertEqual(merge[merge.index("-o") + 1], str(work / "report-merged.json"))
+        after = merge.index("--labels") + 1
+        self.assertEqual(merge[after:after + len(labels)], labels)
+        if vdds is None:
+            self.assertNotIn("--supplies", merge)
+        else:
+            after = merge.index("--supplies") + 1
+            self.assertEqual(merge[after:after + len(vdds)], list(vdds))
         self.assertTrue((work / "report-merged.json").is_file())
         return stems
 
@@ -1116,7 +1230,7 @@ class PexShardNamingTests(TempDirCase):
             with self.subTest(dispatch=name):
                 runner = self.bench(vdds, in_flight=in_flight)
                 work = self.batch(runner, name, klt)
-                stems = self.assert_filed_under(work, vdds, "3.005")
+                stems = self.assert_filed_under(work, vdds)
                 self.assertIn("typ-3p00", stems)
                 self.assertFalse(list(work.glob("*3p01*")))
                 for stem in stems:
@@ -1132,7 +1246,7 @@ class PexShardNamingTests(TempDirCase):
         for name, vdds in (("short", ("2.97", "3.3", "3.63")),
                            ("padded", ("2.97", "3.30", "3.63"))):
             work = self.batch(self.bench(vdds), name)
-            self.assert_filed_under(work, vdds, ",".join(vdds))
+            self.assert_filed_under(work, vdds)
             listings.append(sorted(p.name for p in work.iterdir()))
         self.assertEqual(listings[0], listings[1])
         self.assertIn("request-typ-3p30.json", listings[0])
@@ -1144,7 +1258,7 @@ class PexShardNamingTests(TempDirCase):
         # requests, each member report harvested under its own stem.
         vdds = ("2.97", "3.3", "3.63")
         work = self.batch(self.bench(vdds, in_flight=2), "set", klt=MOCK_KLT_SET)
-        stems = self.assert_filed_under(work, vdds, ",".join(vdds))
+        stems = self.assert_filed_under(work, vdds)
         argv = self.count.read_text().splitlines()
         self.assertEqual(argv.count("--batch-set"), 1)
         self.assertEqual(batch_members(argv), [f"request-{s}.json" for s in stems])
@@ -1158,7 +1272,7 @@ class PexShardNamingTests(TempDirCase):
         for name, in_flight, klt in (("sequential", None, MOCK_KLT), ("set", 2, MOCK_KLT_SET)):
             with self.subTest(dispatch=name):
                 work = self.batch(self.bench(None, in_flight), name, klt)
-                self.assert_filed_under(work, None, "3.3")
+                self.assert_filed_under(work, None)
 
     def test_messages_name_each_request_by_process_and_physical_supply(self) -> None:
         # Issue #951: the sequential path appended its own description of the
@@ -1249,7 +1363,7 @@ class PexShardNamingTests(TempDirCase):
         self.assertTrue((work / "report-typ-2p97-fixed.json").is_file())
 
         self.batch(self.bench(("3.005",)), "reused-second", work=work)
-        self.assert_filed_under(work, ("3.005",), "3.005", check_exact_dir=False)
+        self.assert_filed_under(work, ("3.005",), check_exact_dir=False)
         # Stale files remain on disk, proving exclusion came from manifest.tsv.
         self.assertTrue((work / "request-typ-2p97.json").is_file())
         self.assertTrue((work / "report-typ-2p97-fixed.json").is_file())
@@ -1269,8 +1383,9 @@ class PexShardNamingTests(TempDirCase):
         self.assertFalse((work / "report-merged.json").exists())
 
         # Populate valid per-temperature shard reports for the remaining four
-        # planned rows and drop wcs from manifest.tsv: the real merger must
-        # still fail against the independently declared process/supply grid.
+        # planned rows and drop wcs from manifest.tsv: the real merge entry
+        # point, given the driver's inputs, must still fail against the
+        # independently declared process/supply grid.
         plan_rows = [
             ln for ln in (work / "manifest.tsv").read_text().splitlines()
             if not ln.startswith("wcs\t")
@@ -1286,14 +1401,12 @@ class PexShardNamingTests(TempDirCase):
             ]
             (work / f"report-{stem}-fixed.json").write_text(json.dumps(report_of(corners)))
         out = work / "report-merged.json"
-        merge_script = (
-            "set -euo pipefail; enable -n mapfile 2>/dev/null || :; "
-            f'HARNESS_DIR="{HARNESS}"; source "$HARNESS_DIR/pex_merge_call.sh"; '
-            f'CORNER_LABELS=({" ".join(LABELS)}); VDDS=(3.005); '
-            f'pex_merge_shards "{self.tmp / "bench/testbench/bench.request.json.tmpl"}" '
-            f'"{work}" "{out}"'
-        )
-        r = subprocess.run(["bash", "-c", merge_script], check=False, capture_output=True, text=True)
+        r = subprocess.run(
+            [sys.executable, str(HARNESS / "pex_merge_shards.py"),
+             "--request-template", str(self.tmp / "bench/testbench/bench.request.json.tmpl"),
+             "--work", str(work), "--plan", str(work / "manifest.tsv"), "-o", str(out),
+             "--labels", *LABELS, "--supplies", *vdds],
+            check=False, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("missing", r.stderr)
         self.assertIn("wcs_", r.stderr)
@@ -1301,18 +1414,21 @@ class PexShardNamingTests(TempDirCase):
 
     def test_shell_stages_read_the_generated_shard_plan_without_rebuilding_names(self) -> None:
         # pex_supply_vid and the duplicate shell shard-enumeration loops are
-        # removed; dispatch, fixup, and merge read the generator's plan.
-        merge_call = (HARNESS / "pex_merge_call.sh").read_text()
+        # removed; dispatch, fixup, and merge read the generator's plan, and
+        # the merge entry point takes the plan's stems and hints rather than
+        # deriving them from labels x supplies (#981).
+        merge_entry = (HARNESS / "pex_merge_shards.py").read_text()
         driver = (HARNESS / "pex_runner.sh").read_text()
-        for text in (merge_call, driver):
-            self.assertNotIn("pex_supply_vid", text)
-            self.assertNotIn("tr '.' 'p'", text)
-            self.assertNotIn("printf '%.2f'", text)
-            self.assertNotIn('for label in "${CORNER_LABELS[@]}"', text)
-            self.assertNotIn('for vdd in "${VDDS[@]}"', text)
-            self.assertNotIn('for v in "${VDDS[@]-}"', text)
+        self.assertNotIn("pex_supply_vid", driver)
+        self.assertNotIn("tr '.' 'p'", driver)
+        self.assertNotIn("printf '%.2f'", driver)
+        self.assertNotIn('for label in "${CORNER_LABELS[@]}"', driver)
+        self.assertNotIn('for vdd in "${VDDS[@]}"', driver)
+        self.assertNotIn('for v in "${VDDS[@]-}"', driver)
         self.assertIn("manifest.tsv", driver)
-        self.assertIn("manifest.tsv", merge_call)
+        self.assertIn('"--plan"', merge_entry)
+        for rebuilt in ("pex_supply_vid", ".2f", "CORNER_SECTIONS", "klt_corner_bundle"):
+            self.assertNotIn(rebuilt, merge_entry)
 
     def write_staged_deck(self, work: Path) -> None:
         """The deck the mock's report names (relative to WORK): the runner's
@@ -1438,7 +1554,7 @@ class TrimRunnerFixupTests(TempDirCase):
     legacy opt-in makes fixup write the fallback from the regenerated body the
     runner hands it as --body-source."""
 
-    RUNNERS = ("trim-coverage", "closed-loop-vref-boxtc-trim")
+    RUNNERS = ("trim-coverage", "closed-loop-vref-boxtc-trim", "closed-loop-offset")
     #: A legacy work dir's per-shard deck: the runner's staged include, and a
     #: `.lib` card on the runner's baked PDK root.
     LEGACY_DECK = ('.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n'
@@ -1482,12 +1598,15 @@ class TrimRunnerFixupTests(TempDirCase):
             return [(f"request-{sid}.json", f"report-{sid}.json", f"artifacts-{sid}")
                     for sid in (tc.shard_id(label, vdd, temp)
                                 for label, vdd, temp, _ in tc.shard_plan())]
+        if exp == "closed-loop-offset":
+            return [(f"request-{sid}.json", f"report-{sid}.json", f"artifacts-{sid}")
+                    for sid in (ok.shard_id(label, vdd, temp) for label, temp, vdd in ok.POINTS)]
         return [(s.request, s.report, s.artifacts) for s in bt.shard_plan()]
 
     def shards(self, exp: str, work: Path) -> list[tuple[Path, ...]]:
         """Per manifest row, as filed in WORK: (request, report, the regenerated
         body, the fallback destination, the fixed report, the fixed decks dir)."""
-        if exp == "trim-coverage":
+        if exp != "closed-loop-vref-boxtc-trim":  # the two share these columns
             out = []
             for row in (work / "manifest.tsv").read_text().splitlines():
                 sid, req, rep, fallback, fixed, decks = (row.split("\t")[i] for i in (0, 4, 5, 7, 8, 9))
@@ -1518,8 +1637,10 @@ class TrimRunnerFixupTests(TempDirCase):
                     text = self.deck_of(fixed).read_text()
                     body = Path(text.split('"')[1])
                     self.assertEqual(body, decks / "submitted-body" / source.name)
-                    self.assertEqual(body.read_bytes(),
-                                     (si.snapshot_dir(report) / "closure" / source.name).read_bytes())
+                    want = (si.snapshot_dir(report) / "closure" / source.name).read_text()
+                    if exp == "closed-loop-offset":  # names its own OSDI root (#983)
+                        want = fbr.repoint_osdi(want, "/opt/pdk", str(self.tmp))
+                    self.assertEqual(body.read_text(), want)
                     # the deck's own unquoted runner root is repointed too
                     self.assertIn(f".lib {self.tmp}/fixture.lib typ\n", text)
                     self.assertNotIn(str(self.tmp / "runner-pdk"), text)
@@ -1543,8 +1664,11 @@ class TrimRunnerFixupTests(TempDirCase):
                 for _request, report, source, fallback, fixed, decks in shards:
                     self.assertFalse(si.sidecar_path(report).exists())
                     self.assertEqual(fallback.name, f"body-fixed-{source.name[len('body-'):]}")
-                    self.assertEqual(fallback.read_text(), source.read_text().replace(
-                        f'"{self.tmp}/runner-pdk/', f'"{self.tmp}/'))
+                    want = source.read_text().replace(f'"{self.tmp}/runner-pdk/', f'"{self.tmp}/')
+                    if exp == "closed-loop-offset":  # names its own OSDI root
+                        want = fbr.repoint_osdi(want, "/opt/pdk", str(self.tmp))
+                        self.assertNotIn("pre_osdi /opt/pdk/", want)
+                    self.assertEqual(fallback.read_text(), want)
                     self.assertEqual(Path(self.deck_of(fixed).read_text().split('"')[1]), fallback)
                     self.assertFalse((decks / "submitted-body").exists())
 
@@ -2558,7 +2682,6 @@ python3() {
             "pex_runner.sh",
             "klt_sim_preamble.sh",
             "submission_identity.sh",
-            "pex_merge_call.sh",
         }
         iq_names = {
             p.name for p in runner_shell_closure(SIM_DIR / "closed-loop-iq/run_klt_sim.sh")
@@ -2621,11 +2744,11 @@ python3() {
                 '# source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_ac_runner.sh"\n'
                 "# prose mention of ../harness/pex_vref_runner.sh\n"
                 'echo "source ../harness/supply_bench_runner.sh"\n'
-                'source "${HARNESS_DIR}/pex_merge_call.sh" # unlike ../harness/pex_ac_runner.sh\n'
+                'source "${HARNESS_DIR}/submission_identity.sh" # unlike ../harness/pex_ac_runner.sh\n'
                 'source "${EXP_DIR}/foo.env" # unlike ../harness/pex_vref_runner.sh\n'
             )
             names = {p.name for p in runner_shell_closure(script)}
-        self.assertEqual(names, {"run_klt_sim.sh", "pex_merge_call.sh"})
+        self.assertEqual(names, {"run_klt_sim.sh", "submission_identity.sh"})
 
     def test_shell_closure_regex_recognizes_every_harness_source(self) -> None:
         # #680: SOURCE_SH_RE is line-anchored on purpose; make that assumption
@@ -2641,7 +2764,7 @@ python3() {
         )
 
     def test_shell_closure_reports_unrecognized_source_idioms(self) -> None:
-        names = {"pex_runner.sh", "pex_merge_call.sh"}
+        names = {"pex_runner.sh", "klt_sim_preamble.sh"}
         cases = {
             "standalone": ('  source "${H}/pex_runner.sh"\n', []),
             "nested": (
@@ -2660,11 +2783,11 @@ python3() {
                 [2],
             ),
             "two_sources_one_line": (
-                'source "${H}/pex_merge_call.sh" && source "${H}/pex_runner.sh"\n',
+                'source "${H}/klt_sim_preamble.sh" && source "${H}/pex_runner.sh"\n',
                 [1],
             ),
             "two_sources_semicolon": (
-                'source "${H}/pex_merge_call.sh"; source "${H}/pex_runner.sh"\n',
+                'source "${H}/klt_sim_preamble.sh"; source "${H}/pex_runner.sh"\n',
                 [1],
             ),
             "nonharness_then_harness": (
@@ -2683,7 +2806,7 @@ python3() {
                 [],
             ),
             "trailing_comment": (
-                'source "${H}/pex_merge_call.sh" # unlike pex_runner.sh\n',
+                'source "${H}/klt_sim_preamble.sh" # unlike pex_runner.sh\n',
                 [],
             ),
         }

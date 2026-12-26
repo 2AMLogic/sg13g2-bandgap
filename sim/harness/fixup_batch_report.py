@@ -13,7 +13,9 @@ This module rewrites, for one report:
 
 * every deck's runner-side netlist include to a local body copy,
 * every `/opt/pdk` reference (deck `.lib` lines and, in the body copy, the
-  two family `.lib` cards the bridge appended) to the local PDK_ROOT, which
+  two family `.lib` cards the bridge appended and the `pre_osdi` model loads,
+  whose runner root `--runner-osdi-root` names when it differs) to the local
+  PDK_ROOT, which
   the adapter then relativizes to `${PDK_ROOT}` in the committed snapshot,
 * each corner's `artifacts.deck` to the patched copy.
 
@@ -67,12 +69,35 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     return _INCLUDE_TARGET_RE.sub(replace_target, text)
 
 
+def repoint_osdi(text: str, runner_root: str, local_pdk_root: str) -> str:
+    """Move `pre_osdi` cards under `runner_root` to the local PDK root."""
+    return re.sub(
+        rf"""(^[ \t]*pre_osdi[ \t]+["']?){re.escape(runner_root)}/""",
+        lambda m: f"{m.group(1)}{local_pdk_root}/",
+        text,
+        flags=re.M | re.I,
+    )
+
+
+def repoint_body(text: str, runner_pdk_root: str, local_pdk_root: str,
+                 runner_osdi_root: str | None = None) -> str:
+    """Repoint a netlist body's runner-side PDK paths at the local root.
+
+    The double-quoted `.lib` bridge cards a batch body ends with, and the
+    `.control` block's `pre_osdi` model loads (under RUNNER_OSDI_ROOT when it
+    differs from the PDK root). Submitted and fallback bodies share this.
+    """
+    text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
+    return repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
+
+
 def fixup(
     report_path: Path,
     body: Path,
     runner_pdk_root: str,
     local_pdk_root: str,
     out_dir: Path,
+    runner_osdi_root: str | None = None,
 ) -> dict:
     report = json.loads(report_path.read_text(encoding="utf-8"))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -97,6 +122,7 @@ def fixup(
             text,
             flags=re.M,
         )
+        text = repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
         # The supplied body path is already local, even if it starts with runner_pdk_root.
         text = repoint_staged_include(text, body)
         fixed = out_dir / (corner.get("corner_id", "corner").replace("/", "_") + ".cir")
@@ -105,17 +131,8 @@ def fixup(
     return report
 
 
-def repoint_quoted_pdk_root(text: str, runner_pdk_root: str, local_pdk_root: str) -> str:
-    """Substitute the double-quoted runner PDK root with the local one, in body text.
-
-    The spelling the per-process `.lib` bridge cards a batch body ends with;
-    an unquoted path (the `.control` block's `pre_osdi` lines) is left alone.
-    """
-    return text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
-
-
 def submitted_body(report_path: Path, runner_pdk_root: str, local_pdk_root: str,
-                   out_dir: Path) -> Path:
+                   out_dir: Path, runner_osdi_root: str | None = None) -> Path:
     """Local, PDK-repointed copy of the body the report's shard ACTUALLY ran.
 
     Reads the snapshot taken at submission (verified against the committed
@@ -130,23 +147,25 @@ def submitted_body(report_path: Path, runner_pdk_root: str, local_pdk_root: str,
     shutil.copytree(src.parent, dst)
     body = dst / src.name
     body.write_text(
-        repoint_quoted_pdk_root(body.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root),
+        repoint_body(body.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root,
+                     runner_osdi_root),
         encoding="utf-8",
     )
     return body
 
 
-def fallback_body(source: Path, body: Path, runner_pdk_root: str, local_pdk_root: str) -> Path:
+def fallback_body(source: Path, body: Path, runner_pdk_root: str, local_pdk_root: str,
+                  runner_osdi_root: str | None = None) -> Path:
     """Write BODY, the unbound fallback, from the regenerated SOURCE and return it.
 
-    SOURCE is the runner-shaped body on disk now, with its quoted runner PDK
-    paths repointed at the local root and nothing else changed -- the copy
-    the runners used to write ahead of every shard, bound or not (#980). BODY
-    keeps its sibling location in the work dir, so a bare `.include` in the
-    body resolves exactly as it did when the runner read it.
+    SOURCE is the runner-shaped body on disk now; it is repointed exactly as a
+    submitted body is (`repoint_body`). BODY keeps its sibling location in the
+    work dir, so a bare `.include` in the body resolves exactly as it did when
+    the runner read it (#980).
     """
     body.write_text(
-        repoint_quoted_pdk_root(source.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root),
+        repoint_body(source.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root,
+                     runner_osdi_root),
         encoding="utf-8",
     )
     return body
@@ -160,13 +179,15 @@ def main(argv: list[str]) -> int:
                          "at. Only used with --allow-unbound; it is not proof of what ran")
     ap.add_argument("--body-source", type=Path,
                     help="UNBOUND fallback: the regenerated body --body is written from (its "
-                         "quoted runner PDK root repointed) when --allow-unbound takes that "
+                         "runner PDK paths repointed) when --allow-unbound takes that "
                          "branch; never read for a bound report. Needs --body")
     ap.add_argument("--allow-unbound", action="store_true",
                     help="accept a report with no committed submission identity "
                          "(legacy opt-in; uses --body)")
     ap.add_argument("--runner-pdk-root", default="/opt/pdk")
     ap.add_argument("--local-pdk-root", required=True)
+    ap.add_argument("--runner-osdi-root",
+                    help="runner root of the body's pre_osdi cards (default: --runner-pdk-root)")
     ap.add_argument("--decks-out", type=Path, required=True)
     ap.add_argument("-o", "--output", type=Path, required=True)
     args = ap.parse_args(argv)
@@ -176,7 +197,7 @@ def main(argv: list[str]) -> int:
     if si.sidecar_path(args.report).is_file():
         try:
             body = submitted_body(args.report, args.runner_pdk_root, args.local_pdk_root,
-                                  args.decks_out)
+                                  args.decks_out, args.runner_osdi_root)
         except si.IdentityError as exc:
             ap.error(str(exc))
     elif args.allow_unbound and args.body:
@@ -186,7 +207,7 @@ def main(argv: list[str]) -> int:
             if not args.body_source.is_file():
                 ap.error(f"regenerated body not found: {args.body_source}")
             body = fallback_body(args.body_source, args.body, args.runner_pdk_root,
-                                 args.local_pdk_root)
+                                 args.local_pdk_root, args.runner_osdi_root)
         else:
             body = args.body
     else:
@@ -194,7 +215,8 @@ def main(argv: list[str]) -> int:
                  "regenerated body. Redispatch in a new work dir, or pass --allow-unbound "
                  "--body for a legacy report")
     report = fixup(
-        args.report, body, args.runner_pdk_root, args.local_pdk_root, args.decks_out
+        args.report, body, args.runner_pdk_root, args.local_pdk_root, args.decks_out,
+        args.runner_osdi_root
     )
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return 0
