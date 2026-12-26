@@ -261,7 +261,6 @@ are legacy too and still commit bytes, so they **cannot mint new records**:
 (`run_klt_sim.sh`) for new evidence. An experiment that has only a legacy
 runner is converted when a re-run is needed (file one issue per experiment
 then). Still unconverted (every experiment without `run_klt_sim.sh`):
-`closed-loop-vref-boxtc-trim`,
 `core-open-loop-bias`, `loop-gain-phase-margin`,
 `startup-core-handover`, `startup-trip-point`,
 `startup-trip-point-pex`
@@ -816,7 +815,10 @@ whichever of those trackers owns them.
   issue #229's post-trim box-method TC bench: the
   `closed-loop-vref-pvt-boxtc` claim re-pointed at the trim-bearing core with
   a trim-code axis, bounding the trim-induced TC degradation DR-0011's
-  trimmed budget obligates.
+  trimmed budget obligates. On the `klt sim` harness since #973 (59
+  requests: a `.nodeset`-seeded `.op` grid over the code × corner × supply
+  × temperature axes plus 5 transient validation points; one record, two
+  companions, `-boxtc.csv` and `-trimdtc.csv`).
 - **[`closed-loop-vref-trim-mc/`](closed-loop-vref-trim-mc/README.md)** —
   issue #229's trim-domain device-mismatch Monte Carlo with a modeled 1-point
   27 °C trim: the trimmed-line evidence DR-0011's Output-reference row

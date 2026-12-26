@@ -177,8 +177,9 @@ records are **already at 6 s.f. today**: `closed-loop-vref-pvt`,
 `closed-loop-vref-pvt-pex-boxtc`, `closed-loop-iq` and `closed-loop-startup`
 among them (e.g. `closed-loop-vref-pvt/records/20261001-085908-e5507b2.csv`
 carries `2.13713e+00`). Some benches mix the two per column —
-`closed-loop-vref-boxtc-trim` scrapes its `.op` voltages and `.meas`-es its
-settled `vref` — so precision is a property of each column, not of a bench.
+`closed-loop-vref-boxtc-trim` reads its `.op` voltages as `expr` figures at
+the same 7 figures and `.meas`-es its settled `vref` — so precision is a
+property of each column, not of a bench.
 For every `.meas`-extracted column, moving to `klt sim` changes nothing; the
 one-digit loss applies only to columns that were `.op`-scraped.
 
@@ -231,7 +232,7 @@ on a difference of two. Against every live claim:
 |---|---|---|
 | `vref` PVT spread vs DR-0011's **±0.5 %** trimmed budget | ±5.25 mV on a 1.05 V reference | 0.2 % of the budget |
 | Box-method TC (`*-boxtc`, DR-0010, against the ratified < 50 ppm/°C row) | measured box drift **1.5–3.5 mV** over the 165 °C span (`closed-loop-vref-pvt-boxtc` 2026-09-21: 8.90 ppm/°C at the best corner, `fs`/2.97 V; 19.77 ppm/°C worst at `wcs`/3.30 V) | ≤ 0.06 ppm/°C of an 8.9–19.8 ppm/°C result, i.e. ≤ 0.7 % |
-| The ±1-code box-TC **delta cap**, ~18.75 ppm/°C (DR-0011's ~0.175 % budget headroom, via `closed-loop-vref-boxtc-trim`) | a difference of two box TCs | ≤ 0.12 ppm/°C, 0.6 % of the cap |
+| The ±1-code box-TC **delta cap**, 17.86 ppm/°C (DR-0011's ~0.175 % budget headroom over the 98 °C span, via `closed-loop-vref-boxtc-trim`) | a difference of two box TCs | ≤ 0.12 ppm/°C, 0.7 % of the cap |
 | Untrimmed core TC, 349–376 ppm/°C (DR-0011) | — | three orders of magnitude below |
 | PSRR / Zout in dB | `psrr_dc_db` 61.3862, `zout_dc_db` 96.9533 | **already 6 s.f. in the committed records** — no change at all |
 
@@ -548,11 +549,13 @@ only the duplicated bodies were collapsed. Since #807 the two modules also
 share what is not a derivation -- the grid constants, the CSV writer and the
 loud two-path command line -- through `boxtc_companion.py`, which
 `tc_companion.py` imports, so only the formulas and headers stay per-method.
-One third copy of the box derivation is known and stays:
-`closed-loop-vref-boxtc-trim` carries its own awk body in its
-`run_pvt_sweep.sh` (that bench does not source `pex_vref_runner.sh`, so the
-seam cannot reach it); `TcCompanionSeamTests` cross-checks its span, PASS
-filter and rounding against the module instead.
+One third *derivation* of the box method is known and stays:
+`closed-loop-vref-boxtc-trim` buckets by `(corner x code, supply)` over
+`.op` vref, which the `(corner, vdd)` companion above cannot express. Since
+#973 it is `sim/harness/boxtc_trim_klt.py`, which imports this module's
+`SPAN_C`, CSV writer and loud-empty refusal rather than restating them (the
+bench's legacy awk body went with its `run_pvt_sweep.sh`), and
+`TcCompanionSeamTests` checks it against the module on the same numbers.
 
 It was previously implemented twice -- byte-identical 40-line
 `python3 - <<'PY'` heredocs, one per bench, the second pasted in *after* the

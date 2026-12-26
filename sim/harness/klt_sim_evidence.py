@@ -524,6 +524,7 @@ def emit(
     store: es.Store | None = None,
     report_path: Path | None = None,
     draws_csv: Path | None = None,
+    companions: dict[str, bytes] | None = None,
 ) -> tuple[int, int]:
     """Validate a report and publish it as a stored record (issue #379).
 
@@ -584,7 +585,11 @@ def emit(
             f"klt_sim_evidence.py: corner ids are not unique after normalisation: {dupes}"
             " (their logs and snapshots would overwrite each other)"
         )
-    _reject_existing(rid, (csv_out, md_out, manifest_out, report_out, draws_out))
+    companions = companions or {}
+    for suffix in companions:
+        validate_record_id(suffix, what="companion suffix")
+    _reject_existing(rid, (csv_out, md_out, manifest_out, report_out, draws_out,
+                           *(records_out / f"{rid}-{s}.csv" for s in companions)))
 
     draws_bytes: bytes | None = None
     if draws_csv is not None:
@@ -662,6 +667,7 @@ def emit(
         recheck=(lambda: xb.verify_captured(extraction, repo_root)) if extraction else None,
         report_json=report_json,
         draws_bytes=draws_bytes,
+        companions=companions,
     )
     return passed, total
 
@@ -764,6 +770,7 @@ def _publish(
     recheck=None,
     report_json: str | None = None,
     draws_bytes: bytes | None = None,
+    companions: dict[str, bytes] | None = None,
 ) -> None:
     """Store the raw outputs, then publish manifest + record without overwriting.
 
@@ -782,7 +789,8 @@ def _publish(
     citable ``klt sim`` envelope for T1 item 5. ``draws_bytes`` (issue #874):
     the Monte Carlo per-draw companion, committed exclusively beside the record
     as ``records/<rid>-draws.csv``. Both are installed just before the CSV so
-    the commit marker stays last.
+    the commit marker stays last. ``companions`` (issue #973): derived
+    ``records/<rid>-<suffix>.csv`` files, installed the same way.
     """
     records_out = experiment / "records"
     csv_out = records_out / f"{rid}.csv"
@@ -813,7 +821,8 @@ def _publish(
     try:
         # The placeholder is ours alone now; anything else under this id is a
         # pre-existing partial record. Leave it untouched and back out.
-        _reject_existing(rid, (md_out, manifest_out, report_out, draws_out))
+        extra_out = {records_out / f"{rid}-{s}.csv": data for s, data in (companions or {}).items()}
+        _reject_existing(rid, (md_out, manifest_out, report_out, draws_out, *extra_out))
         _rmtree_quiet(scratch)
         files: list[tuple[Path, str]] = []
         for sub, items in (("corners", logs), ("netlist-snapshots", snapshots)):
@@ -857,6 +866,10 @@ def _publish(
             with open(draws_out, "xb") as handle:
                 installed.append(draws_out)
                 handle.write(draws_bytes)
+        for path, data in extra_out.items():
+            with open(path, "xb") as handle:
+                installed.append(path)
+                handle.write(data)
         os.replace(tmp_csv, csv_out)  # commit: the placeholder becomes the record
         reserved = False
     except BaseException as exc:
