@@ -267,9 +267,8 @@ then). Still unconverted (every experiment without `run_klt_sim.sh`):
 `startup-trip-point-pex`
 (all `run_pvt_sweep.sh` writers; `loop-gain-phase-margin` also has a
 `klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
-artifact manifest and so is equally unable to mint new records), plus three
+artifact manifest and so is equally unable to mint new records), plus two
 that use other runners and are equally unable to mint new records:
-`closed-loop-offset` (`run_offset_check.sh`),
 `closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`),
 `trim-knob-jacobian` (`run_knob_jacobian.sh`).
 

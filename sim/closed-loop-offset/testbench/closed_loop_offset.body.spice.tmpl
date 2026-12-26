@@ -1,21 +1,46 @@
 * sg13g2-bandgap -- bandgap_core + bandgap_amp + bandgap_startup
-* closed-loop deterministic input-referred-offset sensitivity testbench
-* (issue #88, follow-on to #86/#58). Generated from
-* sim/closed-loop-offset/testbench/tb_closed_loop_offset.spice.tmpl
-* by sim/closed-loop-offset/run_offset_check.sh -- do not edit a generated
-* netlist-snapshots/*.spice file directly, edit this template and re-run
-* the check. Full methodology rationale is in
+* closed-loop deterministic input-referred-offset sensitivity bench body
+* for the `klt sim` harness (issue #88, follow-on to #86/#58; issue #972
+* moved the bench here from the legacy run_offset_check.sh loop, which is
+* removed with it and recoverable from git history). Instantiated by
+* sim/closed-loop-offset/run_klt_sim.sh (mechanics: sim/harness/offset_klt.py),
+* which substitutes @@OSDI_DIR@@, the four @@*_SEED@@ nodeset values
+* (sim/closed-loop-startup's newest committed record, the PASS row for this
+* process corner, temperature and supply) and @@MSENSE_W@@ (read from
+* design/netlist/bandgap_startup.spice). Full methodology rationale is in
 * sim/closed-loop-offset/README.md.
 *
-* Generated for: point=@@POINT_LABEL@@ corner=@@CORNER_LABEL@@
-* temp=@@TEMP_C@@C vdd=@@VDD@@V vos=@@VOS@@V
-* DUT git sha (design/netlist/bandgap_core.spice,
-* design/netlist/bandgap_amp.spice and design/netlist/bandgap_startup.spice
-* this was copied from):
-*   @@DUT_GIT_SHA@@
-* PDK: @@PDK@@ @@PDK_ROOT@@ (see sim/pdk.json for the pinned release)
-* OSDI models: @@OSDI_DIR@@ (built by sim/tools/build-osdi.sh)
+* `klt sim` netlist-body convention: a circuit BODY. No `.lib`, no
+* `.options temp=`, no analysis card, no `.end` -- the corner sections, the
+* temperature, the supply axis (corners.supply_v on Vvdd), the `vos` axis
+* (corners.params), the `op` and every measurement ride in the request.
 *
+* TWO DELIBERATE DEVIATIONS from the legacy tb_closed_loop_offset.spice.tmpl,
+* the first the same as every `klt sim` body in this repo:
+*   1. the `.control` block loads SG13G2's OSDI models by `pre_osdi`
+*      (klayout-tools#2666, see sim/harness/README.md) and carries nothing
+*      else: `klt sim` owns the single `.control` block that runs the `op`
+*      and prints the request's `expr` measurements;
+*   2. the offset probe's value is a top-level `.param vos` the source reads
+*      (`Vos sns1_amp sns1 dc {vos}`), because `corners.params` addresses
+*      top-level `.param`s only. Its default 0 is the Vos=0 baseline.
+*
+* The DUT half below is the legacy template's, device for device, on the
+* RESIZED amplifier (design/netlist/bandgap_amp.spice since 1a13e216:
+* XMN1-XMN4 w=40u l=4u; the legacy template's w=10u l=1u cards are the
+* staleness issue #972 closes).
+
+.control
+pre_osdi @@OSDI_DIR@@/psp103.osdi
+pre_osdi @@OSDI_DIR@@/psp103_nqs.osdi
+pre_osdi @@OSDI_DIR@@/mosvar.osdi
+pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
+.endc
+
+* Solver options: ngspice's defaults plus tnom=27, exactly the legacy bench's
+* (`.options temp=<T> tnom=27` there; the temperature now rides the request).
+.options tnom=27
+
 * --------------------------------------------------------- offset probe
 * This is NOT a Monte Carlo / statistical mismatch claim (out of scope --
 * see README and design/README.md's issue #58 section). It is a
@@ -49,6 +74,10 @@
 * around its OWN new equilibrium, not that it reproduces the Vos=0 one).
 .nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns1_amp)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
 
+* The offset probe value in volts: default 0 (the baseline point); the
+* request's corners.params.vos axis alters it per point.
+.param vos=0
+
 * DUT REFRESH (issue #264) -- the core DUT below is the TRIM-BEARING
 * bandgap_core: R1 is segmented to its base l=37.2u into node tn0, and
 * XXTRIM (the 255-unit binary-weighted rppd trim ladder landed by issue
@@ -62,15 +91,10 @@
 * ohm, so this record's claim is the same claim the superseded pre-trim
 * record made, re-measured against today's device set.
 
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerHBT.lib" @@HBT_SECTION@@
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerMOShv.lib" @@MOS_SECTION@@
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerRES.lib" @@RES_SECTION@@
-
-.options temp=@@TEMP_C@@ tnom=27
-
-* FIXTURE -- vdd is a fixed DC source (no ramp, no AC): this testbench
-* measures a DC operating-point shift under a deterministic offset probe,
-* not a startup transient or a small-signal frequency response.
+* FIXTURE -- vdd is a DC source (no ramp, no AC) and the request's
+* `corners.supply_v` rail (Vvdd): this testbench measures a DC
+* operating-point shift under a deterministic offset probe, not a startup
+* transient or a small-signal frequency response.
 Vvdd vdd 0 dc @@VDD@@
 Vvss vss 0 dc 0
 Vsub sub! vss dc 0
@@ -80,9 +104,10 @@ Vsub sub! vss dc 0
 * finger sg13_hv_pmos instances (issue #149, T1 tracker #4 item 4 cause (d)
 * -- breaks the M1/M2/M3 LVS graph automorphism at the schematic level;
 * each branch's total mirror W/L stays 10u/1u nominally -- see
-* sim/closed-loop-vref-pvt/testbench/tb_closed_loop_vref.spice.tmpl's own
-* header for the fuller rationale and the {1,2,3} split's not-quite-exact
-* electrical caveat, not repeated here).
+* sim/closed-loop-vref-pvt/testbench/closed_loop_vref_pvt.body.spice.tmpl's
+* own DUT comment, which points at design/bandgap_core.sch's header for the
+* rationale and the {1,2,3} split's not-quite-exact electrical caveat, not
+* repeated here).
 XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XQ1 sns1 sns1 vss vss npn13G2 Nx=1
 XM2A sns2 fb vdd vdd sg13_hv_pmos w=9u l=1u ng=1 m=1
@@ -376,16 +401,17 @@ XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP2 d2 sns1_amp tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN3 fb d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
+XMN1 d1 d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN2 d2 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN3 fb d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN4 pn d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
 
 * FIXTURE -- the offset probe itself: a DC source in series between the
-* real sns1 node and the amp-only sns1_amp node. A 0V Vos (the baseline
-* point) reduces this to a plain wire, reproducing
-* sim/closed-loop-vref-pvt/'s own unmodified topology exactly.
-Vos sns1_amp sns1 dc @@VOS@@
+* real sns1 node and the amp-only sns1_amp node, carrying the top-level
+* `.param vos` (0 by default). A 0V Vos (the baseline point) reduces
+* this to a plain wire, reproducing sim/closed-loop-vref-pvt/'s own
+* unmodified topology exactly.
+Vos sns1_amp sns1 dc {vos}
 
 * DUT -- design/netlist/bandgap_startup.spice, verbatim. `sns1` and `fb`
 * are shared with the core and amp DUTs above -- the nodes the assembled
@@ -402,21 +428,3 @@ XRPU vdd det sub! rhigh w=1u l=1411.3u m=1 b=0
 XMSENSE det sns1 vss vss sg13_hv_nmos w=@@MSENSE_W@@ l=0.5u ng=1 m=1
 Vmkfb fb fbx dc 0
 XMKFB fbx det vss vss sg13_hv_nmos w=2u l=0.5u ng=1 m=1
-
-.control
-pre_osdi @@OSDI_DIR@@/psp103.osdi
-pre_osdi @@OSDI_DIR@@/psp103_nqs.osdi
-pre_osdi @@OSDI_DIR@@/mosvar.osdi
-pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
-op
-* Parsed by run_offset_check.sh from these exact "v(node) = value" lines
-* (ngspice has no ".meas op" analysis type -- "print" is this tree's
-* standard way to pull a DC operating-point value out of a .control
-* block).
-print v(fb)
-print v(sns1)
-print v(sns1_amp)
-print v(sns2)
-print v(vref)
-.endc
-.end

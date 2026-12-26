@@ -900,6 +900,7 @@ class AnchorCallSiteTests(unittest.TestCase):
         "harness/cmos5l_runner.sh",
         "core-open-loop-bias-pex/run_klt_sim.sh",
         "trim-coverage/run_klt_sim.sh",
+        "closed-loop-offset/run_klt_sim.sh",
         "harness/probe/run_probe.sh",
     )
 
