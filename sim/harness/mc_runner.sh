@@ -74,13 +74,14 @@ mc_submit_stage() {
   python3 "${TM_PY}" check-batch-set "${WORK}/report-${stage}.json" "${rc}"
 }
 
-# mc_record PY: fill the record spec and publish the record plus its per-draw
+# mc_record PY [extra <py> spec args...]: fill the record spec and publish the record plus its per-draw
 # CSV companion exclusively through the shared adapter.
 mc_record() {
   local py="$1" rid
+  shift
   rid="$(date -u +%Y%m%d-%H%M%S)-$(git -C "${REPO_ROOT}" rev-parse --short HEAD)"
   python3 "${py}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --n "${N}" -o "${WORK}/record-spec.json"
+    --msense-w "${MSENSE_W}" --n "${N}" -o "${WORK}/record-spec.json" "$@"
   # Mismatch points may be graded FAIL (the 3-sigma claim gate fails at the
   # mismatch points, as in the committed records): --allow-graded-fail exits 0
   # once the record and its draw companion are published, while any collision

@@ -809,11 +809,11 @@
       "reason": null,
       "graded_by_build": true,
       "citation": {
-        "file": "measurements/2026-12-26-characterization-report/envelope.json",
+        "file": "measurements/2026-12-26-trim-reaim-characterization-report/envelope.json",
         "command": null,
         "kind": "generic",
         "check_status": "pass",
-        "content_hash": "sha256:a2055a7ceb66948bb788a557b3ffc990429a0f0d6aef1a83bfa5ab2c7875bd0e",
+        "content_hash": "sha256:c94af40fd3a108eed4b3ed2edd82a7e05d1027ecf09f8d23e11beed223697b15",
         "input_verified": true,
         "exit_status": 0,
         "attestation": {

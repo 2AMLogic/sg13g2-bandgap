@@ -223,33 +223,31 @@ The binding used here:
   `vss` (needs klayout-tools#2354). That residue is *not* resolved by #240's
   closure; either reopen that work or fix it when the port is next touched.
 
-- **Item 8 (Characterization report) — cited: `measurements/2026-12-26-characterization-report/envelope.json`**
+- **Item 8 (Characterization report) — cited: `measurements/2026-12-26-trim-reaim-characterization-report/envelope.json`**
   (#300; `generic` envelope, `t1_item: 8`, `provenance.input.path` =
   `README.md` beside it, pinned to that report's sha256). The report is
-  [`measurements/2026-12-26-characterization-report/README.md`](../measurements/2026-12-26-characterization-report/README.md),
-  stamped at audited commit `79d888e8`, the tree the 0.10.9 evidence pin
-  (record 0018, #947) re-minted every layout report on. It carries the 25
-  December report's figures and records unchanged — the five re-run records
-  of #957 are schematic benches that consume no extraction — and marks
-  every other bench stale, the post-layout ones now also because they
-  predate the re-minted extractions (#988).
+  [`measurements/2026-12-26-trim-reaim-characterization-report/README.md`](../measurements/2026-12-26-trim-reaim-characterization-report/README.md),
+  stamped at audited commit `43369827`. It carries the earlier 26 December
+  report's figures and adds #303's trimmed-line campaign on the resized
+  amplifier.
   **What an item 8 `met` means here — and what it does not.** It means the
   report exists, is current at the stamped commit and cites its evidence. It
   is **not** a statement that every spec row passes: PSRR @ DC fails at 8 of
   45 points (worst 52.65 dB), the untrimmed yield is
-  `insufficient_evidence`, and the box-method TC, trim and trimmed ±0.5% rows
-  have no evidence on the resized amplifier. Items 5 and 6 are unmet.
+  `insufficient_evidence`, the trimmed ±0.5% line is unmet (3σ 0.89–0.94 %),
+  and the box-method TC and trim rows have no evidence on the resized
+  amplifier. Items 5 and 6 are unmet.
   **The pin binds the report, not the envelope**: the grader re-hashes the
   report file, so editing the report without regenerating the envelope and
   this manifest's pin fails `check_signoff_manifest.py` (the exact-bytes
   freshness is tested, not assumed). The pin alone would not notice the
   report's *dependencies* moving while its bytes stay put, so since #315 the
   report also carries a machine-readable dependency inventory,
-  [`dependencies.json`](../measurements/2026-12-26-characterization-report/dependencies.json),
+  [`dependencies.json`](../measurements/2026-12-26-trim-reaim-characterization-report/dependencies.json),
   checked by `.github/scripts/check_report_dependencies.py` (see "Item-8
   dependency drift" below): a change to an audited DUT netlist, a spec-table
   bound, a quoted decision-record status, or a newer record in a summarized
-  experiment now fails CI even though the pin still matches. The twelve earlier
+  experiment now fails CI even though the pin still matches. The thirteen earlier
   reports
   (`2026-09-characterization-report/`, `2026-10-characterization-report/`,
   `2026-11-characterization-report/`, `2026-11-04-characterization-report/`,
@@ -260,7 +258,8 @@ The binding used here:
   `2026-11-22-item5-limits-characterization-report/`,
   `2026-11-23-characterization-report/`,
   `2026-11-27-characterization-report/`,
-  `2026-12-25-characterization-report/`)
+  `2026-12-25-characterization-report/`,
+  `2026-12-26-characterization-report/`)
   are superseded and kept as history; none is required to track newer
   inputs. The list is self-maintaining by rule — every
   `measurements/*characterization-report/` directory except the one
