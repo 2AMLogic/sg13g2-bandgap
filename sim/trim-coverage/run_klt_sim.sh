@@ -109,6 +109,7 @@ tc_batch() {
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
       --body-source "${WORK}/body-${sid}.spice" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"
   done < "${WORK}/manifest.tsv"
 

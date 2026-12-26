@@ -152,6 +152,7 @@ bt_batch() {
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${fbody}" \
       --body-source "${WORK}/${body}" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${frep}"
   done < "${WORK}/manifest.tsv"
 

@@ -69,26 +69,23 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     return _INCLUDE_TARGET_RE.sub(replace_target, text)
 
 
-def repoint_osdi(text: str, runner_root: str, local_pdk_root: str) -> str:
-    """Move `pre_osdi` cards under `runner_root` to the local PDK root."""
-    return re.sub(
-        rf"""(^[ \t]*pre_osdi[ \t]+["']?){re.escape(runner_root)}/""",
-        lambda m: f"{m.group(1)}{local_pdk_root}/",
-        text,
-        flags=re.M | re.I,
-    )
-
-
 def repoint_body(text: str, runner_pdk_root: str, local_pdk_root: str,
                  runner_osdi_root: str | None = None) -> str:
-    """Repoint a netlist body's runner-side PDK paths at the local root.
+    """Repoint a netlist's runner-side PDK paths at the local root.
 
     The double-quoted `.lib` bridge cards a batch body ends with, and the
     `.control` block's `pre_osdi` model loads (under RUNNER_OSDI_ROOT when it
-    differs from the PDK root). Submitted and fallback bodies share this.
+    differs from the PDK root). Submitted and fallback bodies and decks share
+    this. It is a single pass over the original text, so a local root under a
+    runner root is never rewritten a second time.
     """
-    text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
-    return repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
+    osdi_root = re.escape(runner_osdi_root or runner_pdk_root)
+    return re.sub(
+        rf"""(?P<card>^[ \t]*(?i:pre_osdi)[ \t]+["']?){osdi_root}/|"{re.escape(runner_pdk_root)}/""",
+        lambda m: f"{m['card'] or chr(34)}{local_pdk_root}/",
+        text,
+        flags=re.M,
+    )
 
 
 def fixup(
@@ -114,7 +111,7 @@ def fixup(
         if not deck_path.exists():
             continue
         text = deck_path.read_text(encoding="utf-8")
-        text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
+        text = repoint_body(text, runner_pdk_root, local_pdk_root, runner_osdi_root)
         # klt 0.7 writes the deck's `.lib <path> <section>` card unquoted.
         text = re.sub(
             rf"(^\s*\.(?:lib|include)\s+){re.escape(runner_pdk_root)}/",
@@ -122,7 +119,6 @@ def fixup(
             text,
             flags=re.M,
         )
-        text = repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
         # The supplied body path is already local, even if it starts with runner_pdk_root.
         text = repoint_staged_include(text, body)
         fixed = out_dir / (corner.get("corner_id", "corner").replace("/", "_") + ".cir")

@@ -1566,13 +1566,14 @@ class TrimRunnerFixupTests(TempDirCase):
         self.klt.chmod(0o755)
         self.count = self.tmp / "submissions"
         probe = self.write("probe.sh", TRIM_RUNNER_PROBE)
-        for model in ("osdi/psp103.osdi", "osdi/r3_cmc.osdi",
-                      "models/cornerMOShv.lib", "models/cornerRES.lib"):
+        for model in ("osdi/psp103.osdi", "osdi/psp103_nqs.osdi", "osdi/r3_cmc.osdi",
+                      "osdi/mosvar.osdi", "models/cornerMOShv.lib", "models/cornerRES.lib"):
             self.write(f"ihp-sg13g2/libs.tech/ngspice/{model}", "")
         self.env = {
             "PATH": os.environ["PATH"], "HOME": str(self.tmp), "BASH_ENV": str(probe),
             "PDK_ROOT": str(self.tmp), "KLT_SIM_KLT": str(self.klt),
             "KLT_SIM_BATCH_PDK_ROOT": str(self.tmp / "runner-pdk"),
+            "KLT_SIM_BATCH_OSDI_ROOT": str(self.tmp / "runner-osdi"),
             "KLT_BATCH_PROVISION_SCRIPT": shutil.which("true"),
             "MOCK_COUNT": str(self.count),
         }
@@ -1617,6 +1618,13 @@ class TrimRunnerFixupTests(TempDirCase):
                                                 s.fixed_report, s.decks))
                 for s in bt.read_manifest(work / "manifest.tsv")]
 
+    def assert_local_models(self, body: str) -> None:
+        """Every `pre_osdi` card names a model that exists on the submitter."""
+        models = re.findall(r"""^[ \t]*pre_osdi[ \t]+["']?([^"'\s]+)""", body, re.M)
+        self.assertTrue(models)
+        for model in models:
+            self.assertTrue(Path(model).is_file(), model)
+
     def deck_of(self, fixed: Path) -> Path:
         return fixed.parent / json.loads(fixed.read_text())["corners"][0]["artifacts"]["deck"]
 
@@ -1638,9 +1646,10 @@ class TrimRunnerFixupTests(TempDirCase):
                     body = Path(text.split('"')[1])
                     self.assertEqual(body, decks / "submitted-body" / source.name)
                     want = (si.snapshot_dir(report) / "closure" / source.name).read_text()
-                    if exp == "closed-loop-offset":  # names its own OSDI root (#983)
-                        want = fbr.repoint_osdi(want, "/opt/pdk", str(self.tmp))
-                    self.assertEqual(body.read_text(), want)
+                    self.assertEqual(body.read_text(), fbr.repoint_body(
+                        want, str(self.tmp / "runner-pdk"), str(self.tmp),
+                        str(self.tmp / "runner-osdi")))
+                    self.assert_local_models(body.read_text())
                     # the deck's own unquoted runner root is repointed too
                     self.assertIn(f".lib {self.tmp}/fixture.lib typ\n", text)
                     self.assertNotIn(str(self.tmp / "runner-pdk"), text)
@@ -1664,11 +1673,10 @@ class TrimRunnerFixupTests(TempDirCase):
                 for _request, report, source, fallback, fixed, decks in shards:
                     self.assertFalse(si.sidecar_path(report).exists())
                     self.assertEqual(fallback.name, f"body-fixed-{source.name[len('body-'):]}")
-                    want = source.read_text().replace(f'"{self.tmp}/runner-pdk/', f'"{self.tmp}/')
-                    if exp == "closed-loop-offset":  # names its own OSDI root
-                        want = fbr.repoint_osdi(want, "/opt/pdk", str(self.tmp))
-                        self.assertNotIn("pre_osdi /opt/pdk/", want)
-                    self.assertEqual(fallback.read_text(), want)
+                    self.assertEqual(fallback.read_text(), fbr.repoint_body(
+                        source.read_text(), str(self.tmp / "runner-pdk"), str(self.tmp),
+                        str(self.tmp / "runner-osdi")))
+                    self.assert_local_models(fallback.read_text())
                     self.assertEqual(Path(self.deck_of(fixed).read_text().split('"')[1]), fallback)
                     self.assertFalse((decks / "submitted-body").exists())
 
