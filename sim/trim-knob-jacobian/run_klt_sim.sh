@@ -130,7 +130,7 @@ kj_batch() {
   si_set_dispatch "${KJ_SET_OUTDIR:-batch-set}" "${KJ_MAX_IN_FLIGHT}" || true
 
   # Record-side fixup: repoint each report's decks at locally resolvable files.
-  while IFS=$'\t' read -r sid _label _family _req _rep _art body fixed decks _knobs; do
+  while IFS=$'\t' read -r sid _label _family _req rep _art body fixed decks _knobs; do
     sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${sid}.spice" > "${WORK}/${body}"
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
