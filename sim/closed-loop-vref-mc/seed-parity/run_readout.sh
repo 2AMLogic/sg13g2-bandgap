@@ -29,7 +29,7 @@
 #   python3 sim/closed-loop-vref-mc/seed-parity/gen_readout_deck.py compare A.readout.csv B.readout.csv
 #
 # Environment: PDK_ROOT (source sim/env.sh), with sim/tools/build-osdi.sh's OSDI models built;
-# ngspice on PATH (or NGSPICE=/path/to/ngspice). No klt, no fleet access. The OSDI directory's
+# ngspice on PATH (or NGSPICE=/path/to/ngspice), resolved from the caller's directory. No klt, no fleet access. The OSDI directory's
 # path (SG13G2_OSDI_DIR) must hold no whitespace (exit 3).
 set -euo pipefail
 
@@ -76,7 +76,10 @@ if [[ ! -f "${OSDI_DIR}/psp103.osdi" || ! -f "${OSDI_DIR}/r3_cmc.osdi" ]]; then
   echo "run_readout.sh: OSDI models missing in ${OSDI_DIR} -- run sim/tools/build-osdi.sh" >&2
   exit 3
 fi
-NGSPICE="${NGSPICE:-ngspice}"
+# Resolve the engine here: a relative name or PATH entry would pick another file from the run dir.
+NGSPICE="$(type -P -- "${NGSPICE:-ngspice}")" \
+  || { echo "run_readout.sh: no executable '${NGSPICE:-ngspice}' (set NGSPICE or PATH)" >&2; exit 3; }
+[[ "${NGSPICE}" == /* ]] || NGSPICE="${PWD}/${NGSPICE}"
 # ngspice runs from another directory, so the deck's paths must be absolute.
 PDK_ROOT="$(cd "${PDK_ROOT}" && pwd)"
 OSDI_DIR="$(cd "${OSDI_DIR}" && pwd)"
@@ -118,4 +121,4 @@ done
   || { echo "run_readout.sh: ngspice failed (see ${OUTDIR}/${STEM}.log)" >&2; exit 1; }
 python3 "${HERE}/gen_readout_deck.py" parse --deck "${OUTDIR}/${STEM}.spice" \
   --log "${OUTDIR}/${STEM}.log" --provenance "${OUTDIR}/${STEM}.provenance.json" \
-  --csv "${OUTDIR}/${STEM}.readout.csv" --ngspice "${NGSPICE}"
+  --csv "${OUTDIR}/${STEM}.readout.csv"

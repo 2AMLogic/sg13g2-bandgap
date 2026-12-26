@@ -60,7 +60,7 @@ What one run leaves in `-o`:
   ([`../../closed-loop-startup/records/20261118-082945-3e600d97.csv`](../../closed-loop-startup/records/20261118-082945-3e600d97.csv)),
   the same `XMSENSE` width and the same `seed = 20260909 + draw_index` rule as
   the fleet decks. Into the deck's `.control` block, after the campaign's six
-  `print` lines, it appends an `echo` of a fresh run identifier,
+  `print` lines, it appends an `echo` of a fresh run identifier, `version`,
   `set numdgt=17` and one `print @<device>[<param>]` per device. Nothing above that block is changed, so the random draws and the
   `.op` are the campaign's.
 - [`run_readout.sh`](run_readout.sh) runs `ngspice -n -b` once, in a fresh temp
@@ -71,7 +71,10 @@ What one run leaves in `-o`:
   same-named file found that way would replace the hashed model. An install that
   needs `SPICE_LIB_DIR` or another variable to start has to set it in a wrapper
   named by `NGSPICE`; that wrapper, and the install's own `spinit`, are trusted
-  as part of the engine. The eight committed runs predate this isolation. It
+  as part of the engine. `NGSPICE` (default `ngspice`) is resolved to a file from
+  the caller's directory, and the recorded version is the banner that the
+  process running the deck prints. The eight committed runs predate this
+  isolation, and their version comes from a separate `ngspice -v`. It
   exits 4 if the
   output directory already holds, or another run has reserved, a file of that
   point and draw. `render` stops if it cannot identify and read every model

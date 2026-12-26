@@ -16,13 +16,14 @@ Three steps, so the simulator is launched once, by run_readout.sh, never here:
         `vref_mc_klt.render_deck` (byte-for-byte what the fleet ran for the
         same tree and paths), plus a read-out block appended inside its
         `.control` after the campaign's six `print` lines: an `echo` of a fresh
-        run identifier, `set numdgt=17` and one `print @<device>[<param>] ...`
+        run identifier, `version`, `set numdgt=17` and one `print @<device>[<param>] ...`
         per mismatch-bearing instance. Nothing above the block is touched, so
         the draw and the `.op` are the campaign's. Also starts DECK's
         provenance JSON (deck, run identifier, PDK, OSDI).
     parse --deck DECK --log LOG
         Refused unless DECK is byte for byte the deck the provenance JSON
-        describes and LOG carries that render's run identifier. Then:
+        describes and LOG carries that render's run identifier and one `version`
+        banner (the recorded engine). Then:
         the ngspice log to one CSV row per (device, parameter), values as
         printed, plus the campaign's own six `.op` values and PASS/FAIL;
         completes the provenance JSON (engine, platform).
@@ -81,6 +82,8 @@ WRAPPERS = {
 
 READOUT_BEGIN = ("* ---- mismatch read-out (issue #967): appended by "
                  "sim/closed-loop-vref-mc/seed-parity/gen_readout_deck.py ----")
+# What the `version` command prints: the banner between two lines of six asterisks.
+BANNER_RE = re.compile(r"^\*{6}\n\*\* (ngspice-\d+\S*) :.*\n(?:\*\*.*\n)*?\*{6}$", re.M)
 ROW_RE = re.compile(r"^@([a-z0-9_.]+)\[([a-z0-9_]+)\] = (-?\d+\.\d+e[+-]\d+)\s*$", re.M)
 # The campaign template's three-line provenance header (draw = seed rule included).
 HEADER_RE = re.compile(r"^\* Generated for: point=(\S+) mode=(\S+)\n"
@@ -156,8 +159,10 @@ def readout_block(devices: list[tuple[str, str, tuple[str, ...]]], run_id: str) 
              "* Everything above is the campaign deck, unchanged. The commands below only print",
              "* the instance parameters the parse-time agauss()/gauss() draws landed on; numdgt is",
              "* set here, after the campaign's own prints, so those keep their recorded form.",
-             "* The echo ties this run's log to this deck.",
+             "* The echo ties this run's log to this deck; version makes the engine that runs it",
+             "* name itself there.",
              RUN_ID_ECHO + run_id,
+             "version",
              "set numdgt=17"]
     lines += ["print " + " ".join(f"@{device}[{p}]" for p in params) for _f, device, params in devices]
     return lines
@@ -179,7 +184,7 @@ def campaign_part(readout_deck: str) -> str:
     i = readout_deck.index(marker) + 1
     j = readout_deck.rfind("\n.endc") + 1
     for line in readout_deck[i:j].splitlines():
-        if not line.startswith(("*", RUN_ID_ECHO, "set numdgt=", "print @")):
+        if line != "version" and not line.startswith(("*", RUN_ID_ECHO, "set numdgt=", "print @")):
             raise SystemExit(f"read-out: unexpected line inside the read-out block: {line!r}")
     return readout_deck[:i] + readout_deck[j:]
 
@@ -275,17 +280,13 @@ def osdi_models(deck: str) -> dict[str, dict]:
     return out
 
 
-def engine_banner(ngspice: str) -> str | None:
-    try:
-        r = subprocess.run([ngspice, "-v"], capture_output=True, text=True, check=True)
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return (r.stdout + r.stderr).strip()
-
-
-def engine_version(banner: str | None) -> str | None:
-    m = re.search(r"\*\*\s+(ngspice-\d+\S*)", banner or "")
-    return m.group(1) if m else None
+def engine_of(log: str) -> dict[str, str]:
+    """The engine that ran the deck, from the banner its own `version` command
+    printed into the log. A separate `ngspice -v` could be another executable."""
+    found = list(BANNER_RE.finditer(log))
+    if len(found) != 1:
+        raise SystemExit(f"read-out: the log carries {len(found)} ngspice version banners, not one")
+    return {"name": "ngspice", "version": found[0].group(1), "banner": found[0].group(0)}
 
 
 def relpath(path: Path) -> str:
@@ -413,9 +414,9 @@ def cmd_parse(a: argparse.Namespace) -> None:
                         f"{len(missing)} missing (first {missing[:3]}), "
                         f"{len(extra)} unexpected ({extra[:3]})")
     values = {(m.group(1), m.group(2)): m.group(3) for m in ROW_RE.finditer(log)}
-    banner = engine_banner(a.ngspice)
+    engine = engine_of(log)
     meta["timestamp"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    meta["engine"] = {"name": "ngspice", "version": engine_version(banner), "banner": banner}
+    meta["engine"] = engine
     meta["platform"] = {"system": platform.system(), "release": platform.release(),
                         "machine": platform.machine(), "node": platform.node()}
     meta["op"] = op_values(log, meta["point"], meta["draw_index"])
@@ -521,7 +522,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--log", required=True)
     p.add_argument("--provenance", required=True, help="the JSON render started")
     p.add_argument("--csv", required=True)
-    p.add_argument("--ngspice", default=os.environ.get("NGSPICE", "ngspice"), help="for the version banner")
     p.set_defaults(fn=cmd_parse)
 
     c = sub.add_parser("compare", help="two read-out CSVs on (device, parameter)")

@@ -71,6 +71,11 @@ print i(Vmkfb)
 .endc
 .end
 """
+def banner(version: str) -> str:
+    """What ngspice's `version` command prints into a batch log."""
+    return f"******\n** ngspice-{version} : Circuit level simulation program\n** stand-in\n******\n"
+
+
 RECORD_OP = ["2.491875e+00", "7.047874e-01", "7.065184e-01", "1.064120e+00", "8.503001e-03",
              "9.559805e-14"]
 
@@ -83,13 +88,14 @@ def synth_devices():
             ("res", "n.xxtrim.xru1.nr1", ("nsmm_rsh", "nsmm_w", "nsmm_l"))]
 
 
-def synth_log(drop=None):
+def synth_log(drop=None, version="47"):
     lines = [f"v({n}) = {v}" for n, v in
              [("fb", RECORD_OP[0]), ("sns1", RECORD_OP[1]), ("sns2", RECORD_OP[2]),
               ("vref", RECORD_OP[3]), ("det", RECORD_OP[4])]]
     lines.append(f"i(vmkfb) = {RECORD_OP[5]}")
     rows = [f"@{d}[{p}] = 1.00000000000000000e+00" for _, d, ps in synth_devices() for p in ps]
-    return "\n".join(lines + [r for i, r in enumerate(rows) if i != drop]) + "\n"
+    body = "\n".join(lines + [r for i, r in enumerate(rows) if i != drop]) + "\n"
+    return (banner(version) if version else "") + body
 
 
 def fake_ctx():
@@ -174,10 +180,10 @@ class ReadoutBlock(unittest.TestCase):
         self.assertEqual(out[j:], ".endc\n.end\n")
         self.assertIn("print i(Vmkfb)\n", out[:i])
         lines = out[i:j].splitlines()
-        self.assertEqual((lines[0], lines[5], lines[6]),
-                         (g.READOUT_BEGIN, "echo readout_run_id " + RUN_ID, "set numdgt=17"))
-        self.assertEqual(len(lines), 7 + len(devices))
-        prints = lines[7:]
+        self.assertEqual((lines[0], lines[6:9]),
+                         (g.READOUT_BEGIN, ["echo readout_run_id " + RUN_ID, "version", "set numdgt=17"]))
+        self.assertEqual(len(lines), 9 + len(devices))
+        prints = lines[9:]
         self.assertEqual(prints[2:4], ["print @n.xr2.nr1[nsmm_rsh] @n.xr2.nr1[nsmm_w] @n.xr2.nr1[nsmm_l]",
                                         "print @n.xrpu.nr1[nsmm_rsh] @n.xrpu.nr1[nsmm_w] "
                                         "@n.xrpu.nr1[nsmm_l]"])
@@ -266,8 +272,7 @@ class RenderParse(unittest.TestCase):
         log = self.td / "d.log"
         log.write_text(log_text)
         return run_main(["parse", "--deck", str(self.deck), "--log", str(log),
-                         "--provenance", str(self.prov), "--csv", str(self.csv),
-                         "--ngspice", str(self.td / "no-ngspice"), *extra])
+                         "--provenance", str(self.prov), "--csv", str(self.csv), *extra])
 
     def test_render_then_parse(self):
         self.assertEqual(self.render(), 0)
@@ -287,7 +292,9 @@ class RenderParse(unittest.TestCase):
         self.assertEqual([meta["op"][k] for k, _ in OP_TO_RECORD], RECORD_OP)
         self.assertEqual(meta["op"]["status"], "PASS")
         self.assertEqual((meta["engine"]["version"], meta["platform"]["machine"]),
-                         (None, g.platform.machine()))
+                         ("ngspice-47", g.platform.machine()))
+        self.assertEqual(meta["engine"]["banner"], banner("47").strip())
+        self.assertIn("\nversion\n", self.deck.read_text())
 
     def test_parse_refuses_a_deck_from_another_draw(self):
         self.render()
@@ -307,6 +314,13 @@ class RenderParse(unittest.TestCase):
             self.parse(synth_log(drop=4))
         with self.assertRaises(SystemExit):
             self.parse(synth_log() + "@n.bogus.nr1[nsmm_l] = 1.00000000000000000e+00\n")
+
+    def test_parse_refuses_a_log_that_does_not_name_one_engine(self):
+        self.render()
+        for log in (synth_log(version=None), synth_log() + banner("42")):
+            with self.assertRaisesRegex(SystemExit, "version banners"):
+                self.parse(log)
+        self.assertFalse(self.csv.exists())
 
     def test_unsolved_draw_is_fail(self):
         self.render()
@@ -544,6 +558,34 @@ class RunScript(unittest.TestCase):
             self.assertEqual((td / "out" / "readout_nominal_d0.log").read_text().splitlines(),
                              ["args=-n -b readout_nominal_d0.spice", "input_dir=unset",
                               "scripts=unsetunset", "home=rundir", "readout_nominal_d0.spice"])
+
+    def test_runs_and_records_the_engine_the_callers_relative_path_selects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (td / name).write_text("")
+            # Two stand-in engines. The first on PATH is reached only from the caller's directory.
+            for name, version in (("local-bin", "42"), ("later-bin", "47")):
+                (td / name).mkdir()
+                (td / f"{version}.log").write_text(synth_log(version=version))
+                (td / name / "ngspice").write_text(
+                    "#!/bin/sh\nsed -n 's/^echo readout_run_id /readout_run_id /p' \"$3\"\n"
+                    f'cat "{td}/{version}.log"\n')
+                (td / name / "ngspice").chmod(0o755)
+            template = td / "tb.tmpl"
+            template.write_text(SYNTHETIC)
+            env = {**os.environ, "PDK_ROOT": tmp, "SG13G2_OSDI_DIR": tmp,
+                   "PATH": os.pathsep.join(["local-bin", str(td / "later-bin"), os.environ["PATH"]])}
+            env.pop("NGSPICE", None)
+            for i, chosen in enumerate((None, "local-bin/ngspice")):
+                r = subprocess.run(["bash", str(HERE / "run_readout.sh"), "nominal", "0", "--template",
+                                    str(template), "--seed-csv", str(SEED_CSV), "-o", f"out{i}"],
+                                   cwd=td, env={**env, **({"NGSPICE": chosen} if chosen else {})},
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                meta = json.loads((td / f"out{i}" / "readout_nominal_d0.provenance.json").read_text())
+                self.assertEqual(meta["engine"]["version"], "ngspice-42")
+                self.assertIn("engine=ngspice-42 ", r.stdout)
 
     def test_refuses_an_osdi_path_with_whitespace_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
