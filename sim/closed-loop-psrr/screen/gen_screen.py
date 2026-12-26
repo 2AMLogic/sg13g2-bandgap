@@ -635,6 +635,37 @@ def model_evidence_problems(was: dict, now: dict) -> list[str]:
     return problems
 
 
+def executed(rep: dict) -> dict:
+    """A report's environment in the shape of a table sidecar."""
+    environment = rep.get("environment") or {}
+    return {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
+
+
+def require_same_models(job: str, was: dict, now: dict, other: str) -> None:
+    """Refuse to pool two runs not shown to share the engine, the installed PDK
+    and the executed model files. Missing evidence refuses like a difference."""
+    a, b = model_identity(was), model_identity(now)
+    differ = [k for k in a if a[k] is None or a[k] != b[k]]
+    if differ:
+        raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run {other}'s {', '.join(differ)} "
+                         f"({[b[k] for k in differ]} against {[a[k] for k in differ]}) -- nothing written")
+    unproven = model_evidence_problems(was, now)
+    if unproven:
+        raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid on or pooled with {other}: {'; '.join(unproven)} "
+                         "-- nothing written")
+
+
+def consumed_jobs(stamp: dict) -> set:
+    """Every fleet job a sidecar already took results from: the original run,
+    each of its slices, and every retry. A unit a job returned was weighed when
+    that job was read, so reading it again is the same attempt, not a new one."""
+    entries = [stamp, *stamp.get("runs", [])]
+    for retry in stamp.get("retries", []):
+        entries += [retry, *retry.get("runs", [])]
+    return {e["remote"]["job_id"] for e in entries
+            if isinstance(e.get("remote"), dict) and e["remote"].get("job_id")}
+
+
 def original_stamp(env_path: Path, table_bytes: bytes, table: Path, reference: dict) -> dict:
     """The provenance of the table a retry is about to overlay, validated
     before any row is replaced."""
@@ -751,32 +782,28 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
                                  "-- nothing written")
             if uid not in home or home[uid][1].get("status") != "pass":
                 home[uid] = (label, u)
-    rows, missing, refused, env = [], [], [], None
+    # Only the runs that supply a row are pooled, so only they are held to a
+    # common engine and models: the original's on a retry, else the first run's.
+    wanted_ids = [s["id"] for e in manifest for s in e["units"] if not a.retry or s["id"] in wanted]
+    supplying = {home[uid][0] for uid in wanted_ids if uid in home}
+    contributing = [label for label in labels if label in supplying]
+    if a.retry:
+        used = consumed_jobs(original)
+        for label in contributing:
+            job = runs[label][1].get("environment", {}).get("remote", {}).get("job_id")
+            if job in used:
+                raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried, or an earlier "
+                                 "attempt at them -- nothing written")
+            require_same_models(job, original, executed(runs[label][1]), "the original")
+    else:
+        for label in contributing[1:]:
+            first, rep = runs[contributing[0]][1], runs[label][1]
+            require_same_models(rep["environment"]["remote"]["job_id"], executed(first), executed(rep),
+                                f"job {first['environment']['remote']['job_id']}")
+    env = runs[contributing[0]][1].get("environment") if contributing else None
+    rows, missing, refused = [], [], []
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
-        if not specs:
-            continue
-        for label in labels:  # a retry overlays only what another job than the original's returned
-            rep_dir, rep, by_id = runs[label]
-            job = rep.get("environment", {}).get("remote", {}).get("job_id")
-            if a.retry and any(home.get(s["id"], (None,))[0] == label for s in specs):
-                if job == original["remote"]["job_id"]:
-                    raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried "
-                                     "-- nothing written")
-                environment = rep.get("environment") or {}
-                was = model_identity(original)
-                ran = {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
-                now = model_identity(ran)
-                differ = [k for k in was if was[k] is None or was[k] != now[k]]
-                if differ:
-                    raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
-                                     f"{', '.join(differ)} ({[now[k] for k in differ]} against "
-                                     f"{[was[k] for k in differ]}) -- nothing written")
-                unproven = model_evidence_problems(original, ran)
-                if unproven:
-                    raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid: {'; '.join(unproven)} "
-                                     "-- nothing written")
-            env = env or rep.get("environment")
         for spec in specs:
             label, u = home.get(spec["id"], (None, None))
             rep_dir = runs[label][0] if label else Path(a.artifacts).resolve()
@@ -835,6 +862,54 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     bad = [r for r in rows if r["unit_status"] != "pass"]
     what = f"replaced {len(rows)} of {len(table)} rows in" if a.retry else f"wrote {len(rows)} rows ->"
     print(f"{what} {out} ({len(bad)} engine failures)")
+
+
+#: Draws the first combined job (klt-sim-1ae1e332e62e) returned as unit
+#: timeouts. Its other recovered mc units passed.
+FIRST_JOB_TIMEOUTS = ("mc_xmp34-w5_bcs_125c_2p97v_d055", "mc_xmp34-w5_bcs_125c_2p97v_d079",
+                      "mc_xmp34-w5_bcs_125c_2p97v_d088", "mc_xmp34-w5_bcs_125c_3p30v_d006")
+
+#: The finalist x corner points each re-issued slice of the mc list covered.
+MC_SLICES = {
+    "combined-mc1": ("xtail-w20_bcs_125c_2p97v",),
+    "combined-mc2": ("xmp34-l2_bcs_125c_3p30v",),
+    "combined-mc3": ("xmp34-w5_bcs_125c_3p30v", "xtail-w20_bcs_125c_3p30v"),
+    "combined-mc4": ("xmp34-w5_bcs_125c_2p97v", "xmp34-l2_bcs_125c_2p97v"),
+}
+
+
+def recovered_ids(node) -> list:
+    """The `unit_recovery.recovered_ids` of a killed job, wherever the sidecar
+    nests it."""
+    if isinstance(node, dict):
+        if "recovered_ids" in node:
+            return node["recovered_ids"]
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            found = recovered_ids(child)
+            if found:
+                return found
+    return []
+
+
+def slices(a: argparse.Namespace) -> None:
+    """Rebuild the requests the committed run submitted, from committed files:
+    the historical combined list, and its mc slices (the combined list's mc
+    decks the first job did not pass, by point)."""
+    work = Path(a.work).resolve()
+    text = (HERE / "requests" / "request-combined.json").read_text()
+    req = json.loads(text)
+    recovered = recovered_ids(json.loads((HERE / "results" / "pert.environment.json").read_text()))
+    if not recovered:
+        raise SystemExit("gen_screen.py: results/pert.environment.json lists no recovered units")
+    passed = set(recovered) - set(FIRST_JOB_TIMEOUTS)
+    (work / "request-combined.json").write_text(text)
+    for label, points in MC_SLICES.items():
+        decks = [d for d in req["decks"] if d["id"] not in passed
+                 and any(d["id"].startswith(f"mc_{point}_") for point in points)]
+        (work / f"request-{label}.json").write_text(json.dumps({**req, "decks": decks}, indent=2) + "\n")
+        print(f"{label}: {len(decks)} decks")
 
 
 def combine(a: argparse.Namespace) -> None:
@@ -1145,6 +1220,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", required=True)
     p.add_argument("--grid-results", default=str(HERE / "results" / "grid.tsv"))
     p.set_defaults(fn=combine)
+
+    p = sub.add_parser("slices", help="rebuild the committed run's combined request and its mc slices")
+    p.add_argument("--work", required=True)
+    p.set_defaults(fn=slices)
 
     p = sub.add_parser("summary", help="print the README tables from results/*.tsv")
     p.add_argument("--results", default=str(HERE / "results"))

@@ -382,13 +382,13 @@ Spread per window around the nominal (all steps inside the window):
   the whole ±20 % sweep at `bcs`/125 °C/2.97 V `xmp34-w5` reads
   64.52–69.13 dB and `xtail-w20` 64.47–69.98 dB, both monotonic and gentle
   (about 0.1 dB per 1 % step), every step at or above 64.47 dB (+4.47 dB
-  over the bound). Within ±10 % the spread is under 2.3 dB (65.58–67.87 and
+  over the bound). Within ±10 % the spread is under 2.7 dB (65.58–67.87 and
   65.39–68.01 dB); within ±5 % under 1.3 dB.
 - **The null is where stage 1 put it, at 3.63 V.** `xmp34-w5` at
   `bcs`/125 °C/3.63 V peaks at 104.41 dB (+1 %) and falls to 61.48 dB at
   −20 %; `xtail-w20` peaks at 102.76 dB (−2 %) and falls to 60.37 dB at
   +20 %. Those corners are not binding (81.6–133 dB on the grid), and the
-  same steps at the binding corner move by under an eighth of that.
+  same steps at the binding corner move by under a seventh of that.
 - **`xmp34-l2`'s length is the fragile one at its own worst corner**: at
   `bcs`/125 °C/3.30 V the sweep spans 60.58–78.68 dB, and at
   `bcs`/125 °C/3.63 V seven of the 41 steps read at or below 60 dB (58.18 dB
@@ -425,16 +425,11 @@ never came back, and `results/mc.tsv` must hold exactly
 `request-mc.json`), so **no mismatch number is quoted here**: the draws'
 spread, the count at or below 60 dB, the parity duplicate and the negative
 control are all read from the table once it exists. **The mismatch half of
-acceptance criterion 3 is open.** To finish it: re-run `combined-mc2` on
-the fleet (`klt sim request-combined-mc2.json --backend batch
---wait-for-capacity 600 -o artifacts/combined-mc2` from the work dir), then
-`collect mc --run combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4`
-and `summary`. The ten persistent timeouts are decks to look at separately:
+acceptance criterion 3 is open.** To finish it, restore the four earlier
+reports and re-run `combined-mc2` (*Reproduce*, *Finishing the committed
+run*). The ten persistent timeouts are decks to look at separately:
 a mismatch draw that keeps the AC analysis from finishing in 300 s is an
 invalid run to count, not a reading.
-
-
-
 
 ## Recommendation
 
@@ -495,7 +490,7 @@ knob. #970 owns the stability qualification.
 |---|---|
 | [`gen_screen.py`](gen_screen.py) | renders the decks, writes the requests, grades the returned runs into the TSVs, prints the tables, checks criterion 4 |
 | [`test_gen_screen.py`](test_gen_screen.py) | self-test (stdlib, no PDK): candidates, deck grammar and ids, stage layouts, the grading, and that the committed decks, requests and results are the generator's own |
-| [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` as submitted for the retry and the two sensitivity lists (the `mc` list ran again as four work-dir slices of `combined`, not committed: they are `combined`'s `decks` minus the units the first job passed) |
+| [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` as submitted for the retry and the two sensitivity lists (the `mc` list ran again as four work-dir slices of `combined`, not committed: they are `combined`'s `decks` minus the units the first job passed, rebuilt by `gen_screen.py slices`) |
 | [`results/<stage>.tsv`](results/) | one row per deck: candidate, corner, sections, seed, unit status, verdict, `psrr_dc_db` and the other record-path columns, `fb_seed_v`/`fb_ref_v`/`fb_delta_v`, `amp_cards_ok`, deck and stdout sha256 |
 | [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp); `grid`'s also lists the retry job and its units under `retries`; a stage read from several jobs (`collect --run a,b`) adds `runs`, one remote block per job |
 | [`inputs/`](inputs/) | the pinned bench body and netlists the decks are rendered from |
@@ -527,51 +522,71 @@ done
 python3 $S summary                              # the tables above
 ```
 
-Finishing the committed run (what the results here came from):
+The `mc` list does not finish within the fleet's 3,600 s whole-job ceiling
+as one job, so from scratch it has to be run as several (`collect --run`).
+
+### Finishing the committed run
+
+`results/grid.tsv` and `results/pert.tsv` are complete; only `mc` is left. Do
+**not** run `combine` for this: it takes the errored rows of today's
+`grid.tsv`, of which there are none, so it writes a 1,641-deck list that is
+not the 1,649-unit list job `klt-sim-1ae1e332e62e` ran. `slices` rebuilds that
+list from `requests/request-combined.json`, and the four slice requests from
+it and the first job's recovered unit ids in `results/pert.environment.json`
+(so do not re-collect `pert` first). All three `prepare` steps are needed,
+because the combined list names grid and `pert` decks too:
 
 ```sh
-python3 $S combine --work "$W"                 # the 8 grid retries + pert + mc
-run combined                                   # job klt-sim-1ae1e332e62e
-python3 $S collect grid --retry --run combined --work "$W"   # 8 rows overlaid
-python3 $S collect pert --run combined --work "$W"
-# The mc list outran the fleet's whole-job ceiling; its unfinished decks ran
-# as four single-job slices of request-combined.json (the same deck entries,
-# under request-combined-mc<n>.json in the work dir). collect reads a stage
-# whole from several such reports:
+# in the shell set up above (W, S, SEED; `prepare grid`, `pert`, `mc` as above)
+python3 $S slices --work "$W"                   # 1649; 212, 212, 328, 215 decks
+# restore the earlier reports and stdout: --attach launches and uploads nothing
+attach() {
+  ( cd "$W" && klt sim request-$1.json --backend batch --attach $2 \
+      --format json -o artifacts/$1 > report-$1.json 2> klt-$1.log )
+}
+attach combined     klt-sim-1ae1e332e62e        # exit 4: it has errored units
+attach combined-mc1 klt-sim-f7a09fa3fbd7
+attach combined-mc3 klt-sim-1af2cc0372a5
+attach combined-mc4 klt-sim-762017cd84a1
+run combined-mc2                                # the one slice still to run
 python3 $S collect mc --work "$W" \
     --run combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4
 python3 $S summary
 ```
 
-To finish the committed results, run one combined request instead of the loop:
-the grid's 8 errored units plus both sensitivity lists. `--retry` replaces only
-the errored rows of `results/grid.tsv`, keeps the other 172, and records the
-replaced units with their run under `retries` in
-`results/grid.environment.json` (the `request` column also reads `combined`).
-`collect` requires each report to name its fleet job and to hold exactly the
-units of the request it is collected as. A retry must also report the original
-run's engine version and installed PDK (variant, version, stamp and install
-digests), and show it executed the same model files: the image's own on both
-runs, or staged models with equal worker digests, with no model comparison
-reporting a mismatch. Otherwise it writes nothing, and that run has to be
-collected separately. Only one collector at a time writes a results directory
-(a second is refused), and a report with two results for a unit is refused. Each sidecar records its table's digest (`table_sha256`), so a
-retry refuses a table and sidecar that do not belong together.
+On 2026-12-26 the four `attach` lines restored the reports, and `collect mc`
+over them alone stopped on exactly the 212 `combined-mc2` units. Attaching
+relies on the fleet still holding each job's outputs; once it does not, the
+`mc` list has to be run again in full. The requests carry the submitting
+host's `batch.provision_script_path`; change it if yours differs.
 
-```sh
-python3 $S combine --work "$W"                  # writes $W/request-combined.json
-run combined
-python3 $S collect grid --work "$W" --run combined --retry
-python3 $S collect pert --work "$W" --run combined
-python3 $S collect mc   --work "$W" --run combined
-python3 $S summary
-```
+### What `collect` requires
+
+Each report must name its fleet job and hold exactly the units of the request
+it is collected as, and a report with two results for a unit is refused. Runs
+pooled into one table (several `--run` labels, or a `--retry` over the
+original) must report the same engine version and installed PDK (variant,
+version, stamp and install digests) and show they executed the same model
+files: the image's own on both, or staged models with equal worker digests,
+with no model comparison reporting a mismatch. Missing evidence refuses like a
+difference. So if the fleet image has changed since the earlier jobs,
+`combined-mc2` cannot be pooled with them.
+
+`--retry` replaces only the errored rows and records the replacing run and
+its units under `retries` in the sidecar; a job the sidecar already names is
+refused, so one attempt is never counted twice. Only one collector at a time
+writes a results directory. Each sidecar records its table's digest
+(`table_sha256`), so a retry refuses a table and sidecar that do not belong
+together. Whenever it refuses, `collect` writes nothing.
+
+The eight grid retries in the committed `results/grid.tsv` (`request` =
+`combined`) replaced timeouts from job `klt-sim-5d06403541cc` with units of
+job `klt-sim-1ae1e332e62e`.
 
 On 2026-12-25 the fleet's shared vCPU budget was oversubscribed for most of
 the session (launches refused `batch_no_capacity` for up to 40 minutes per
 job); each request was resubmitted with `--resume` until it launched. The
 runner's default deck pool is left alone on purpose: a request asking for
 `max_workers` 8 on the 8-core `c7i.4xlarge` ran every unit 20–30× slower
-(median 1.1 s → 41 s) and timed 8 of 180 units out at 300 s. The 8 errored
-rows in `results/grid.tsv` are those timeouts, from job
-`klt-sim-5d06403541cc`; they have not been re-run.
+(median 1.1 s → 41 s) and timed 8 of 180 units out at 300 s (job
+`klt-sim-5d06403541cc`; since re-run, above).

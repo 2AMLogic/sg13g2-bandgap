@@ -640,6 +640,74 @@ class Collect(unittest.TestCase):
             self.collect("mc", "--run", "cut,slice-a,slice-b")
         self.assertFalse((self.td / "mc.tsv").exists())
 
+    def edit_report(self, run, change):
+        path = self.td / "artifacts" / run / "report.json"
+        rep = json.loads(path.read_text())
+        change(rep["environment"])
+        path.write_text(json.dumps(rep))
+
+    def test_slices_without_a_shared_engine_and_models_are_refused(self):
+        self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "slice-a" / "report.json"
+        good = path.read_text()
+
+        def pdk(e):
+            return e["remote"]["worker_environment"]["pdk"]
+
+        for name, message, change in (
+                ("engine", "engine", lambda e: e.update(engine_version="46")),
+                ("stamp", "pdk stamp", lambda e: pdk(e).update(stamp_sha256="c" * 64)),
+                ("no pdk", "pdk variant", lambda e: e["remote"].pop("worker_environment")),
+                ("unproven", "executed model files", lambda e: pdk(e).pop("models_staged"))):
+            with self.subTest(name):
+                path.write_text(good)
+                self.edit_report("slice-a", change)
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.collect("mc", "--run", "cut,slice-a,slice-b")
+                self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_cannot_replay_a_run_already_read(self):
+        self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        # slice-a is the errored row's source; cut is its superseded attempt
+        for label in ("slice-a", "cut"):
+            with self.subTest(label), self.assertRaisesRegex(SystemExit, "produced the rows"):
+                self.collect("mc", "--run", label, "--retry")
+            self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_cannot_replay_an_earlier_retry(self):
+        units = self.prepare("grid", "--candidates", "asbuilt")
+        lost = units[1]["id"]
+        self.report("grid", units, lambda uid: "timeout" if uid == lost else "pass")
+        out = self.collect("grid")
+        self.combined([units[1]])
+        self.report("combined", [units[1]], lambda uid: "timeout")
+        self.collect("grid", "--run", "combined", "--retry")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "produced the rows"):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_the_committed_runs_slices_rebuild(self):
+        quiet(g.main, ["slices", "--work", str(self.td)])
+        ids = {label: [d["id"] for d in json.loads((self.td / f"request-{label}.json").read_text())["decks"]]
+               for label in ("combined", *g.MC_SLICES)}
+        self.assertEqual({k: len(v) for k, v in ids.items()},
+                         {"combined": 1649, "combined-mc1": 212, "combined-mc2": 212,
+                          "combined-mc3": 328, "combined-mc4": 215})
+        # with the first job's passes, the slices cover the mc list
+        recovered = json.loads((g.HERE / "results" / "pert.environment.json").read_text())
+        passed = set(g.recovered_ids(recovered)) - set(g.FIRST_JOB_TIMEOUTS)
+        covered = [i for k in g.MC_SLICES for i in ids[k]]
+        self.assertEqual(len(covered), len(set(covered)))
+        self.assertEqual(set(covered), {i for i in ids["combined"] if i.startswith("mc_")} - passed)
+
     def test_a_slice_that_is_not_its_own_request_s_run_is_refused(self):
         self.sliced_mc()
         (self.td / "request-slice-b.json").write_text(json.dumps({"decks": [{"id": "other"}]}))
