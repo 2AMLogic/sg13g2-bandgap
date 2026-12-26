@@ -227,19 +227,31 @@ def dut_sha_of(seed_csv: Path) -> str:
 
 def lib_chain(models_dir: Path, deck: str) -> dict[str, str]:
     """sha256 of every model library the deck's .lib cards reach, following their
-    .include lines (bare sibling filenames): the PDK text the draw was parsed from."""
+    .include lines (bare sibling filenames): the PDK text the draw was parsed from.
+    A path may be quoted and then hold spaces. A card that cannot be parsed or a
+    library that cannot be read is an error: a partial inventory would leave
+    nothing to compare the models against."""
+    path_token = r'''(?:"([^"\n]+)"|'([^'\n]+)'|([^"'\s]+))'''
+    todo = []
+    for card in re.findall(r"^[ \t]*\.lib\b.*$", deck, re.M | re.I):
+        m = re.fullmatch(rf"\s*\.lib\s+{path_token}\s+\S+\s*", card, re.I)
+        if not m:
+            raise SystemExit(f"read-out: incomplete library inventory: cannot parse {card!r}")
+        todo.append(Path(next(filter(None, m.groups()))))
     seen: dict[str, str] = {}
-    todo = [Path(m.group(1)) for m in re.finditer(r'^\.lib\s+"?([^"\s]+)"?\s+\S+\s*$', deck, re.M)]
     while todo:
         path = todo.pop()
         if path.name in seen:
             continue
-        seen[path.name] = sha256_file(path) or "unreadable"
         try:
-            text = path.read_text(errors="replace")
-        except OSError:
-            continue
-        todo += [models_dir / inc for inc in re.findall(r"^\s*\.include\s+(\S+)", text, re.M | re.I)]
+            data = path.read_bytes()
+        except OSError as exc:
+            raise SystemExit(f"read-out: incomplete library inventory: cannot read {path}: "
+                             f"{exc.strerror}") from exc
+        seen[path.name] = hashlib.sha256(data).hexdigest()
+        includes = re.findall(rf"^[ \t]*\.include[ \t]+{path_token}", data.decode(errors="replace"),
+                              re.M | re.I)
+        todo += [models_dir / next(filter(None, groups)) for groups in includes]
     return dict(sorted(seen.items()))
 
 
@@ -306,6 +318,7 @@ def cmd_render(a: argparse.Namespace) -> None:
     devices = mismatch_devices(deck)
     run_id = uuid.uuid4().hex
     readout_deck = append_readout(deck, devices, run_id)
+    libs_sha256 = lib_chain(Path(pdk_root) / a.pdk / "libs.tech/ngspice/models", deck)
     Path(a.output).write_text(readout_deck)
 
     fetched = Path(pdk_root) / a.pdk / ".fetched-version"
@@ -337,7 +350,7 @@ def cmd_render(a: argparse.Namespace) -> None:
         "pdk": {"root": pdk_root, "variant": a.pdk,
                 "fetched_version": fetched.read_text().strip() if fetched.is_file() else None,
                 "pinned_release_tag": pinned,
-                "libs_sha256": lib_chain(Path(pdk_root) / a.pdk / "libs.tech/ngspice/models", deck)},
+                "libs_sha256": libs_sha256},
         "osdi": {"dir": osdi_dir, "models": osdi_models(deck)},
     }
     provenance.write_text(json.dumps(meta, indent=2) + "\n")
@@ -419,15 +432,20 @@ def cmd_parse(a: argparse.Namespace) -> None:
 def load_readout(path: str) -> dict[tuple[str, str], tuple[str, float]]:
     """(device, param) -> (family, value), refusing anything but a read-out CSV."""
     with open(path, newline="") as fh:
-        reader = csv.DictReader(fh)
-        if reader.fieldnames != CSV_HEADER:
-            raise SystemExit(f"compare: {path} is not a read-out CSV (header {reader.fieldnames})")
+        reader = csv.reader(fh)
+        header = next(reader, None)
+        if header != CSV_HEADER:
+            raise SystemExit(f"compare: {path} is not a read-out CSV (header {header})")
         out = {}
-        for r in reader:
-            key = (r["device"], r["param"])
+        for row in reader:
+            if len(row) != len(CSV_HEADER):
+                raise SystemExit(f"compare: {path} line {reader.line_num} has {len(row)} fields, "
+                                 f"not {len(CSV_HEADER)}")
+            family, device, param, value = row
+            key = (device, param)
             if key in out:
-                raise SystemExit(f"compare: {path} repeats {key[0]}[{key[1]}]")
-            out[key] = (r["family"], float(r["value"]))
+                raise SystemExit(f"compare: {path} repeats {device}[{param}]")
+            out[key] = (family, float(value))
     if not out:
         raise SystemExit(f"compare: {path} holds no values")
     return out

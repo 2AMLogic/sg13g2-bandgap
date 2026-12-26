@@ -225,6 +225,25 @@ class ReadoutBlock(unittest.TestCase):
             chain = g.lib_chain(models, f'.lib "{models}/corner.lib" a\n')
         self.assertEqual(sorted(chain), ["a_mod.lib", "b_mod.lib", "corner.lib", "parm.lib"])
 
+    def test_lib_chain_reads_quoted_paths_holding_spaces(self):
+        with tempfile.TemporaryDirectory() as td:
+            models = Path(td) / "IHP PDK"
+            models.mkdir()
+            (models / "corner.lib").write_text('.include "a mod.lib"\n')
+            (models / "a mod.lib").write_text("x")
+            chain = g.lib_chain(models, f'.lib "{models}/corner.lib" a\n')
+        self.assertEqual(sorted(chain), ["a mod.lib", "corner.lib"])
+
+    def test_lib_chain_refuses_an_incomplete_inventory(self):
+        with tempfile.TemporaryDirectory() as td:
+            models = Path(td)
+            (models / "corner.lib").write_text(".include gone.lib\n")
+            for card in (f'.lib "{models}/corner.lib" a\n',  # an include is missing
+                         f'.lib "{models}/absent.lib" a\n',  # the library itself is
+                         f".lib {models}/two words.lib a\n"):  # unquoted space
+                with self.subTest(card), self.assertRaisesRegex(SystemExit, "incomplete library inventory"):
+                    g.lib_chain(models, card)
+
 
 class RenderParse(unittest.TestCase):
     def setUp(self):
@@ -412,6 +431,9 @@ class Compare(unittest.TestCase):
                  "header": ([["x", "y"], ["1", "2"]], 3),
                  "value": ([g.CSV_HEADER, ["mos", "d", "w", "abc"]], 3),
                  "short row": ([g.CSV_HEADER, ["mos", "d"]], 3),
+                 "surplus field": ([g.CSV_HEADER] + self.ROWS[:2] + [self.ROWS[2][:3] + ["1", "25"]]
+                                   + self.ROWS[3:], 3),
+                 "blank row": ([g.CSV_HEADER] + self.ROWS + [[]], 3),
                  "empty": ([g.CSV_HEADER], 3)}
         for name, (rows, code) in cases.items():
             with self.subTest(name):
@@ -434,6 +456,44 @@ class RunScript(unittest.TestCase):
             self.assertEqual(r.returncode, 4, r.stderr)
             self.assertEqual([p.name for p in out.iterdir()], [old.name])
             self.assertEqual(old.read_text(), "older run\n")
+
+    def test_of_two_concurrent_calls_exactly_one_gets_the_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (td / name).write_text("")
+            # A slow python3 holds each caller between the destination check and its first
+            # write, so both are past the check before either has rendered.
+            bindir = td / "bin"
+            bindir.mkdir()
+            (bindir / "python3").write_text(f'#!/bin/sh\nsleep 1\nexec "{sys.executable}" "$@"\n')
+            # A stand-in ngspice: echoes the deck's run id and solves to the deck's marked vref.
+            (td / "log").write_text(synth_log())
+            (bindir / "ngspice").write_text(
+                '#!/bin/sh\n[ "$1" = -b ] || exit 0\n'
+                "sed -n 's/^echo readout_run_id /readout_run_id /p' \"$2\"\n"
+                "v=$(sed -n 's/^\\* marked vref //p' \"$2\")\n"
+                f'sed "s/^v(vref) = .*/v(vref) = $v/" "{td}/log"\n')
+            for tool in bindir.iterdir():
+                tool.chmod(0o755)
+            env = {**os.environ, "PDK_ROOT": tmp, "SG13G2_OSDI_DIR": tmp,
+                   "NGSPICE": str(bindir / "ngspice"), "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}"}
+            out = td / "out"
+            calls = {}
+            for vref in ("1.125000e+00", "1.250000e+00"):
+                template = td / f"{vref}.tmpl"
+                template.write_text(f"* marked vref {vref}\n" + SYNTHETIC)
+                calls[vref] = subprocess.Popen(
+                    ["bash", str(HERE / "run_readout.sh"), "nominal", "0", "--template", str(template),
+                     "--seed-csv", str(SEED_CSV), "-o", str(out)],
+                    env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            errors = {vref: p.communicate(timeout=60)[1] for vref, p in calls.items()}
+            self.assertEqual(sorted(p.returncode for p in calls.values()), [0, 4], errors)
+            winner = next(v for v, p in calls.items() if p.returncode == 0)
+            meta = json.loads((out / "readout_nominal_d0.provenance.json").read_text())
+            self.assertEqual((meta["op"]["vref"], Path(meta["deck"]["template"]).name),
+                             (winner, f"{winner}.tmpl"))
+            self.assertIn(f"* marked vref {winner}\n", (out / "readout_nominal_d0.spice").read_text())
 
 
 class CommittedResults(unittest.TestCase):

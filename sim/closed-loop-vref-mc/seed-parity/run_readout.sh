@@ -12,7 +12,9 @@
 # ngspice -b then runs ONCE, locally: a single `.op` probe, which is all a dispatch host allows,
 # and this script has no loop and no batch path. DIR (default: a new temp dir, printed) must not
 # already hold any file of this point and draw, so a failed run can never be read beside an older
-# run's results; use another DIR for a retry or for another tree. DIR receives:
+# run's results; use another DIR for a retry or for another tree. The deck file is created
+# exclusively before anything is written, so of two concurrent calls only one gets the directory
+# (the other exits 4). DIR receives:
 #
 #   readout_<point>_d<draw>.spice            the deck that ran
 #   readout_<point>_d<draw>.log              ngspice's raw output
@@ -79,6 +81,11 @@ for f in "${OUTDIR}/${STEM}".{spice,log,readout.csv,provenance.json}; do
     exit 4
   fi
 done
+# The check above can pass for two concurrent callers; this exclusive create (O_EXCL) cannot.
+if ! ( set -C; : > "${OUTDIR}/${STEM}.spice" ) 2>/dev/null; then
+  echo "run_readout.sh: cannot reserve ${OUTDIR}/${STEM}.spice (another run holds it, or ${OUTDIR} is not writable)" >&2
+  exit 4
+fi
 
 python3 "${HERE}/gen_readout_deck.py" render "${POINT}" --draw "${DRAW}" --pdk "${PDK}" \
   --pdk-root "${PDK_ROOT}" --osdi-dir "${OSDI_DIR}" ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \

@@ -58,7 +58,10 @@ What one run leaves in `-o`:
   `print` lines, it appends an `echo` of a fresh run identifier,
   `set numdgt=17` and one `print @<device>[<param>]` per device. Nothing above that block is changed, so the random draws and the
   `.op` are the campaign's.
-- [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once.
+- [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once. It exits 4 if the
+  output directory already holds, or another run has reserved, a file of that
+  point and draw. `render` stops if it cannot identify and read every model
+  library the deck reaches, so `pdk.libs_sha256` is never partial.
 - `gen_readout_deck.py parse` turns the log into the CSV (refusing any missing or
   unexpected value, a deck that is not the one the provenance describes, and a
   log without that render's run identifier)
