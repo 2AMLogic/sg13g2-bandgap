@@ -268,8 +268,10 @@ then). Still unconverted (every experiment without `run_klt_sim.sh`):
 `klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
 artifact manifest and so is equally unable to mint new records), plus two
 that use other runners and are equally unable to mint new records:
-`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`),
-`trim-knob-jacobian` (`run_knob_jacobian.sh`).
+`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`).
+`trim-knob-jacobian` left this list in #975: its `run_knob_jacobian.sh`
+loop was replaced by `run_klt_sim.sh`, whose first stored record is the
+resized-amplifier re-run.
 
 The writer **fails closed**: with `$KLT_ARTIFACT_BROKER` unset, `klt`
 lacking `artifact put` (it needs klayout-tools `7e3561f` or later), or an

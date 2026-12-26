@@ -53,7 +53,9 @@ drift by `ΔT/T` times as much — whatever its construction, resolution, or
 area. The trim-knob-jacobian bench measures `ratio_A = Δdrift/Δlevel =
 +0.3311…+0.3348` across all 15 corner/supply groups, i.e. the `ΔT/T`
 prediction to within **1.4–2.5%**, and `−0.2262…−0.2245` on the cold side
-against a prediction of `−0.2232`.
+against a prediction of `−0.2232` (superseded record `20261002-131827-d770c09a`;
+the resized-amplifier re-run, record `20261226-063030-9d6a83d5`, reads
+`+0.3319…+0.3352`, within 1.65–2.65% — see §3).
 
 Two consequences follow immediately, and they frame everything below:
 
@@ -89,11 +91,25 @@ PDK's HBT (`−0.1630…−0.1693`, measured per group from the bench's own
 
 ## 3. The three candidates, measured
 
-All four columns below are from one record,
-`sim/trim-knob-jacobian/records/20261002-131827-d770c09a-jacobian.csv`
-(405/405 points PASS, 0/15 groups FAIL its gates), measured about the
-as-built code-128 / 27 °C baseline at ±~20 mV of authority, with each knob's
-2× point confirming linearity.
+All four columns below are from the superseded record
+`sim/trim-knob-jacobian/records/20261002-131827-d770c09a-jacobian.csv`,
+measured on the pre-#303 amplifier (`XMN1-XMN4 w=10u l=1u`; 405/405 points PASS,
+0/15 groups FAIL its gates), about the as-built code-128 / 27 °C baseline at
+±~20 mV of authority, with each knob's 2× point confirming linearity.
+
+**The resized-amplifier re-run agrees, with one corner incomplete.** Issue #975
+re-ran the bench on `XMN1-XMN4 w=40u l=4u` as record
+`sim/trim-knob-jacobian/records/20261226-063030-9d6a83d5-jacobian.csv`. Over
+its 13 complete corner/supply groups: `ratio_A` = +0.3319 … +0.3352,
+`ratio_B − ratio_A` = −0.0062…−0.0055 (within 1.87% of A), `ratio_C` =
+−0.1584 … −0.1506 against `ΔVBE/VBE` = −0.1693…−0.1629 (within 6.41–7.56%),
+`ratio_D` = +0.0080 … +0.0119, `tc_gain_level_neutral` = +0.4853 … +0.4909
+— every verdict below is unchanged. That record carries three non-PASS points
+in the `fs` corner (two open-loop operating points at −40 °C / 2.97 V and one
+solver failure at 125 °C / 3.30 V, reported as returned), so its `fs`/2.97 V
+and `fs`/3.30 V groups FAIL and the ranges above exclude them. §4's
+projections are pinned to revision `b4d29c89` as stated there and do not
+follow the new record.
 
 | knob | what it is | `ratio` (15 groups) | independent of A? |
 |---|---|---|---|
@@ -180,7 +196,7 @@ this is the canary block leading rather than following.
 #267 asks for "a second trim knob that can null a die's level **without**
 moving its PTAT gain". Knob D is exactly that knob: a scaling of the whole
 reference multiplies level and drift alike, so it converts essentially no
-offset into drift (`|ratio_D| ≤ 0.0112`, measured).
+offset into drift (`|ratio_D| ≤ 0.0112` measured, `≤ 0.0119` on the resized amplifier).
 
 **And it still does not reach ±0.5%.** Projected with no R1 trim at all and
 the level corrected purely by scaling: 3σ **1.47–1.55%**, worst draw 2.76%,

@@ -248,5 +248,7 @@ klt_sim_work_dir() {  # MODE
     WORK="$(mktemp -d -t "sg13g2-klt-${EXP}-XXXXXX")"
   fi
   mkdir -p "${WORK}"
+  # Absolute from here on: runners cd into WORK and still prefix it to paths.
+  WORK="$(CDPATH='' cd -- "${WORK}" && pwd)" || return $?
   echo "run_klt_sim.sh: work dir ${WORK}"
 }

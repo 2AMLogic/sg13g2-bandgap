@@ -1,24 +1,18 @@
-* sg13g2-bandgap -- second-trim-knob JACOBIAN bench (issue #267): the
-* measured (level, drift) column of each candidate second trim knob on the
-* real trim-bearing closed loop. Generated from
-* testbench/tb_trim_knob_jacobian.spice.tmpl by
-* sim/trim-knob-jacobian/run_knob_jacobian.sh -- do not edit a generated
-* netlist-snapshots/*.spice file directly, edit this template and re-run.
-*
-* Generated for: point=@@CORNER_LABEL@@ temp=@@TEMP_C@@C vdd=@@VDD@@V
-* knob=@@KNOB_ID@@ trim_code=@@TRIM_CODE@@ r2_series=@@R2_TRIM_L@@
-* gctat=@@GCTAT_GM@@ S ggain=@@GGAIN_GM@@ S
-* DUT git sha: @@DUT_GIT_SHA@@
-* PDK: @@PDK@@ @@PDK_ROOT@@ (see sim/pdk.json for the pinned release)
-* OSDI models: @@OSDI_DIR@@ (built by sim/tools/build-osdi.sh)
+* sg13g2-bandgap -- second-trim-knob JACOBIAN bench body for the `klt sim`
+* harness (issue #267; klt path issue #975). Instantiated by
+* sim/trim-knob-jacobian/run_klt_sim.sh, which substitutes the OSDI_DIR,
+* VDD, MSENSE_W and four .nodeset-seed tokens per process variant, and the
+* KNOB_B_PARAM and R2_BRANCH tokens per knob family (see "KNOB AXES" below).
+* Do not edit a generated body-*.spice file; edit this template and re-run.
+* The temperature and supply axes ride the request (corners.temperature_c;
+* corners.supply_v alters the fixture's plain DC source Vvdd); the body's
+* defaults are the seed row's own, 27 C and 3.30 V.
 *
 * ------------------------------------------------------------- method
-* The SAME co-simulated closed-loop topology, the SAME .nodeset-seeded
-* single-.op-per-netlist technique and the SAME real 255-unit ladder as
-* sim/trim-coverage (issue #229) -- this bench adds THREE more knob
-* placeholders beside trim_code so that each candidate second trim knob
-* can be moved on its own and its (level, drift) column measured against
-* the same baseline:
+* The SAME co-simulated closed-loop topology and the SAME real 255-unit
+* ladder as sim/trim-coverage (issue #229), with three more knob axes beside
+* trim_code so that each candidate second trim knob can be moved on its own
+* and its (level, drift) column measured against the same baseline:
 *
 *   knob A  trim_code      the AS-BUILT R1-side ladder (reference column)
 *   knob B  r2 series     a trim element in SERIES with R2 -- the "second
@@ -28,9 +22,7 @@
 *                          depends on still tracks over res corners), length
 *                          swept instead of code-decoded. R2 ITSELF is never
 *                          re-sized: the committed XR2 card keeps w=2u
-*                          l=82.7u at every point of this bench, which is
-*                          both what a real ladder would do and what keeps
-*                          every snapshot's DUT signature identical.
+*                          l=82.7u at every point of this bench.
 *   knob C  gctat          a VBE/R CTAT current injected into the output
 *                          branch, modeled behaviorally as a VCCS from vdd
 *                          into vref controlled by v(cb3): I = gctat*VBE(Q3),
@@ -43,26 +35,81 @@
 * Knobs C and D are deliberately BEHAVIORAL (like the ladder's own
 * 1e-3/1e12 straps, which model a metal-option link rather than a drawn
 * device): this bench measures what a knob of that temperature SHAPE does
-* to the real loop, which is what an architecture choice turns on. It does
-* NOT model the branch that would generate the current -- its own area,
-* quiescent current, mismatch and PSRR cost are evaluation inputs in
-* design/bandgap_trim_second_knob.md, not claims of this record.
+* to the real loop. It does NOT model the branch that would generate the
+* current -- its area, quiescent current, mismatch and PSRR cost are
+* evaluation inputs in design/bandgap_trim_second_knob.md, not claims of
+* this record.
 *
 * The reported column per knob is the secant against THIS run's own
-* baseline point (knob=base: code 128, r2_l=82.7u, gctat=0, ggain=0) in
-* the same corner/supply group, at 27 C for the level and
+* baseline point (knob=base: code 128, no R2-branch element, gctat=0,
+* ggain=0) in the same corner/supply group, at 27 C for the level and
 * (125 C - 27 C) / (-40 C - 27 C) for the drift -- see
-* run_knob_jacobian.sh's analysis block and README.md.
+* sim/harness/trim_knob_jacobian_klt.py's `jacobian` analysis and README.md.
+*
+* `klt sim` netlist-body convention: a circuit BODY. No `.lib`, no `.options
+* temp=`, no analysis card, no `.end` -- the corner bundle, the temperature
+* axis, `op` and every measurement ride in the request.
+*
+* THE AMPLIFIER IS THE RESIZED ONE (issue #303, design/netlist/bandgap_amp.spice):
+* XMTAIL, XMP1-XMP4 and XMN1-XMN4 are carried verbatim, XMN1-XMN4 at
+* w=40u l=4u. Record 20261002-131827-d770c09a simulated the pre-resize
+* mirror (w=10u l=1u); the klt-path re-run (issue #975) is the first record
+* of this experiment on the resized amplifier.
+*
+* KNOB AXES. Knobs A, C and D are numeric parameters of one circuit, so they
+* ride the request's `corners.params` rows (klayout-tools #3035): one row per
+* knob point, zipped across the three top-level `.param`s below. The rows
+* are written by sim/harness/trim_knob_jacobian_klt.py from its KNOB_POINTS
+* table -- the nine settings the legacy run_knob_jacobian.sh froze (see
+* README.md "Why the knob settings are what they are"):
+*
+*   base    trim_code=128  gctat=0        ggain=0        (no R2-branch element)
+*   a_lo    trim_code=120  gctat=0        ggain=0
+*   a_hi    trim_code=136  gctat=0        ggain=0
+*   c_1     trim_code=128  gctat=4.164e-7 ggain=0
+*   c_2     trim_code=128  gctat=8.328e-7 ggain=0
+*   d_1     trim_code=128  gctat=0        ggain=2.765e-7
+*   d_2     trim_code=128  gctat=0        ggain=5.530e-7
+*
+* Knob B is STRUCTURAL -- a device added in series with R2, which no
+* parameter of one circuit can express (the as-built core has no such
+* element, and `base` IS the as-built core) -- so it runs as a second body
+* family per variant in which the R2_BRANCH token renders the two-card
+* series form and the KNOB_B_PARAM token the top-level `.param r2t_l` its
+* length rides:
+*
+*   b_1     trim_code=128  gctat=0  ggain=0  r2t_l=4.42u
+*   b_2     trim_code=128  gctat=0  ggain=0  r2t_l=8.84u
+.control
+pre_osdi @@OSDI_DIR@@/psp103.osdi
+pre_osdi @@OSDI_DIR@@/psp103_nqs.osdi
+pre_osdi @@OSDI_DIR@@/mosvar.osdi
+pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
+.endc
+
+.options tnom=27
+
+* DC-bias seeds for this process variant -- the newest committed
+* sim/closed-loop-startup record's PASS row for this process at 27 C / 3.30 V,
+* from the same record the legacy bench read (README.md "Grid": the legacy
+* loop took each (corner, temperature, supply) row). A convergence aid;
+* seed-row independence was checked at one typ point only.
 .nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
 
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerHBT.lib" @@HBT_SECTION@@
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerMOShv.lib" @@MOS_SECTION@@
-.lib "@@PDK_ROOT@@/@@PDK@@/libs.tech/ngspice/models/cornerRES.lib" @@RES_SECTION@@
+* The knob parameters: the as-built defaults; the request's corners.params
+* rows alter them. `corners.params` addresses top-level `.param`s only, so
+* the ladder's own subcircuit-local `.param trim_code` is hoisted here (the
+* strap decode reads it unchanged -- the same klt-path deviation as
+* sim/trim-coverage).
+.param trim_code=128
+.param gctat=0
+.param ggain=0
+@@KNOB_B_PARAM@@
 
-.options temp=@@TEMP_C@@ tnom=27
-
-* FIXTURE -- vdd is a fixed DC source: this bench measures the settled DC
-* operating point per code, not a startup transient.
+* FIXTURE -- vdd is a plain DC source (the request's corners.supply_v axis
+* alters it; the temperature is the request's corners.temperature_c axis):
+* this bench measures the settled DC operating point per knob point, not a
+* startup transient.
 Vvdd vdd 0 dc @@VDD@@
 Vvss vss 0 dc 0
 Vsub sub! vss dc 0
@@ -70,31 +117,27 @@ Vsub sub! vss dc 0
 * KNOB C -- candidate CTAT (VBE/R) injection into the output branch:
 * I = gctat * v(cb3) sourced from vdd into vref, so vref gains
 * (R1_eff/R_c)*VBE(Q3) with R_c = 1/gctat. gctat=0 at every point except
-* this bench's knob-C points, where the element is the ONLY difference
-* from the baseline netlist.
-GCTAT vdd vref cb3 vss @@GCTAT_GM@@
+* this bench's knob-C points.
+GCTAT vdd vref cb3 vss {gctat}
 
 * KNOB D -- candidate trim applied as a SCALING of the whole reference:
 * I = ggain * v(vref) sourced from vdd into vref, which solves to
 * vref = (VBE + I*R1_eff)/(1 - ggain*R1_eff) -- a multiplicative level
 * knob. ggain=0 at every point except this bench's knob-D points.
-GGAIN vdd vref vref vss @@GGAIN_GM@@
+GGAIN vdd vref vref vss {ggain}
 
 * DUT -- design/netlist/bandgap_core.spice, verbatim (R1 base l=37.2u
 * to node tn0 + XXTRIM bandgap_trim tn0->cb3, per issue #229 -- see
 * design/bandgap_trim_network.md), with the trim ladder subcircuit
-* definition copied verbatim from design/netlist/bandgap_trim.spice
-* (its subcircuit-local .param trim_code carries THIS point's code).
+* definition copied device-for-device from design/netlist/bandgap_trim.spice.
+* KNOB B is the R2 branch (the R2_BRANCH token): either the as-built card
+* (knob B inactive at this point: no series element on the R2 branch) or
+* the two-card series form (XR2 into node r2t, then XR2T r2t->cb2).
 XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XQ1 sns1 sns1 vss vss npn13G2 Nx=1
 XM2A sns2 fb vdd vdd sg13_hv_pmos w=9u l=1u ng=1 m=1
 XM2B sns2 fb vdd vdd sg13_hv_pmos w=1u l=1u ng=1 m=1
-XR2 sns2 @@R2_MID_NODE@@ sub! rppd w=2u l=82.7u m=1 b=0
-* KNOB B -- candidate trim element in series with R2 ("a second ladder on
-* R2"). Rendered as a comment at every point except this bench's knob-B
-* points, where it is the ONLY difference from the baseline netlist and
-* XR2's own mid-node above becomes r2t.
-@@R2_SERIES_CARD@@
+@@R2_BRANCH@@
 XQ2 cb2 cb2 vss vss npn13G2 Nx=8
 XM3A vref fb vdd vdd sg13_hv_pmos w=8u l=1u ng=1 m=1
 XM3B vref fb vdd vdd sg13_hv_pmos w=1u l=1u ng=1 m=1
@@ -370,41 +413,25 @@ RS4 t015 t031 {1e-3 + 1e12*(floor(trim_code/16)-2*floor(trim_code/32))} m=1
 RS5 t031 t063 {1e-3 + 1e12*(floor(trim_code/32)-2*floor(trim_code/64))} m=1
 RS6 t063 t127 {1e-3 + 1e12*(floor(trim_code/64)-2*floor(trim_code/128))} m=1
 RS7 t127 out {1e-3 + 1e12*(floor(trim_code/128)-2*floor(trim_code/256))} m=1
-**** begin user architecture code
-.param trim_code=@@TRIM_CODE@@
-**** end user architecture code
 .ends
 
 * DUT -- design/netlist/bandgap_amp.spice, verbatim. in_p <- sns2
-* (non-inverting), in_n <- sns1 (inverting), out -> fb.
+* (non-inverting), in_n <- sns1 (inverting), out -> fb. XMN1-XMN4 at
+* w=40u l=4u (the #303 resize).
 XMTAIL tail fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP2 d2 sns1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN3 fb d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
+XMN1 d1 d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN2 d2 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN3 fb d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN4 pn d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
 
-* DUT -- design/netlist/bandgap_startup.spice, verbatim + Vmkfb ammeter.
+* DUT -- design/netlist/bandgap_startup.spice, verbatim + Vmkfb ammeter
+* (XMKFB's gate on the ammeter's fbx side; nodes only). XMSENSE's w= is
+* read from the live startup netlist by the runner.
 XRPU vdd det sub! rhigh w=1u l=1411.3u m=1 b=0
 XMSENSE det sns1 vss vss sg13_hv_nmos w=@@MSENSE_W@@ l=0.5u ng=1 m=1
 Vmkfb fb fbx dc 0
 XMKFB fbx det vss vss sg13_hv_nmos w=2u l=0.5u ng=1 m=1
-
-.control
-pre_osdi @@OSDI_DIR@@/psp103.osdi
-pre_osdi @@OSDI_DIR@@/psp103_nqs.osdi
-pre_osdi @@OSDI_DIR@@/mosvar.osdi
-pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
-op
-print v(fb)
-print v(sns1)
-print v(sns2)
-print v(vref)
-print v(det)
-print v(cb3)
-print i(Vmkfb)
-.endc
-.end
