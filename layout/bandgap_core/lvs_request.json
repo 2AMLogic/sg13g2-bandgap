@@ -15,6 +15,7 @@
   "options": {
     "compare_parameters": {
       "rppd": ["R", "L", "W"]
-    }
+    },
+    "parameter_tolerance": 0.002
   }
 }

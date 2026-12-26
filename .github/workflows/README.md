@@ -220,7 +220,8 @@ python3 .github/scripts/check_spotcheck_outputs.py
 Added by #226. This is the one job that *does* run `klt` — in read-only
 grading mode over committed envelope JSON. It installs a **pinned** upstream
 [`klayout-tools`](https://github.com/2AMLogic/klayout-tools) PyPI release
-(`==0.8.0`; a git build reports a dev version that no longer satisfies an
+(`==0.10.9`, the evidence standard of decision record 0018; a git build
+reports a dev version that no longer satisfies an
 exact pin, klayout-tools#2823), prints `klt --version`, and then:
 
 - **`.github/scripts/test_check_signoff_manifest.py`** — the checker's own

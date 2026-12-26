@@ -1,18 +1,21 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "engine": "klayout",
   "layout": {
     "path": "layout/bandgap_amp/bandgap_amp.gds",
     "scope": "repo"
   },
-  "reference": "bandgap_amp.lvs_reference.spice",
+  "reference": {
+    "path": "layout/bandgap_amp/bandgap_amp.lvs_reference.spice",
+    "scope": "repo"
+  },
   "top": "bandgap_amp",
   "reference_top": ".TOP",
   "parameter_tolerance": null,
   "options": {
     "combine_devices": false,
     "combine_devices_per_circuit": null,
-    "combine_devices_max_attempts": 5,
+    "combine_devices_max_attempts": 25,
     "flatten_layout": false,
     "flatten_reference": false,
     "netgen_setup": null,
@@ -22,6 +25,7 @@
     "anchor_top_level_pins": null,
     "strict_top_level_pin_count": false,
     "compare_mos_flavour": false,
+    "ignore_mos_bulk": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -30,7 +34,8 @@
       "VPWR",
       "VSS"
     ],
-    "finfet_bulk": null
+    "finfet_bulk": null,
+    "normalize_stacks": false
   },
   "hints_applied": null,
   "constant_nets_applied": null,
@@ -43,6 +48,9 @@
     "instance_count": 0,
     "expected_nets": null,
     "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
     "findings": [],
     "finding_count": 0
   },
@@ -51,10 +59,73 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
+    "inspected_count": 9,
     "findings": [],
     "finding_count": 0
   },
-  "device_parameter_coverage": [],
+  "top_level_pin_anchoring": {
+    "enabled": false,
+    "anchored_pin_count": 0
+  },
+  "device_parameter_coverage": [
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 4,
+      "reference_devices": 4,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "pfet",
+      "device_kind": "mos",
+      "layout_devices": 5,
+      "reference_devices": 5,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    }
+  ],
+  "mismatches_omitted": false,
   "mismatch_count": 0,
   "error_count": 0,
   "category_counts": {},
@@ -76,6 +147,37 @@
       "matched": 9
     }
   },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [
+      "D1",
+      "D2",
+      "IN_N",
+      "IN_P",
+      "OUT",
+      "PN",
+      "TAIL",
+      "VDD",
+      "VSS"
+    ],
+    "layout_only_pins_count": 9,
+    "layout_only_pins_truncated": false,
+    "reference_only_pins": [],
+    "reference_only_pins_count": 0,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [
+    {
+      "layer": 8,
+      "datatype": 1,
+      "shapes": 35
+    }
+  ],
+  "warnings": [],
+  "sg13g2_passive_pairing": {
+    "status": "all_devices_paired",
+    "findings": []
+  },
   "device_classes": [
     "nfet",
     "pfet",
@@ -85,7 +187,8 @@
     "cap_cmomf",
     "resistor",
     "dantenna",
-    "dpantenna"
+    "dpantenna",
+    "inductor"
   ],
   "environment": {
     "engine": "klayout",
@@ -93,68 +196,239 @@
     "netgen_binary": null,
     "layout_sha256": "bcb4e7e3d5094b435c8c658fe4dd757be9427431c0532217c8917905dc80d3ea",
     "reference_sha256": "1fcbcedd76fed68b09c72a63291b2ae62f679d83ecaf35650ea0aeea9086bfde",
+    "reference_netlist_closure": [
+      {
+        "path": "layout/bandgap_amp/bandgap_amp.lvs_reference.spice",
+        "scope": "repo",
+        "sha256": "1fcbcedd76fed68b09c72a63291b2ae62f679d83ecaf35650ea0aeea9086bfde"
+      }
+    ],
     "extracted_netlist": null
   },
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
-      "content_hash": "sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15",
+      "content_hash": "sha256:bcfa8067d9f73bdf8a5918df39d0209799a1b422e7191274f401bd5e8b01d208",
       "released": true
     },
     "input": {
       "content_hash": "sha256:bcb4e7e3d5094b435c8c658fe4dd757be9427431c0532217c8917905dc80d3ea",
       "role": "layout"
     },
-    "klayout_version_mismatch": true
+    "klayout_version_mismatch": false
   },
   "mismatches": [],
   "net_correspondence": [
     {
       "layout": "D1",
+      "layout_id": 0,
+      "layout_structural_id": "$1.d,$1.g,$3.g,$5.s",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -20.8,
+          "bottom": -0.17,
+          "right": -20.1,
+          "top": 0.17
+        }
+      },
       "reference": "D1",
+      "reference_id": 3,
+      "reference_structural_id": "N1.d,N1.g,N3.g,P1.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "D2",
+      "layout_id": 1,
+      "layout_structural_id": "$2.d,$2.g,$4.g,$6.s",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 21.2,
+          "bottom": -0.17,
+          "right": 21.9,
+          "top": 0.17
+        }
+      },
       "reference": "D2",
+      "reference_id": 5,
+      "reference_structural_id": "N2.d,N2.g,N4.g,P2.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "IN_N",
+      "layout_id": 4,
+      "layout_structural_id": "$6.g",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 29.9,
+          "bottom": 29.5,
+          "right": 50.1,
+          "top": 30.5
+        }
+      },
       "reference": "IN_N",
+      "reference_id": 6,
+      "reference_structural_id": "P2.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "IN_P",
+      "layout_id": 5,
+      "layout_structural_id": "$5.g",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -10.8,
+          "bottom": 29.83,
+          "right": -10.1,
+          "top": 30.17
+        }
+      },
       "reference": "IN_P",
+      "reference_id": 4,
+      "reference_structural_id": "P1.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "OUT",
+      "layout_id": 2,
+      "layout_structural_id": "$3.d,$7.g,$9.s",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 74.9,
+          "bottom": 29.5,
+          "right": 85.1,
+          "top": 30.5
+        }
+      },
       "reference": "OUT",
+      "reference_id": 1,
+      "reference_structural_id": "N3.d,P4.d,TAIL.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "PN",
+      "layout_id": 3,
+      "layout_structural_id": "$4.d,$8.g,$8.s,$9.g",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 104.2,
+          "bottom": 29.83,
+          "right": 104.9,
+          "top": 30.17
+        }
+      },
       "reference": "PN",
+      "reference_id": 7,
+      "reference_structural_id": "N4.d,P3.d,P3.g,P4.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "TAIL",
+      "layout_id": 6,
+      "layout_structural_id": "$5.d,$6.d,$7.s",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -9.85,
+          "bottom": 30.62,
+          "right": 9.85,
+          "top": 30.8
+        }
+      },
       "reference": "TAIL",
+      "reference_id": 0,
+      "reference_structural_id": "P1.s,P2.s,TAIL.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "VDD",
+      "layout_id": 7,
+      "layout_structural_id": "$5.b,$6.b,$7.b,$7.d,$8.b,$8.d,$9.b,$9.d",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -0.08,
+          "bottom": 31.24,
+          "right": 0.08,
+          "top": 31.4
+        }
+      },
       "reference": "VDD",
+      "reference_id": 2,
+      "reference_structural_id": "P1.b,P2.b,P3.b,P3.s,P4.b,P4.s,TAIL.b,TAIL.s",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "VSS",
+      "layout_id": 8,
+      "layout_structural_id": "$1.b,$1.s,$2.b,$2.s,$3.b,$3.s,$4.b,$4.s",
+      "layout_circuit": "bandgap_amp",
+      "layout_anchor": {
+        "cell": "bandgap_amp",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -19.85,
+          "bottom": -2.3,
+          "right": 19.85,
+          "top": -2.12
+        }
+      },
       "reference": "VSS",
+      "reference_id": 8,
+      "reference_structural_id": "N1.b,N1.s,N2.b,N2.s,N3.b,N3.s,N4.b,N4.s",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     }
   ]

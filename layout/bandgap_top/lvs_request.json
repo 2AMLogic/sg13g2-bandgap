@@ -25,6 +25,7 @@
         "L",
         "W"
       ]
-    }
+    },
+    "parameter_tolerance": 0.002
   }
 }

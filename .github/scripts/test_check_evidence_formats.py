@@ -416,6 +416,37 @@ def case_stale_lvs_reference_object_form(root: Path):
     return "lvs_report.json [reference netlist]"
 
 
+def _pex_netlist_object_form(root: Path):
+    # klt >= 0.10.9 emits `netlist_path` as a {"path", "scope": "repo"}
+    # object with a repo-relative path (issue #947) -- the extracted-netlist
+    # anchor must resolve through it like the LVS `reference` one does.
+    edit_json(root / "layout/synth_cell/pex_extract_report.json",
+              lambda d: d.update(netlist_path={
+                  "path": "layout/synth_cell/synth_cell.pex.spice",
+                  "scope": "repo"}))
+
+
+def case_pex_netlist_object_form(root: Path):
+    _pex_netlist_object_form(root)
+    return None
+
+
+def case_stale_pex_netlist_object_form(root: Path):
+    # Staleness detection must survive the form change: the same object
+    # reference, but the file it names has moved on since the run.
+    _pex_netlist_object_form(root)
+    netlist = root / "layout/synth_cell/synth_cell.pex.spice"
+    netlist.write_bytes(netlist.read_bytes() + b"* edited\n")
+    return "pex_extract_report.json [extracted netlist]"
+
+
+def case_pex_netlist_unresolvable_object_form(root: Path):
+    # An object with no usable path must be reported, not silently skipped.
+    edit_json(root / "layout/synth_cell/pex_extract_report.json",
+              lambda d: d.update(netlist_path={"scope": "repo"}))
+    return "'netlist_path' is neither a filename nor a {path, scope} object"
+
+
 def case_drc_status_contradiction(root: Path):
     edit_json(root / "layout/synth_cell/drc_report.json",
               lambda d: d.update(violation_count=7))
@@ -1215,6 +1246,9 @@ CASES = [
     ("LVS reference netlist edited after the run", case_stale_lvs_reference),
     ("LVS reference in {path, scope} object form still resolves", case_lvs_reference_object_form),
     ("LVS reference in object form still freshness-checks", case_stale_lvs_reference_object_form),
+    ("PEX netlist_path in {path, scope} object form still resolves", case_pex_netlist_object_form),
+    ("PEX netlist_path in object form still freshness-checks", case_stale_pex_netlist_object_form),
+    ("PEX netlist_path object without a path is reported", case_pex_netlist_unresolvable_object_form),
     ("DRC status contradicts its own violation count", case_drc_status_contradiction),
     ("LVS status contradicts its own mismatch count", case_lvs_status_contradiction),
     ("LVS zero mismatch_count must be a match verdict", case_lvs_zero_mismatches_not_match),

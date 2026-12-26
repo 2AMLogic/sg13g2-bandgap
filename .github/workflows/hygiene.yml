@@ -313,13 +313,17 @@ jobs:
           python-version: '3.14'
 
       - name: Install pinned klt
-        # Pinned to the exact PyPI release whose bundled design-evidence-tiers
-        # checklist the committed verdict was graded against. Bump the version
-        # => re-run klt signoff and commit the new *.signoff.json in the same
-        # PR, or this job fails. Keep the PyPI form: a git build reports a dev
-        # version that no longer satisfies an exact pin (klayout-tools#2823).
+        # Pinned to the exact PyPI release that is the repo's evidence
+        # standard (spec/decision-records/0018, superseding DR-0016): every
+        # layout report and the signoff verdict are minted under it, and its
+        # bundled design-evidence-tiers checklist is the one the committed
+        # verdict was graded against. Bump the version => re-mint every
+        # affected report, re-run klt signoff and commit the new
+        # *.signoff.json in the same PR, or this job fails. Keep the PyPI
+        # form: a git build reports a dev version that no longer satisfies an
+        # exact pin (klayout-tools#2823).
         run: |
-          python3 -m pip install "klayout-tools==0.8.0"
+          python3 -m pip install "klayout-tools==0.10.9"
           klt --version
 
       - name: Signoff checker self-test

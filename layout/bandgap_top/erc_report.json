@@ -4,6 +4,7 @@
     "path": "layout/bandgap_top/bandgap_top.gds",
     "scope": "repo"
   },
+  "top": "bandgap_top",
   "spec": "layout/bandgap_top/erc-supply-spec.json",
   "pdk": null,
   "findings_only": false,
@@ -209,9 +210,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 1410.158,
-          "cumulative_area_um2": 1410.158,
-          "antenna_ratio": 1410.158,
+          "step_area_um2": null,
+          "cumulative_area_um2": null,
+          "antenna_ratio": null,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -219,9 +220,9 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": 176.2705,
-          "cumulative_area_um2": 1586.4285,
-          "antenna_ratio": 1586.4285,
+          "step_area_um2": null,
+          "cumulative_area_um2": null,
+          "antenna_ratio": null,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -229,15 +230,21 @@
         },
         {
           "layer": "Metal2",
-          "step_area_um2": 43.689,
-          "cumulative_area_um2": 1630.1175,
-          "antenna_ratio": 1630.1175,
+          "step_area_um2": null,
+          "cumulative_area_um2": null,
+          "antenna_ratio": null,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
           "remedy": null
         }
-      ]
+      ],
+      "antenna_exemption": {
+        "reason": "supply_net",
+        "nets": [
+          "VDD"
+        ]
+      }
     },
     {
       "gate_id": "gate6",
@@ -351,14 +358,6 @@
         "reason": "missing_antenna_pdk"
       },
       {
-        "id": "antenna:[\"gate5\",\"Metal1\"]",
-        "reason": "missing_antenna_pdk"
-      },
-      {
-        "id": "antenna:[\"gate5\",\"Metal2\"]",
-        "reason": "missing_antenna_pdk"
-      },
-      {
         "id": "antenna:[\"gate6\",\"Metal1\"]",
         "reason": "missing_antenna_pdk"
       },
@@ -389,8 +388,9 @@
         "reason": "gate_reference_level"
       },
       {
-        "id": "antenna:[\"gate5\",\"GatPoly\"]",
-        "reason": "gate_reference_level"
+        "id": "antenna:[\"gate5\"]",
+        "reason": "supply_net",
+        "count": 3
       },
       {
         "id": "antenna:[\"gate6\",\"GatPoly\"]",
@@ -401,7 +401,8 @@
     "nothing_checked": true,
     "nothing_checked_reasons": [
       "gate_reference_level",
-      "missing_antenna_pdk"
+      "missing_antenna_pdk",
+      "supply_net"
     ]
   },
   "erc_coverage": {
@@ -421,10 +422,20 @@
       "erc.net_connectivity:[\"VSS\"]"
     ],
     "skipped": [],
-    "inapplicable": [],
+    "inapplicable": [
+      {
+        "id": "erc.supply_short",
+        "missing": [
+          "--deck naming the PDK family, so the isolation layers can be measured",
+          "declare ties[].isolation_boxes for isolated regions, or common_native_substrate: true for a shared native substrate"
+        ],
+        "reason": "substrate_isolation_undecidable"
+      }
+    ],
     "unknown": [],
     "nothing_checked": false,
     "nothing_checked_reasons": [],
+    "missing_tie_checked": true,
     "checked_by_assertion": [],
     "checked_by_well_assertion": [],
     "layers_in_stream_without_declaration": [
@@ -438,11 +449,14 @@
       "128/0",
       "128/1"
     ],
-    "well_assertion_coverage": []
+    "well_assertion_coverage": [],
+    "well_selection_coverage": []
   },
   "ties_disclosure": null,
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,

@@ -4,6 +4,7 @@
     "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds",
     "scope": "repo"
   },
+  "top": "sg13cmos5l_bandgap_top",
   "spec": "layout/sg13cmos5l-bandgap_top/erc-supply-spec.json",
   "pdk": null,
   "findings_only": false,
@@ -75,9 +76,9 @@
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 1437.547,
-          "cumulative_area_um2": 1437.547,
-          "antenna_ratio": 1437.547,
+          "step_area_um2": null,
+          "cumulative_area_um2": null,
+          "antenna_ratio": null,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -85,15 +86,21 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": 104.9812,
-          "cumulative_area_um2": 1542.5282,
-          "antenna_ratio": 1542.5282,
+          "step_area_um2": null,
+          "cumulative_area_um2": null,
+          "antenna_ratio": null,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
           "remedy": null
         }
-      ]
+      ],
+      "antenna_exemption": {
+        "reason": "supply_net",
+        "nets": [
+          "vdd"
+        ]
+      }
     },
     {
       "gate_id": "gate3",
@@ -400,10 +407,6 @@
         "reason": "missing_antenna_pdk"
       },
       {
-        "id": "antenna:[\"gate2\",\"Metal1\"]",
-        "reason": "missing_antenna_pdk"
-      },
-      {
         "id": "antenna:[\"gate3\",\"Metal1\"]",
         "reason": "missing_antenna_pdk"
       },
@@ -430,8 +433,9 @@
         "reason": "gate_reference_level"
       },
       {
-        "id": "antenna:[\"gate2\",\"GatPoly\"]",
-        "reason": "gate_reference_level"
+        "id": "antenna:[\"gate2\"]",
+        "reason": "supply_net",
+        "count": 2
       },
       {
         "id": "antenna:[\"gate3\",\"GatPoly\"]",
@@ -454,7 +458,8 @@
     "nothing_checked": true,
     "nothing_checked_reasons": [
       "gate_reference_level",
-      "missing_antenna_pdk"
+      "missing_antenna_pdk",
+      "supply_net"
     ]
   },
   "erc_coverage": {
@@ -474,10 +479,20 @@
       "erc.net_connectivity:[\"vss\"]"
     ],
     "skipped": [],
-    "inapplicable": [],
+    "inapplicable": [
+      {
+        "id": "erc.supply_short",
+        "missing": [
+          "--deck naming the PDK family, so the isolation layers can be measured",
+          "declare ties[].isolation_boxes for isolated regions, or common_native_substrate: true for a shared native substrate"
+        ],
+        "reason": "substrate_isolation_undecidable"
+      }
+    ],
     "unknown": [],
     "nothing_checked": false,
     "nothing_checked_reasons": [],
+    "missing_tie_checked": true,
     "checked_by_assertion": [],
     "checked_by_well_assertion": [],
     "layers_in_stream_without_declaration": [
@@ -489,11 +504,14 @@
       "111/0",
       "128/0"
     ],
-    "well_assertion_coverage": []
+    "well_assertion_coverage": [],
+    "well_selection_coverage": []
   },
   "ties_disclosure": null,
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": null,
