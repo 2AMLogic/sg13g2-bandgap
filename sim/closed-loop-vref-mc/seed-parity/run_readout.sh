@@ -15,7 +15,9 @@
 # run's results; use another DIR for a retry or for another tree. The deck file is created
 # exclusively before anything is written, so of two concurrent calls only one gets the directory
 # (the other exits 4). ngspice itself runs in a fresh temp dir holding only a copy of the deck,
-# so nothing else in DIR (or the caller's cwd) can shadow a PDK model file. DIR receives:
+# with that dir as HOME, a cleared environment (PATH, TMPDIR and LD_LIBRARY_PATH are kept) and
+# -n, so neither a file in DIR or the caller's cwd nor a user .spiceinit or NGSPICE_INPUT_DIR
+# can stand in for a PDK model file. DIR receives:
 #
 #   readout_<point>_d<draw>.spice            the deck that ran
 #   readout_<point>_d<draw>.log              ngspice's raw output
@@ -101,13 +103,18 @@ fi
 python3 "${HERE}/gen_readout_deck.py" render "${POINT}" --draw "${DRAW}" --pdk "${PDK}" \
   --pdk-root "${PDK_ROOT}" --osdi-dir "${OSDI_DIR}" ${GEN_ARGS[@]+"${GEN_ARGS[@]}"} \
   -o "${OUTDIR}/${STEM}.spice"
-# ngspice looks in its working directory first for a library's bare-filename .include (and for
-# .spiceinit), so it runs where there is nothing but a copy of the deck: a file in DIR must not
-# stand in for a model library the sidecar hashed.
+# The solve must read the model libraries the sidecar hashed. ngspice resolves a library's
+# bare-filename .include through its working directory, NGSPICE_INPUT_DIR and any sourcepath a
+# .spiceinit sets, so it runs where there is nothing but a copy of the deck, without the
+# caller's environment (HOME included) and, with -n, without reading a .spiceinit.
 RUNDIR="$(mktemp -d -t sg13g2-readout-run-XXXXXX)"
 trap 'rm -rf "${RUNDIR}"' EXIT
 cp "${OUTDIR}/${STEM}.spice" "${RUNDIR}/"
-( cd "${RUNDIR}" && "${NGSPICE}" -b "${STEM}.spice" > "${OUTDIR}/${STEM}.log" 2>&1 ) \
+NGSPICE_ENV=("PATH=${PATH}" "HOME=${RUNDIR}")
+for v in TMPDIR LD_LIBRARY_PATH; do
+  [[ -z "${!v+set}" ]] || NGSPICE_ENV+=("${v}=${!v}")
+done
+( cd "${RUNDIR}" && env -i "${NGSPICE_ENV[@]}" "${NGSPICE}" -n -b "${STEM}.spice" > "${OUTDIR}/${STEM}.log" 2>&1 ) \
   || { echo "run_readout.sh: ngspice failed (see ${OUTDIR}/${STEM}.log)" >&2; exit 1; }
 python3 "${HERE}/gen_readout_deck.py" parse --deck "${OUTDIR}/${STEM}.spice" \
   --log "${OUTDIR}/${STEM}.log" --provenance "${OUTDIR}/${STEM}.provenance.json" \

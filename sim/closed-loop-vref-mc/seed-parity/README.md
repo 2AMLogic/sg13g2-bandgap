@@ -63,10 +63,16 @@ What one run leaves in `-o`:
   `print` lines, it appends an `echo` of a fresh run identifier,
   `set numdgt=17` and one `print @<device>[<param>]` per device. Nothing above that block is changed, so the random draws and the
   `.op` are the campaign's.
-- [`run_readout.sh`](run_readout.sh) runs `ngspice -b` once, in a fresh temp
-  directory holding only a copy of the deck: ngspice looks in its working
-  directory first for a library's bare-filename `.include`, so a same-named file
-  there would replace the hashed model. It exits 4 if the
+- [`run_readout.sh`](run_readout.sh) runs `ngspice -n -b` once, in a fresh temp
+  directory holding only a copy of the deck, with that directory as `HOME` and
+  an environment cleared of all but `PATH`, `TMPDIR` and `LD_LIBRARY_PATH`.
+  ngspice resolves a library's bare-filename `.include` through its working
+  directory, `NGSPICE_INPUT_DIR` and any `sourcepath` a `.spiceinit` sets, so a
+  same-named file found that way would replace the hashed model. An install that
+  needs `SPICE_LIB_DIR` or another variable to start has to set it in a wrapper
+  named by `NGSPICE`; that wrapper, and the install's own `spinit`, are trusted
+  as part of the engine. The eight committed runs predate this isolation. It
+  exits 4 if the
   output directory already holds, or another run has reserved, a file of that
   point and draw. `render` stops if it cannot identify and read every model
   library the deck reaches, so `pdk.libs_sha256` is never partial.
@@ -199,6 +205,11 @@ width and length the resize quadrupled (16x in `w·l`); their `delvto` and
    values: a different mismatch coefficient gives a different value from the
    same random number.
 4. Run `compare` against the committed CSV.
+
+First check that your run's `status` (RESULT line and provenance JSON) is `PASS`,
+as the committed one is. `compare` reads only the CSV, and a run can record a
+`FAIL` (for example with a model library missing) while `vref_v` and all 845
+values still equal the passing record; that run has not reproduced the draw.
 
 Reading the outcome:
 

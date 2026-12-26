@@ -470,9 +470,9 @@ class RunScript(unittest.TestCase):
             # A stand-in ngspice: echoes the deck's run id and solves to the deck's marked vref.
             (td / "log").write_text(synth_log())
             (bindir / "ngspice").write_text(
-                '#!/bin/sh\n[ "$1" = -b ] || exit 0\n'
-                "sed -n 's/^echo readout_run_id /readout_run_id /p' \"$2\"\n"
-                "v=$(sed -n 's/^\\* marked vref //p' \"$2\")\n"
+                '#!/bin/sh\n[ "$1" = -n ] || exit 0\n'
+                "sed -n 's/^echo readout_run_id /readout_run_id /p' \"$3\"\n"
+                "v=$(sed -n 's/^\\* marked vref //p' \"$3\")\n"
                 f'sed "s/^v(vref) = .*/v(vref) = $v/" "{td}/log"\n')
             for tool in bindir.iterdir():
                 tool.chmod(0o755)
@@ -520,6 +520,30 @@ class RunScript(unittest.TestCase):
             self.assertEqual((out / "readout_nominal_d0.log").read_text().split(),
                              ["readout_nominal_d0.spice"])
             self.assertIn(f"pre_osdi {td.resolve()}/psp103.osdi", (out / "readout_nominal_d0.spice").read_text())
+
+    def test_ngspice_gets_no_user_setting_that_redirects_the_model_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            for name in ("psp103.osdi", "r3_cmc.osdi"):
+                (td / name).write_text("")
+            (td / ".spiceinit").write_text(f"set sourcepath = ( {td} $sourcepath )\n")
+            # A stand-in ngspice that reports what could steer its model search, then fails.
+            (td / "ngspice").write_text(
+                '#!/bin/sh\necho "args=$*"\necho "input_dir=${NGSPICE_INPUT_DIR-unset}"\n'
+                'echo "scripts=${SPICE_SCRIPTS-unset}${SPICE_LIB_DIR-unset}"\n'
+                '[ "$HOME" -ef . ] && echo home=rundir\nls -A "$HOME"\nexit 1\n')
+            (td / "ngspice").chmod(0o755)
+            template = td / "tb.tmpl"
+            template.write_text(SYNTHETIC)
+            env = {**os.environ, "PDK_ROOT": tmp, "SG13G2_OSDI_DIR": tmp, "NGSPICE": str(td / "ngspice"),
+                   "HOME": tmp, "NGSPICE_INPUT_DIR": tmp, "SPICE_SCRIPTS": tmp, "SPICE_LIB_DIR": tmp}
+            r = subprocess.run(["bash", str(HERE / "run_readout.sh"), "nominal", "0", "--template",
+                                str(template), "--seed-csv", str(SEED_CSV), "-o", str(td / "out")],
+                               env=env, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 1, r.stderr)
+            self.assertEqual((td / "out" / "readout_nominal_d0.log").read_text().splitlines(),
+                             ["args=-n -b readout_nominal_d0.spice", "input_dir=unset",
+                              "scripts=unsetunset", "home=rundir", "readout_nominal_d0.spice"])
 
     def test_refuses_an_osdi_path_with_whitespace_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
