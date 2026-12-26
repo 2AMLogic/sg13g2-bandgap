@@ -94,11 +94,13 @@ its printed digits. The conversion is therefore a pure change of runner;
 the drift below is the amplifier's.
 
 **Drift against `20261001-085731-e5507b2`** at matching conditions
-(`python3 sim/harness/offset_klt.py compare --old-csv
-records/20261001-085731-e5507b2.csv --new-csv
-records/20261226-040618-1d814893.csv`). Old cells carry the 7 digits a
-scraped `.op` print gives; new cells carry 12 (`set numdgt=12`), so the
-`sensitivity` operands are quantised at ~1 nV rather than ~0.1 µV. No
+(run from `sim/closed-loop-offset/`: `python3 ../harness/offset_klt.py
+compare --old-csv records/20261001-085731-e5507b2.csv --new-csv
+records/20261226-040618-1d814893.csv -o drift.md`). The table is computed
+from the two CSVs, which both store 7 significant digits (`.6e`): `vref`
+near 1 V resolves to 1 µV, so the slopes are quoted to four decimals. The
+new record's report JSON keeps the simulator's extra digits (`set
+numdgt=12`), which the table does not use. No
 specification limit, pass criterion or device was retuned.
 
 | point | Vos | old | new | `vref_op_v` old (V) | `vref_op_v` new (V) | drift (V) | `loop_err_v` old (V) | `loop_err_v` new (V) |

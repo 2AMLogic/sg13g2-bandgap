@@ -13,7 +13,9 @@ This module rewrites, for one report:
 
 * every deck's runner-side netlist include to a local body copy,
 * every `/opt/pdk` reference (deck `.lib` lines and, in the body copy, the
-  two family `.lib` cards the bridge appended) to the local PDK_ROOT, which
+  two family `.lib` cards the bridge appended and the `pre_osdi` model loads,
+  whose runner root `--runner-osdi-root` names when it differs) to the local
+  PDK_ROOT, which
   the adapter then relativizes to `${PDK_ROOT}` in the committed snapshot,
 * each corner's `artifacts.deck` to the patched copy.
 
@@ -62,12 +64,23 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     return _INCLUDE_TARGET_RE.sub(replace_target, text)
 
 
+def repoint_osdi(text: str, runner_root: str, local_pdk_root: str) -> str:
+    """Move `pre_osdi` cards under `runner_root` to the local PDK root."""
+    return re.sub(
+        rf"""(^[ \t]*pre_osdi[ \t]+["']?){re.escape(runner_root)}/""",
+        lambda m: f"{m.group(1)}{local_pdk_root}/",
+        text,
+        flags=re.M | re.I,
+    )
+
+
 def fixup(
     report_path: Path,
     body: Path,
     runner_pdk_root: str,
     local_pdk_root: str,
     out_dir: Path,
+    runner_osdi_root: str | None = None,
 ) -> dict:
     report = json.loads(report_path.read_text(encoding="utf-8"))
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -92,6 +105,7 @@ def fixup(
             text,
             flags=re.M,
         )
+        text = repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
         # The supplied body path is already local, even if it starts with runner_pdk_root.
         text = repoint_staged_include(text, body)
         fixed = out_dir / (corner.get("corner_id", "corner").replace("/", "_") + ".cir")
@@ -101,7 +115,7 @@ def fixup(
 
 
 def submitted_body(report_path: Path, runner_pdk_root: str, local_pdk_root: str,
-                   out_dir: Path) -> Path:
+                   out_dir: Path, runner_osdi_root: str | None = None) -> Path:
     """Local, PDK-repointed copy of the body the report's shard ACTUALLY ran.
 
     Reads the snapshot taken at submission (verified against the committed
@@ -115,8 +129,9 @@ def submitted_body(report_path: Path, runner_pdk_root: str, local_pdk_root: str,
         shutil.rmtree(dst)
     shutil.copytree(src.parent, dst)
     body = dst / src.name
+    text = body.read_text(encoding="utf-8").replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
     body.write_text(
-        body.read_text(encoding="utf-8").replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/'),
+        repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root),
         encoding="utf-8",
     )
     return body
@@ -133,6 +148,8 @@ def main(argv: list[str]) -> int:
                          "(legacy opt-in; uses --body)")
     ap.add_argument("--runner-pdk-root", default="/opt/pdk")
     ap.add_argument("--local-pdk-root", required=True)
+    ap.add_argument("--runner-osdi-root",
+                    help="runner root of the body's pre_osdi cards (default: --runner-pdk-root)")
     ap.add_argument("--decks-out", type=Path, required=True)
     ap.add_argument("-o", "--output", type=Path, required=True)
     args = ap.parse_args(argv)
@@ -140,7 +157,7 @@ def main(argv: list[str]) -> int:
     if si.sidecar_path(args.report).is_file():
         try:
             body = submitted_body(args.report, args.runner_pdk_root, args.local_pdk_root,
-                                  args.decks_out)
+                                  args.decks_out, args.runner_osdi_root)
         except si.IdentityError as exc:
             ap.error(str(exc))
     elif args.allow_unbound and args.body:
@@ -152,7 +169,8 @@ def main(argv: list[str]) -> int:
                  "regenerated body. Redispatch in a new work dir, or pass --allow-unbound "
                  "--body for a legacy report")
     report = fixup(
-        args.report, body, args.runner_pdk_root, args.local_pdk_root, args.decks_out
+        args.report, body, args.runner_pdk_root, args.local_pdk_root, args.decks_out,
+        args.runner_osdi_root
     )
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return 0

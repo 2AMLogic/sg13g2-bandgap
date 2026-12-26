@@ -16,7 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import klt_corner_bundle as bundle  # noqa: E402
+import fixup_batch_report as fbr  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
+import submission_identity as si  # noqa: E402
 import offset_klt as ok  # noqa: E402
 
 HARNESS_DIR = Path(__file__).resolve().parent
@@ -195,6 +197,17 @@ class CommittedBenchTests(unittest.TestCase):
         self.assertFalse((EXP_DIR / "testbench/tb_closed_loop_offset.spice.tmpl").exists())
 
 
+def write_sidecars(work: Path, seed_csv: Path) -> None:
+    """The submission identity si_shard commits for each prepared shard."""
+    for line in (work / "manifest.tsv").read_text().splitlines():
+        sid, _label, _vdd, _temp, req, rep, *_rest = line.split("\t")
+        body = f"body-{sid}.spice"
+        si.sidecar_path(work / rep).write_text(json.dumps({
+            "request_sha256": si.sha256_file(work / req),
+            "closure": {body: si.sha256_file(work / body)},
+            "extras": {seed_csv.name: si.sha256_file(seed_csv)}}))
+
+
 def quiet(*args):
     """Run a subcommand with its operator output swallowed."""
     with contextlib.redirect_stdout(io.StringIO()):
@@ -299,6 +312,7 @@ class MergeTests(unittest.TestCase):
                  "--body-template", str(self.work / "body.tmpl"),
                  "--work", str(self.work), "--seed-csv", str(self.seed_csv), "--msense-w", "10u"])
         self.rows = [line.split("\t") for line in (self.work / "manifest.tsv").read_text().splitlines()]
+        write_sidecars(self.work, self.seed_csv)
 
     def write_shards(self, mutate=None) -> None:
         for sid, label, vdd, temp, *_rest in self.rows:
@@ -339,6 +353,33 @@ class MergeTests(unittest.TestCase):
         self.write_shards(lambda corners, label: corners[0].__setitem__("temperature_c", 27)
                           if label == "bcs" else None)
         with self.assertRaises(SystemExit):
+            self.merge()
+
+    def test_wrong_returned_process_or_prefix_refused(self):
+        for field, value in (("process", "hbt_typ"),
+                             ("corner_id", "hbt_typ/2.970V/-40C/params:vos=0")):
+            with self.subTest(field=field):
+                self.write_shards(lambda corners, label: corners[0].__setitem__(field, value)
+                                  if label == "wcs" else None)
+                with self.assertRaisesRegex(SystemExit, "not the dispatched hbt_wcs"):
+                    self.merge()
+
+    def test_merged_report_carries_the_prepared_binding(self):
+        self.write_shards()
+        binding = self.merge()[ok.BINDING_KEY]
+        self.assertEqual(binding["seed_record"], "s")
+        self.assertEqual(binding["seed_sha256"], si.sha256_file(self.seed_csv))
+
+    def test_shard_submitted_with_another_seed_or_unbound_refused(self):
+        self.write_shards()
+        side = si.sidecar_path(self.work / self.rows[0][5])
+        ident = json.loads(side.read_text())
+        ident["extras"]["s.csv"] = "0" * 64
+        side.write_text(json.dumps(ident))
+        with self.assertRaisesRegex(SystemExit, "not the ones"):
+            self.merge()
+        side.unlink()
+        with self.assertRaisesRegex(SystemExit, "no bound submission identity"):
             self.merge()
 
     def test_shard_missing_a_vos_row_is_an_incomplete_grid(self):
@@ -386,12 +427,14 @@ class SpecTests(unittest.TestCase):
         "pass_requires": ["vref_op_v"],
     })
 
-    def spec(self, seed_name: str = "20261118-082945-3e600d97.csv") -> dict:
+    def spec(self, seed_record: str = "20261118-082945-3e600d97", reported=None) -> dict:
         tmp = Path(tempfile.mkdtemp())
         (tmp / "spec.json").write_text(self.SPEC)
-        (tmp / seed_name).write_text("")
+        binding = {"seed_record": seed_record, "seed_name": f"{seed_record}.csv", "msense_w": "10u"}
+        (tmp / ok.BINDING_FILE).write_text(json.dumps(binding))
+        (tmp / "report.json").write_text(json.dumps({ok.BINDING_KEY: reported or binding}))
         out = tmp / "out.json"
-        quiet(["spec", str(tmp / "spec.json"), "--msense-w", "10u", "--seed-csv", str(tmp / seed_name),
+        quiet(["spec", str(tmp / "spec.json"), "--work", str(tmp), "--report", str(tmp / "report.json"),
                  "--seed-record-id", "20261118-082945-3e600d97", "-o", str(out)])
         return json.loads(out.read_text())
 
@@ -411,7 +454,11 @@ class SpecTests(unittest.TestCase):
 
     def test_other_seed_record_refused_until_the_statement_is_reestablished(self):
         with self.assertRaises(SystemExit):
-            self.spec("20270101-000000-abcdef1.csv")
+            self.spec("20270101-000000-abcdef1")
+
+    def test_report_merged_under_another_binding_refused(self):
+        with self.assertRaisesRegex(SystemExit, "not merged under"):
+            self.spec(reported={"seed_record": "20260830-132425-d83f7c4"})
 
     def test_adapter_emits_the_seed_field_only_when_the_spec_carries_it(self):
         corner = fixture_corner("hbt_typ", 3.30, 27, 0.0)
@@ -469,7 +516,7 @@ class CompareTests(unittest.TestCase):
 
     def test_matching_points_report_vref_and_sensitivity_drift(self):
         self.write(self.old, self.OLD_HEADER, self.legacy_rows(6.6790, 1.047278, "0.000394"))
-        self.write(self.new, "corner_label,point_corner,vos_tag,h,m,r,msense_w,temp_c,vdd_v,status,"
+        self.write(self.new, "corner_label,point_corner,vos_tag,hbt_section,mos_section,res_section,msense_w,temp_c,vdd_v,status,"
                              "fb_op_v,sns1_op_v,sns1_amp_op_v,sns2_op_v,vref_op_v,loop_err_v,vos_op_v,vos_v",
                     self.adapter_rows(6.7000, 1.048814, "1.649819e-04"))
         text = self.compare()
@@ -486,27 +533,84 @@ class CompareTests(unittest.TestCase):
 
     def test_row_missing_from_either_record_is_named_not_dropped(self):
         self.write(self.old, self.OLD_HEADER, self.legacy_rows(6.679, 1.047278, "0.000394", drop_tag="neg"))
-        self.write(self.new, "corner_label,point_corner,vos_tag,h,m,r,msense_w,temp_c,vdd_v,status,"
+        self.write(self.new, "corner_label,point_corner,vos_tag,hbt_section,mos_section,res_section,msense_w,temp_c,vdd_v,status,"
                              "fb_op_v,sns1_op_v,sns1_amp_op_v,sns2_op_v,vref_op_v,loop_err_v,vos_op_v,vos_v",
                     self.adapter_rows(6.7, 1.048814, "1.649819e-04", drop_label="bcs"))
         text = self.compare()
-        self.assertRegex(text, r"(?m)^\| `typ_vosneg` \| \| - \| PASS \|( \|)+$")
-        self.assertRegex(text, r"(?m)^\| `bcs_vos0` \| \| PASS \| - \|( \|)+$")
-        self.assertEqual(re.findall(r"(?m)^\| `(\w+)` \| \| - \| PASS \|", text),
+        self.assertEqual(re.findall(r"(?m)^\| `(\w+)` \| \w+ \| missing \| PASS \|", text),
                          ["typ_vosneg", "wcs_vosneg"])
-        self.assertEqual(re.findall(r"(?m)^\| `(\w+)` \| \| PASS \| - \|", text),
+        self.assertEqual(re.findall(r"(?m)^\| `(\w+)` \| \w+ \| PASS \| missing \|", text),
                          ["bcs_vos0", "bcs_vospos"])
+        self.assertIn("| `bcs_vosneg` | - | missing | missing |", text)
         self.assertIn("| `typ` | incomplete | 6.7000 | | |", text)
         self.assertIn("| `bcs` | incomplete | incomplete | | |", text)
 
     def test_failed_or_rejected_solve_is_reported_as_such(self):
         self.write(self.old, self.OLD_HEADER, self.legacy_rows(6.679, 1.047278, "0.000394", failed_tag="pos"))
-        self.write(self.new, "corner_label,point_corner,vos_tag,h,m,r,msense_w,temp_c,vdd_v,status,"
+        self.write(self.new, "corner_label,point_corner,vos_tag,hbt_section,mos_section,res_section,msense_w,temp_c,vdd_v,status,"
                              "fb_op_v,sns1_op_v,sns1_amp_op_v,sns2_op_v,vref_op_v,loop_err_v,vos_op_v,vos_v",
                     self.adapter_rows(6.7, 1.048814, "1.649819e-04"))
         text = self.compare()
         self.assertEqual(text.count("| `typ` | pos:FAIL | 6.7000 | | |"), 1)
         self.assertIn("| `typ_vospos` | pos | FAIL | PASS |", text)
+
+    NEW_HEADER = ("corner_label,point_corner,vos_tag,hbt_section,mos_section,res_section,msense_w,"
+                  "temp_c,vdd_v,status,fb_op_v,sns1_op_v,sns1_amp_op_v,sns2_op_v,vref_op_v,"
+                  "loop_err_v,vos_op_v,vos_v")
+
+    def test_adapter_generated_failed_row_is_reported_without_a_drift(self):
+        failed = fixture_corner("hbt_typ", 3.30, 27, 0.005, status="error")
+        failed.update(corner_id="typ_vospos/3.300V/27C/params:vos=0.005", process="typ_vospos",
+                      measurements=[])
+        names = self.NEW_HEADER.split(",")[10:]
+        extra = {col: {"typ_vospos": value} for col, value in
+                 (("point_corner", "typ"), ("vos_tag", "pos"), ("hbt_section", "h"),
+                  ("mos_section", "m"), ("res_section", "r"))}
+        rows, _ = kse.build_csv(fixture_report([failed]),
+                                {"extra_columns": extra, "pass_requires": ["vref_op_v"]}, names)
+        self.assertEqual(rows[0]["vref_op_v"], "")
+        table = self.adapter_rows(6.7, 1.048814, "1.649819e-04")
+        columns = self.NEW_HEADER.split(",")
+        table[1] = [str(rows[0].get(c, "")) for c in columns]
+        self.write(self.old, self.OLD_HEADER, self.legacy_rows(6.679, 1.047278, "0.000394"))
+        self.write(self.new, self.NEW_HEADER, table)
+        text = self.compare()
+        self.assertIn(f"| `typ_vospos` | pos | PASS | {rows[0]['status']} | 1.080673 | - | - | "
+                      "3.940e-04 | - |", text)
+        self.assertIn(f"| `typ` | 6.6790 | pos:{rows[0]['status']} | | |", text)
+
+    def test_changed_conditions_under_the_same_label_get_no_drift(self):
+        for column, value in (("temp_c", "125"), ("vdd_v", "3.63"), ("vos_v", "0.010"),
+                              ("mos_section", "other")):
+            with self.subTest(column=column):
+                table = self.adapter_rows(6.7, 1.048814, "1.649819e-04")
+                table[1][self.NEW_HEADER.split(",").index(column)] = value
+                self.write(self.old, self.OLD_HEADER, self.legacy_rows(6.679, 1.047278, "0.000394"))
+                self.write(self.new, self.NEW_HEADER, table)
+                text = self.compare()
+                self.assertRegex(text, r"(?m)^\| `typ_vospos` \|.*\| conditions differ \|")
+                self.assertIn("| conditions differ | |", text)
+
+
+class OsdiRepointTests(unittest.TestCase):
+    def test_runner_osdi_root_moves_to_the_local_pdk_root(self):
+        card = "  pre_osdi /opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n"
+        self.assertEqual(fbr.repoint_osdi(card, "/opt/pdk", "/host/pdk"),
+                         card.replace("/opt/pdk", "/host/pdk"))
+        self.assertEqual(fbr.repoint_osdi(card, "/elsewhere", "/host/pdk"), card)
+
+    def test_snapshot_of_a_fixed_deck_is_pdk_root_relative(self):
+        tmp = Path(tempfile.mkdtemp())
+        (tmp / "body.spice").write_text("pre_osdi /opt/osdi-root/p/a.osdi\n")
+        (tmp / "deck.cir").write_text(".include /job/inputs/netlist.cir\n")
+        (tmp / "r.json").write_text(json.dumps(
+            {"corners": [{"corner_id": "c", "artifacts": {"deck": str(tmp / "deck.cir")}}]}))
+        root = tmp / "local-pdk"
+        body = tmp / "fixed-body.spice"
+        body.write_text(fbr.repoint_osdi((tmp / "body.spice").read_text(), "/opt/osdi-root", str(root)))
+        out = fbr.fixup(tmp / "r.json", body, "/opt/pdk", str(root), tmp / "fixed", "/opt/osdi-root")
+        lines = kse.inline_deck(Path(out["corners"][0]["artifacts"]["deck"]), str(root))
+        self.assertIn("pre_osdi ${PDK_ROOT}/p/a.osdi", lines)
 
 
 if __name__ == "__main__":

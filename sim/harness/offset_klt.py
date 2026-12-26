@@ -18,15 +18,20 @@ code:
   `--mode sanity` writes the one anchor point (typ/27C/3.30V, Vos=0) instead,
   on the host by default or as a fleet request (`--sanity-backend batch`)
   through that same writer;
+* `prepare --mode batch` also writes a submission binding (seed record id and
+  sha256, MSENSE width, each shard's request and body sha256): everything the
+  record later cites comes from it, never from the checkout `--record` runs in;
 * `merge` (run after the runner's fixup_batch_report.py pass over each shard)
-  relabels every point as `<process>_vos<tag>` (the corner_label grammar the
+  refuses a shard not submitted as bound, or whose returned process or corner
+  id is not the HBT section it was dispatched with, then relabels every point as `<process>_vos<tag>` (the corner_label grammar the
   committed records use: typ_vos0, typ_vospos, typ_vosneg) and merges with
   the grid stated explicitly (merge_batch_shards.merge);
 * `enrich` adds `vos_v` (the point's requested offset) as a column and fails
   any point whose APPLIED offset (vos_op_v, read back off the Vos source in
   the engine) is not the one it requested;
 * `spec` expands the record spec's per-label columns over the Vos labels and
-  names the startup record the .nodeset values came from;
+  names the startup record the .nodeset values came from, as bound at
+  preparation and carried by the merged report;
 * `compare` tabulates a minted record against an earlier one of this
   experiment at matching conditions (the README's drift table).
 
@@ -38,7 +43,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -47,6 +54,11 @@ import klt_corner_bundle as bundle  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
 from enrich_pvt_report import _meas_map, recount_report, write_enriched_report  # noqa: E402
 from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row  # noqa: E402
+from submission_identity import sidecar_path  # noqa: E402
+
+#: The submission binding's file in the work dir, and its key in the report.
+BINDING_FILE = "offset-binding.json"
+BINDING_KEY = "offset_binding"
 
 #: (process label, temperature C, supply V) per PVT point, in grid order.
 POINTS = (("typ", 27, 3.30), ("wcs", -40, 2.97), ("bcs", 125, 3.63))
@@ -164,18 +176,72 @@ def prepare(a: argparse.Namespace) -> None:
     (work / "manifest.tsv").write_text("\n".join(rows) + "\n")
     (work / "expected-grid.json").write_text(
         json.dumps({"points": expected_points()}, indent=2) + "\n")
+    write_binding(work, a)
     print(f"prepared {len(rows)} requests / {len(expected_points())} points")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def write_binding(work: Path, a: argparse.Namespace) -> None:
+    """Fix, at preparation time, the identity of what the record will cite."""
+    seed_csv = Path(a.seed_csv)
+    shards = {}
+    for label, temp, vdd in POINTS:
+        sid = shard_id(label, vdd, temp)
+        shards[sid] = {"request_sha256": _sha256(work / f"request-{sid}.json"),
+                       "body_sha256": _sha256(work / f"body-{sid}.spice")}
+    binding = {"seed_name": seed_csv.name, "seed_record": seed_csv.stem,
+               "seed_sha256": _sha256(seed_csv), "msense_w": a.msense_w, "shards": shards}
+    (work / BINDING_FILE).write_text(json.dumps(binding, indent=2) + "\n")
+
+
+def load_binding(work: Path) -> dict:
+    path = work / BINDING_FILE
+    if not path.is_file():
+        raise SystemExit(f"offset_klt: {path} is missing -- not a prepared --batch work directory")
+    return json.loads(path.read_text())
+
+
+def require_submitted_as_bound(work: Path, sid: str, report_name: str, binding: dict) -> None:
+    """The shard's submission identity (#332) must name the bound request, body
+    and seed record."""
+    want = binding["shards"].get(sid)
+    side = sidecar_path(work / report_name)
+    if want is None or not side.is_file():
+        raise SystemExit(f"offset_klt: {sid}: no bound submission identity ({side.name})")
+    ident = json.loads(side.read_text())
+    got = (ident.get("request_sha256"), (ident.get("closure") or {}).get(f"body-{sid}.spice"),
+           (ident.get("extras") or {}).get(binding["seed_name"]))
+    if got != (want["request_sha256"], want["body_sha256"], binding["seed_sha256"]):
+        raise SystemExit(
+            f"offset_klt: {sid}: the submitted request/body/seed are not the ones "
+            f"{BINDING_FILE} binds -- the work directory was re-prepared after submission")
+
+
+def require_dispatched_process(corner: dict, label: str, source: str) -> None:
+    """The worker's own process and corner-id prefix, before either is rewritten."""
+    hbt = bundle.CORNER_SECTIONS[label][0]
+    cid = corner.get("corner_id") or ""
+    if corner.get("process") != hbt or cid.split("/", 1)[0] != hbt:
+        raise SystemExit(
+            f"{source}: corner {cid!r} reports process {corner.get('process')!r}, not the "
+            f"dispatched {hbt}")
 
 
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
+    binding = load_binding(work)
     paths: list[str] = []
     for line in Path(a.manifest).read_text().splitlines():
-        sid, label, vdd, temp, _req, _rep, _art, _body, fixed, _decks, tags = line.split("\t")
+        sid, label, vdd, temp, _req, rep, _art, _body, fixed, _decks, tags = line.split("\t")
+        require_submitted_as_bound(work, sid, rep, binding)
         report = json.loads((work / fixed).read_text())
         if tags.split(",") != [tag for _, tag in VOS]:
             raise SystemExit(f"{a.manifest}: shard {sid} does not sweep this bench's Vos tags")
         for corner in report.get("corners", []):
+            require_dispatched_process(corner, label, fixed)
             vos = (corner.get("params") or {}).get("vos")
             if vos is None:
                 raise SystemExit(f"{fixed}: corner {corner.get('corner_id')!r} carries no "
@@ -196,6 +262,7 @@ def merge(a: argparse.Namespace) -> None:
         paths.append(str(out))
     expected = mbs.load_expected(a.expect_grid)
     merged = mbs.merge(paths, expected)
+    merged[BINDING_KEY] = binding
     Path(a.output).write_text(json.dumps(merged, indent=2) + "\n")
     print(f"merged {len(merged['corners'])} points: {merged['status']}")
 
@@ -227,6 +294,9 @@ def enrich(a: argparse.Namespace) -> None:
 
 def spec(a: argparse.Namespace) -> None:
     data = json.loads(Path(a.spec).read_text())
+    binding = load_binding(Path(a.work))
+    if json.loads(Path(a.report).read_text()).get(BINDING_KEY) != binding:
+        raise SystemExit(f"offset_klt: {a.report} was not merged under this {BINDING_FILE}")
     extra = data.get("extra_columns") or {}
     out: dict = {}
     for col in ("hbt_section", "mos_section", "res_section"):
@@ -234,17 +304,16 @@ def spec(a: argparse.Namespace) -> None:
     out["point_corner"] = {f"{label}_vos{tag}": label
                            for label in extra["hbt_section"] for _, tag in VOS}
     out["vos_tag"] = {f"{label}_vos{tag}": tag for label in extra["hbt_section"] for _, tag in VOS}
-    out["msense_w"] = {f"{label}_vos{tag}": a.msense_w
+    out["msense_w"] = {f"{label}_vos{tag}": binding["msense_w"]
                        for label in extra["hbt_section"] for _, tag in VOS}
     data["extra_columns"] = out
-    seed_record = Path(a.seed_csv)
-    if seed_record.stem != a.seed_record_id:
+    if binding["seed_record"] != a.seed_record_id:
         raise SystemExit(
-            f"offset_klt: the seed record is {seed_record.stem}, but the record spec's statement "
+            f"offset_klt: the submitted seed record is {binding['seed_record']}, but the record spec's statement "
             f"about which amplifier the seeds' source simulated was written for "
             f"{a.seed_record_id} -- re-establish it before minting")
     data["Nodeset seed provenance"] = data["Nodeset seed provenance"].replace(
-        "@@SEED_RECORD@@", f"sim/closed-loop-startup/records/{seed_record.name}")
+        "@@SEED_RECORD@@", f"sim/closed-loop-startup/records/{binding['seed_name']}")
     out = Path(a.output)
     out.write_text(fill_deck(json.dumps(data, indent=2), {}, "spec") + "\n")
     print(f"record spec at {out}")
@@ -252,6 +321,27 @@ def spec(a: argparse.Namespace) -> None:
 
 def _point_of(row: dict) -> str:
     return row.get("point_corner") or row["corner_label"].rsplit("_vos", 1)[0]
+
+
+def _number(row: dict, column: str) -> float | None:
+    """A finite cell value; None for the empty cell of a solve with no vectors."""
+    try:
+        value = float(row[column])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _coordinates(row: dict) -> tuple:
+    """The PVT + offset coordinates a row was taken at. The offset is its tag:
+    a failed row carries no vos_v."""
+    return (_point_of(row), row.get("vos_tag"), _number(row, "temp_c"), _number(row, "vdd_v"),
+            row.get("hbt_section"), row.get("mos_section"), row.get("res_section"))
+
+
+def _same_conditions(o: dict, n: dict) -> bool:
+    vos = (_number(o, "vos_v"), _number(n, "vos_v"))
+    return _coordinates(o) == _coordinates(n) and (None in vos or vos[0] == vos[1])
 
 
 def _sensitivity(rows: list[dict]) -> tuple[str, float | None]:
@@ -265,51 +355,63 @@ def _sensitivity(rows: list[dict]) -> tuple[str, float | None]:
         return "; ".join(failed), None
     if any(tag not in by_tag for tag in ("pos", "neg")):
         return "incomplete", None
-    try:
-        pos, neg = (float(by_tag[tag]["vref_op_v"]) for tag in ("pos", "neg"))
-        vos = float(by_tag["pos"]["vos_v"])
-        sens = (pos - neg) / (2 * vos)
-    except (KeyError, ValueError, ZeroDivisionError):
+    pos, neg = (_number(by_tag[tag], "vref_op_v") for tag in ("pos", "neg"))
+    up, down = (_number(by_tag[tag], "vos_v") for tag in ("pos", "neg"))
+    if None in (pos, neg, up, down) or up == down:
         return "incomplete", None
-    return "ok", sens
+    return "ok", (pos - neg) / (up - down)
 
 
 def compare(a: argparse.Namespace) -> None:
     """Markdown: every point's vref and loop error in both records, then each
-    point's dVref/dVos. A row present in only one record is named, never
-    dropped, so missing coverage reads as such."""
+    point's dVref/dVos. A missing row or value is shown as such, never dropped,
+    and a drift is computed only between PASS values taken at the same PVT and
+    offset coordinates. Values are the record CSVs' cells."""
     def load(path: str) -> dict[str, dict]:
         with open(path, newline="") as fh:
             return {row["corner_label"]: row for row in csv.DictReader(fh)}
 
+    def cell(row: dict | None, column: str, spec: str) -> str:
+        value = None if row is None else _number(row, column)
+        return "-" if value is None else format(value, spec)
+
     old, new = load(a.old_csv), load(a.new_csv)
+    expected = [f"{label}_vos{tag}" for label, _, _ in POINTS for _, tag in VOS]
     out = ["| point | Vos | status old | status new | vref_op_v old (V) | vref_op_v new (V) | vref drift (V) | loop_err_v old (V) | loop_err_v new (V) |",
            "|---|---|---|---|---:|---:|---:|---:|---:|"]
-    for cid in list(old) + [c for c in new if c not in old]:
+    for cid in dict.fromkeys(expected + list(old) + list(new)):
         o, n = old.get(cid), new.get(cid)
-        if o is None or n is None:
-            out.append(f"| `{cid}` | | {'-' if o is None else o['status']} | "
-                       f"{'-' if n is None else n['status']} | | | | | |")
-            continue
-        drift = float(n["vref_op_v"]) - float(o["vref_op_v"])
-        out.append(f"| `{cid}` | {n['vos_tag']} | {o['status']} | {n['status']} | "
-                   f"{float(o['vref_op_v']):.6f} | {float(n['vref_op_v']):.6f} | {drift:+.6f} | "
-                   f"{float(o['loop_err_v']):.3e} | {float(n['loop_err_v']):.3e} |")
+        drift = "-"
+        if o is not None and n is not None:
+            values = _number(o, "vref_op_v"), _number(n, "vref_op_v")
+            if not _same_conditions(o, n):
+                drift = "conditions differ"
+            elif o["status"] == n["status"] == "PASS" and None not in values:
+                drift = f"{values[1] - values[0]:+.6f}"
+        out.append(f"| `{cid}` | {(n or o or {}).get('vos_tag', '-')} | "
+                   f"{'missing' if o is None else o['status']} | "
+                   f"{'missing' if n is None else n['status']} | "
+                   f"{cell(o, 'vref_op_v', '.6f')} | {cell(n, 'vref_op_v', '.6f')} | {drift} | "
+                   f"{cell(o, 'loop_err_v', '.3e')} | {cell(n, 'loop_err_v', '.3e')} |")
     out += ["", "| point | dVref/dVos old (V/V) | dVref/dVos new (V/V) | drift (V/V) | drift (%) |",
             "|---|---:|---:|---:|---:|"]
-    labels = list(dict.fromkeys([_point_of(r) for r in old.values()]
-                                + [_point_of(r) for r in new.values()]))
+    labels = list(dict.fromkeys([label for label, _, _ in POINTS]
+                                + [_point_of(r) for r in [*old.values(), *new.values()]]))
     for label in labels:
-        cells, values = [], []
+        cells, values, rows = [], [], []
         for table in (old, new):
-            status, sens = _sensitivity([r for r in table.values() if _point_of(r) == label])
+            rows.append({c: r for c, r in table.items() if _point_of(r) == label})
+            status, sens = _sensitivity(list(rows[-1].values()))
             cells.append(f"{sens:.4f}" if sens is not None else status)
             values.append(sens)
-        if None in values:
+        if any(not _same_conditions(rows[0][c], rows[1][c]) for c in rows[0].keys() & rows[1].keys()):
+            out.append(f"| `{label}` | {cells[0]} | {cells[1]} | conditions differ | |")
+        elif None in values:
             out.append(f"| `{label}` | {cells[0]} | {cells[1]} | | |")
-            continue
-        out.append(f"| `{label}` | {cells[0]} | {cells[1]} | {values[1] - values[0]:+.4f} | "
-                   f"{100 * (values[1] - values[0]) / values[0]:+.2f} |")
+        else:
+            delta = values[1] - values[0]
+            percent = f"{100 * delta / values[0]:+.2f}" if values[0] else "-"
+            out.append(f"| `{label}` | {cells[0]} | {cells[1]} | {delta:+.4f} | {percent} |")
     Path(a.output).write_text("\n".join(out) + "\n")
     print("\n".join(out))
 
@@ -348,8 +450,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("spec")
     p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--seed-csv", required=True)
+    p.add_argument("--work", required=True)
+    p.add_argument("--report", required=True)
     p.add_argument("--seed-record-id", required=True)
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=spec)

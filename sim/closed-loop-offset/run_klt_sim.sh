@@ -109,6 +109,7 @@ offset_batch() {
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"
   done < "${WORK}/manifest.tsv"
 
@@ -122,7 +123,7 @@ offset_batch() {
 
 offset_record() {
   python3 "${OFFSET_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --seed-csv "${SEED_CSV}" --seed-record-id "${SEED_RECORD_ID}" \
+    --work "${WORK}" --report "${WORK}/report-enriched.json" --seed-record-id "${SEED_RECORD_ID}" \
     -o "${WORK}/record-spec.json"
   ( cd "${WORK}" && python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
       --report "${WORK}/report-enriched.json" \
