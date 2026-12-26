@@ -173,8 +173,8 @@ Three campaigns share the template and the harness
 | `attrib` | the **contribution breakdown** of the untrimmed 27 C `vref` spread | 20 variants x N x 1 |
 | `reaim` | `trim` with DR-0014's code-offset rule applied to `code*` (`KLT_SIM_FIT_FROM`, `KLT_SIM_REAIM_RULE`) | 4 points x N x 3 |
 
-**Attribution** (`attrib`, `--record` writes `records/<id>-attrib.{md,csv}` and
-`<id>-attrib-draws.csv`). Each deck is the template at typ, 27 C, 3.30 V, code 128
+**Attribution** (`attrib`, `--record` writes `attribution/<id>.{md,csv}` and
+`<id>-draws.csv`). Each deck is the template at typ, 27 C, 3.30 V, code 128
 (untrimmed) with a **device group's** mismatch switched off by appending `mm_ok=0` to its
 cards. `mm_ok` is the PDK's own per-instance sigma multiplier (`agauss(x, s, mm_ok != 1 ? 0 : 1)`),
 so the draw stream is consumed identically and every other device keeps its exact draw. Groups

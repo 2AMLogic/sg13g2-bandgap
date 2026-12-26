@@ -482,9 +482,24 @@ class ReaimTests(unittest.TestCase):
     def test_rule_shifts_and_clips(self):
         rule = {"k0": 8.0, "k1": -0.06}
         self.assertEqual(tm.reaim(130, rule), 130 + round(8.0 - 7.8))
-        self.assertEqual(tm.reaim(255, rule), 255 + round(8.0 - 15.3) if 255 + round(8.0 - 15.3) <= 255 else 255)
+        self.assertEqual(tm.reaim(255, rule), 248)
         self.assertEqual(tm.reaim(0, {"k0": -5, "k1": 0}), 0)
         self.assertEqual(tm.reaim(254, {"k0": 9, "k1": 0}), 255)
+
+    def test_record_spec_states_the_rule_only_when_reaimed(self):
+        fields = ("Claim", "Corner matrix run")
+        with tempfile.TemporaryDirectory() as d:
+            src, dst, rule = Path(d, "src.json"), Path(d, "dst.json"), Path(d, "rule.json")
+            src.write_text(json.dumps({k: "N=@@N@@." for k in fields}))
+            rule.write_text(json.dumps({"k0": 3.25, "k1": -0.02, "n_fit_dies": 298}))
+            tm.fill_record_spec(str(src), str(dst), {}, 300)
+            plain = json.loads(dst.read_text())
+            tm.fill_record_spec(str(src), str(dst), {}, 300, str(rule))
+            reaimed = json.loads(dst.read_text())
+        for k in fields:
+            self.assertEqual(plain[k], "N=300.")
+            self.assertTrue(reaimed[k].startswith("N=300. RE-AIMED (issue #303)"), reaimed[k])
+            self.assertIn("code* + round(3.25 + -0.02*code*)", reaimed[k])
 
 
 class CheckBatchSetTests(unittest.TestCase):

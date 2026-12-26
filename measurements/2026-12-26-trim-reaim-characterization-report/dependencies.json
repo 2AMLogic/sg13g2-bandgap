@@ -154,7 +154,7 @@
       "files": {
         "sim/closed-loop-vref-trim-mc/records/20261030-162252-3158d1b9-draws.csv": "sha256:cb65c019530deb4ffd1dae99327afe1d65ae9d39fb28f02f8a68f622fe080c1b",
         "sim/closed-loop-vref-trim-mc/records/20261030-162252-3158d1b9.csv": "sha256:439e016c75ccdb7f6e5d831e87d41a393436f06edd0e60658668001e7dcedc7f",
-        "sim/closed-loop-vref-trim-mc/records/20261030-162252-3158d1b9.md": "sha256:559d6663702c3fffc715515690803556a4c56e2bde1e01280a2d511f193b5a43"
+        "sim/closed-loop-vref-trim-mc/records/20261030-162252-3158d1b9.md": "sha256:239bc59fb8887bdb6e07d2d381caf86b92e94699378c3c8a4d6668950f76593b"
       }
     },
     {

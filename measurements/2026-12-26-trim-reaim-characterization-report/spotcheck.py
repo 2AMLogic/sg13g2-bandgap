@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reproduce the characterization figures from the committed CSVs and reports.
 
-    python3 -I measurements/2026-12-26-characterization-report/spotcheck.py
+    python3 -I measurements/2026-12-26-trim-reaim-characterization-report/spotcheck.py
 
 Run from the repository root. Each output line names the quantity checked.
 Nothing is simulated. The output at the audited commit is reproduced in the
@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib"))
 import spotcheck_common as sc
 
-# --- Record paths quoted by this report (audited commit 79d888e8) ------------
+# --- Record paths quoted by this report (audited commit 43369827) ------------
 # Current: run on the resized amplifier (issue #957).
 VREF_PVT = "closed-loop-vref-pvt/records/20261224-200936-2cdf67d1"
 PSRR_SCH = "closed-loop-psrr/records/20261224-193044-632df2cd"

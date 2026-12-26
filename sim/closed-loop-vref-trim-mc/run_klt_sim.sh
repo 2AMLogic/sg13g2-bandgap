@@ -20,7 +20,7 @@
 #      the whole record (a partial draw set is never recorded).
 # KLT_SIM_CAMPAIGN selects the campaign (default `trim`, the above):
 #   attrib  -- the controlled mismatch decomposition of the UNTRIMMED 27 C vref (issue #303):
-#              17 variants x N draws x 1 deck (a group's mismatch off via mm_ok=0), one stage;
+#              20 variants x N draws x 1 deck (a group's mismatch off via mm_ok=0), one stage;
 #              `--record` writes attribution/<id>.{md,csv} + <id>-draws.csv. KLT_SIM_LABEL names the
 #              core in the record (as-built | resized).
 #   trim    -- the trim-domain campaign (fit, code*, verify, assemble).
