@@ -532,6 +532,16 @@ class FixupTests(TempDirCase):
         out = fbr.fixup(report, body, str(runner), str(local), self.tmp / "decks")
         self.assertEqual(Path(out["corners"][0]["artifacts"]["deck"]).read_text(), want)
 
+    def test_model_operand_is_rewritten_whole_when_local_root_has_whitespace(self) -> None:
+        local = "/home/u/PDK releases"
+        for card, want in (
+            ("pre_osdi /opt/pdk/a.osdi", f'pre_osdi "{local}/a.osdi"'),
+            ('pre_osdi "/opt/pdk/my models/a.osdi"', f'pre_osdi "{local}/my models/a.osdi"'),
+            ("  PRE_OSDI '/opt/pdk/a.osdi'", f"  PRE_OSDI '{local}/a.osdi'"),
+        ):
+            with self.subTest(card):
+                self.assertEqual(fbr.repoint_body(card + "\n", "/opt/pdk", local), want + "\n")
+
     def test_other_includes_untouched(self) -> None:
         deck = '.include "/somewhere/else.cir"\n.include "/opt/pdkx/foo.lib"\n'
         _, text = self.run_fixup(deck)

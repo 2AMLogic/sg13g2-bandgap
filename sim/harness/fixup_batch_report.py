@@ -75,14 +75,30 @@ def repoint_body(text: str, runner_pdk_root: str, local_pdk_root: str,
 
     The double-quoted `.lib` bridge cards a batch body ends with, and the
     `.control` block's `pre_osdi` model loads (under RUNNER_OSDI_ROOT when it
-    differs from the PDK root). Submitted and fallback bodies and decks share
+    differs from the PDK root). A `pre_osdi` operand is rewritten whole, and
+    quoted when the local path holds whitespace, so readers do not cut the
+    filename at the first space. Submitted and fallback bodies and decks share
     this. It is a single pass over the original text, so a local root under a
     runner root is never rewritten a second time.
     """
-    osdi_root = re.escape(runner_osdi_root or runner_pdk_root)
+    osdi = re.escape(runner_osdi_root or runner_pdk_root)
+
+    def replace(m: re.Match[str]) -> str:
+        if not m["card"]:
+            return f'"{local_pdk_root}/'
+        rest = next(g for g in (m["dq"], m["sq"], m["bare"]) if g is not None)
+        path = f"{local_pdk_root}/{rest}"
+        if m["sq"] is not None:
+            quote = "'"
+        else:
+            quote = '"' if m["dq"] is not None or re.search(r"\s", path) else ""
+        return f"{m['card']}{quote}{path}{quote}"
+
     return re.sub(
-        rf"""(?P<card>^[ \t]*(?i:pre_osdi)[ \t]+["']?){osdi_root}/|"{re.escape(runner_pdk_root)}/""",
-        lambda m: f"{m['card'] or chr(34)}{local_pdk_root}/",
+        rf"""(?P<card>^[ \t]*(?i:pre_osdi)[ \t]+)"""
+        rf"""(?:"{osdi}/(?P<dq>[^"\r\n]*)"|'{osdi}/(?P<sq>[^'\r\n]*)'|{osdi}/(?P<bare>[^\s"']*))"""
+        rf"""|"{re.escape(runner_pdk_root)}/""",
+        replace,
         text,
         flags=re.M,
     )

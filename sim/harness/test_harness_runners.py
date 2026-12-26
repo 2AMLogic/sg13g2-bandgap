@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boxtc_trim_klt as bt
 import fixup_batch_report as fbr
 import klt_corner_bundle as bundle
+import klt_sim_evidence as kse
 import offset_klt as ok
 import pex_merge_shards as pms
 import submission_identity as si
@@ -1566,12 +1567,14 @@ class TrimRunnerFixupTests(TempDirCase):
         self.klt.chmod(0o755)
         self.count = self.tmp / "submissions"
         probe = self.write("probe.sh", TRIM_RUNNER_PROBE)
+        # A space in the local PDK path: model operands must survive it.
+        self.local = self.tmp / "PDK releases"
         for model in ("osdi/psp103.osdi", "osdi/psp103_nqs.osdi", "osdi/r3_cmc.osdi",
                       "osdi/mosvar.osdi", "models/cornerMOShv.lib", "models/cornerRES.lib"):
-            self.write(f"ihp-sg13g2/libs.tech/ngspice/{model}", "")
+            self.write(f"{self.local.name}/ihp-sg13g2/libs.tech/ngspice/{model}", "")
         self.env = {
             "PATH": os.environ["PATH"], "HOME": str(self.tmp), "BASH_ENV": str(probe),
-            "PDK_ROOT": str(self.tmp), "KLT_SIM_KLT": str(self.klt),
+            "PDK_ROOT": str(self.local), "KLT_SIM_KLT": str(self.klt),
             "KLT_SIM_BATCH_PDK_ROOT": str(self.tmp / "runner-pdk"),
             "KLT_SIM_BATCH_OSDI_ROOT": str(self.tmp / "runner-osdi"),
             "KLT_BATCH_PROVISION_SCRIPT": shutil.which("true"),
@@ -1618,12 +1621,19 @@ class TrimRunnerFixupTests(TempDirCase):
                                                 s.fixed_report, s.decks))
                 for s in bt.read_manifest(work / "manifest.tsv")]
 
-    def assert_local_models(self, body: str) -> None:
-        """Every `pre_osdi` card names a model that exists on the submitter."""
-        models = re.findall(r"""^[ \t]*pre_osdi[ \t]+["']?([^"'\s]+)""", body, re.M)
+    def assert_local_models(self, body: str, deck: Path) -> None:
+        """Every `pre_osdi` card names a model that exists on the submitter, and
+        reaches DECK's snapshot as a `${PDK_ROOT}` reference -- both read with
+        the evidence reader's own operand grammar."""
+        def operands(lines: list[str]) -> list[str]:
+            return [m[m.lastindex] for m in map(kse._PRE_OSDI_RE.match, lines) if m]
+
+        models = operands(body.splitlines())
         self.assertTrue(models)
         for model in models:
             self.assertTrue(Path(model).is_file(), model)
+        self.assertEqual(operands(kse.inline_deck(deck, str(self.local))),
+                         [f"${{PDK_ROOT}}/{Path(m).relative_to(self.local)}" for m in models])
 
     def deck_of(self, fixed: Path) -> Path:
         return fixed.parent / json.loads(fixed.read_text())["corners"][0]["artifacts"]["deck"]
@@ -1647,11 +1657,11 @@ class TrimRunnerFixupTests(TempDirCase):
                     self.assertEqual(body, decks / "submitted-body" / source.name)
                     want = (si.snapshot_dir(report) / "closure" / source.name).read_text()
                     self.assertEqual(body.read_text(), fbr.repoint_body(
-                        want, str(self.tmp / "runner-pdk"), str(self.tmp),
+                        want, str(self.tmp / "runner-pdk"), str(self.local),
                         str(self.tmp / "runner-osdi")))
-                    self.assert_local_models(body.read_text())
+                    self.assert_local_models(body.read_text(), self.deck_of(fixed))
                     # the deck's own unquoted runner root is repointed too
-                    self.assertIn(f".lib {self.tmp}/fixture.lib typ\n", text)
+                    self.assertIn(f".lib {self.local}/fixture.lib typ\n", text)
                     self.assertNotIn(str(self.tmp / "runner-pdk"), text)
 
     def test_legacy_opt_in_makes_fixup_write_the_fallback_from_the_regenerated_body(self) -> None:
@@ -1674,9 +1684,9 @@ class TrimRunnerFixupTests(TempDirCase):
                     self.assertFalse(si.sidecar_path(report).exists())
                     self.assertEqual(fallback.name, f"body-fixed-{source.name[len('body-'):]}")
                     self.assertEqual(fallback.read_text(), fbr.repoint_body(
-                        source.read_text(), str(self.tmp / "runner-pdk"), str(self.tmp),
+                        source.read_text(), str(self.tmp / "runner-pdk"), str(self.local),
                         str(self.tmp / "runner-osdi")))
-                    self.assert_local_models(fallback.read_text())
+                    self.assert_local_models(fallback.read_text(), self.deck_of(fixed))
                     self.assertEqual(Path(self.deck_of(fixed).read_text().split('"')[1]), fallback)
                     self.assertFalse((decks / "submitted-body").exists())
 
