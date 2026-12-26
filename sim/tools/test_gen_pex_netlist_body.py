@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import sys
 import unittest
@@ -32,7 +33,7 @@ class GeneratorTests(unittest.TestCase):
     def test_core_body_is_byte_stable(self) -> None:
         self.assertEqual(
             hashlib.sha256(self.body.encode()).hexdigest(),
-            "5a1e26e6865cdd1603afd014fbf98c914d3300cd9821232dfebbdebe71b051d9",
+            "d64b3a1a09166ef6a81326361e3f53ac9544be10f1dbd7af296b9319fe889c25",
         )
 
     def test_device_inventory(self) -> None:
@@ -161,7 +162,7 @@ class TopGeneratorTests(unittest.TestCase):
             body = g.generate(self.pex, self.design, cell="top")
         self.assertEqual(
             hashlib.sha256(body.encode()).hexdigest(),
-            "db5de4910d9efe3370a25f611ec71a91b2a50a22ef20b7410a4c5c37b1e21e19",
+            "7251f185bc7e55d50cf46e937da3d25f02d496285d1479e5450dfe392300e55f",
         )
 
     def test_mirror_is_resized_in_the_extraction(self) -> None:
@@ -174,14 +175,15 @@ class TopGeneratorTests(unittest.TestCase):
             ])
 
     def test_folded_resistors_carry_the_schematic_l(self) -> None:
-        # The pinned deck has no bend model (klayout-tools#9428): R1/R2/RPU
-        # extract at 34.55U/79.9U/1407.86U. Each is matched by (model, W,
-        # terminal nets) and emitted at the schematic's l, and the header
+        # The DR-0018 pin's bend model (klayout-tools#9428) reads each
+        # serpentine within 0.1 % of its card, not exactly: R1/R2/RPU extract
+        # at 37.224595u/82.743243u/1410.032973u. Each is matched by (model,
+        # W, terminal nets) and emitted at the schematic's l, and the header
         # records both lengths.
         for name, model, l, extracted in (
-            ("XR1", "rppd", "37.2u", "34.55u"),
-            ("XR2", "rppd", "82.7u", "79.9u"),
-            ("XRPU", "rhigh", "1411.3u", "1407.86u"),
+            ("XR1", "rppd", "37.2u", "37.224595u"),
+            ("XR2", "rppd", "82.7u", "82.743243u"),
+            ("XRPU", "rhigh", "1411.3u", "1410.032973u"),
         ):
             with self.subTest(name):
                 card = self.cards(name)[0].split()
@@ -191,13 +193,46 @@ class TopGeneratorTests(unittest.TestCase):
                 self.assertIn(f"{name} l={l} (extracted L={extracted})", self.body)
 
     def test_resistor_length_beyond_the_bend_allowance_is_an_error(self) -> None:
-        # R2's card at -27 % and +21 % of the schematic's 82.7u: both outside
-        # the 10 % allowance, so a real length disagreement still fails.
-        r2 = "rppd r=10390.9322034 L=79.9U W=2U"
+        # R2's card at +/- 1 % of the schematic's 82.7u is outside the 0.2 %
+        # allowance and fails; at +/- 0.12 % it is inside and is emitted at
+        # the schematic's l -- the tightened allowance is a real gate, and
+        # the committed 0.05 % residual has margin under it.
+        r2 = "rppd r=10759.4482768 L=82.743243U W=2U"
         self.assertEqual(self.pex.count(r2), 1)
-        for bad in ("L=60U", "L=100U"):
+        for bad in ("L=81.8U", "L=83.6U"):
             with self.subTest(bad), self.assertRaisesRegex(g.GenerationError, "bend allowance"):
-                g.generate(self.pex.replace(r2, f"rppd r=10390.9322034 {bad} W=2U"), self.design, cell="top")
+                g.generate(self.pex.replace(r2, f"rppd r=10759.4482768 {bad} W=2U"), self.design, cell="top")
+        for ok in ("L=82.6U", "L=82.8U"):
+            with self.subTest(ok):
+                self.assertEqual(
+                    g.verify(g.generate(self.pex.replace(r2, f"rppd r=10759.4482768 {ok} W=2U"), self.design, cell="top")),
+                    [],
+                )
+
+    def test_resistor_allowance_uses_the_lvs_denominator(self) -> None:
+        # `klt lvs` measures |a - b| / max(|a|, |b|). Against the committed
+        # R2 extraction (82.743243u) a schematic l of 82.578u is 0.19971 %
+        # that way and 0.20011 % relative to the schematic: LVS tolerates it,
+        # so the generator must accept it too; 82.577u is outside for both.
+        self.assertEqual(self.design.count("l=82.7u"), 1)
+        accepted = self.design.replace("l=82.7u", "l=82.578u")
+        body = g.generate(self.pex, accepted, cell="top")
+        self.assertIn("XR2 l=82.578u (extracted L=82.743243u)", body)
+        rejected = self.design.replace("l=82.7u", "l=82.577u")
+        with self.assertRaisesRegex(g.GenerationError, "bend allowance"):
+            g.generate(self.pex, rejected, cell="top")
+
+    def test_lvs_requests_declare_the_same_design_tolerance(self) -> None:
+        # The allowance above and the three SG13G2 LVS requests'
+        # options.parameter_tolerance are one statement -- an extracted
+        # folded resistor within this fraction of its schematic card is the
+        # same device -- so they must not drift apart (issue #947).
+        for cell in ("bandgap_core", "bandgap_startup", "bandgap_top"):
+            with self.subTest(cell):
+                request = json.loads(
+                    (g.REPO_ROOT / "layout" / cell / "lvs_request.json").read_text()
+                )
+                self.assertEqual(request["options"]["parameter_tolerance"], g.RES_BEND_ALLOWANCE)
 
     def test_resistor_is_matched_by_terminal_nets(self) -> None:
         # R2's card on a net no schematic XR joins to finds no match: the

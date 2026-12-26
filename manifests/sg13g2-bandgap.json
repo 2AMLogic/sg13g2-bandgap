@@ -50,8 +50,8 @@
       }
     ],
     "8": {
-      "file": "measurements/2026-12-25-characterization-report/envelope.json",
-      "content_hash": "sha256:91a6172ced0cd1b9fddd92df7dbccc541ac713172eaf3e81d6006ba4c3c0c03b"
+      "file": "measurements/2026-12-26-characterization-report/envelope.json",
+      "content_hash": "sha256:a2055a7ceb66948bb788a557b3ffc990429a0f0d6aef1a83bfa5ab2c7875bd0e"
     },
     "10": {
       "file": "manifests/evidence/hygiene.json",

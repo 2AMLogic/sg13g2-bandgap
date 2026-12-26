@@ -63,22 +63,23 @@ a permutation, not a read-off, and the output header says so with the count.
 
 Folded resistors
 ----------------
-The DR-0016 pin (klayout-tools 0.8.0) values a serpentine as a straight bar
-of area / W: its curated resistor classes carry no bend model
-(klayout-tools#9428, which landed after 0.8.0), so every folded resistor
-extracts shorter than the schematic's `l` by roughly its bend term. On the
-committed `bandgap_top` extraction R1 reads `L=34.55U` against `l=37.2u`
-(-7.1 %), R2 `79.9U` against `82.7u` (-3.4 %) and RPU `1407.86U` against
-`1411.3u` (-0.24 %), while a bend-aware build reads R2 at 82.74U. Keying
-these cards on (model, W, L) therefore refuses every fresh extraction of
-the #907 fold (issue #436; the ruling of 2026-12-22 took option A). They
-are keyed like the MOS legs instead -- (model, W, terminal nets), L not
-keyed -- and emitted at the schematic's `l`, the length the layout was
-drawn to and the length the PDK subcircuit values. The extracted `L` is
-still checked: a card whose `L` is further than `RES_BEND_ALLOWANCE` from
-the schematic's `l` fails generation, so a real length disagreement cannot
-hide behind the allowance. The ladder units are untouched -- they are
-named by tap topology and their straight 3.43 u segments extract exactly.
+Every folded resistor is drawn in the PDK's serpentine convention (#907) and
+sized to the PDK's compact model, while its schematic card states a rounded
+`l`. The DR-0018 pin (klayout-tools 0.10.9) carries the curated deck's bend
+model (klayout-tools#9428, absent from the 0.8.0 pin DR-0016 named, which
+valued a serpentine as a straight bar of area / W), so the extracted `L` now
+sits within 0.1 % of the schematic's `l`: on the committed `bandgap_top`
+extraction R1 reads `L=37.224595U` against `l=37.2u` (+0.07 %), R2
+`82.743243U` against `82.7u` (+0.05 %) and RPU `1410.032973U` against
+`1411.3u` (-0.09 %). The residual is the deck's generic bend term against
+the PDK model's own, and it is not exact, so these cards are keyed like the
+MOS legs -- (model, W, terminal nets), L not keyed -- and emitted at the
+schematic's `l`, the length the layout was drawn to and the length the PDK
+subcircuit values. The extracted `L` is still checked: a card whose `L` is
+further than `RES_BEND_ALLOWANCE` from the schematic's `l` fails generation,
+so a real length disagreement cannot hide behind the allowance. The ladder
+units are untouched -- they are named by tap topology and their straight
+3.43 u segments extract exactly.
 
 `bandgap_top` (issue #278's remaining half) is the second cell. It adds, on
 top of the same ladder/tap machinery:
@@ -163,16 +164,18 @@ HUB_RE = re.compile(r"^(?P<net>.+?)__t(?P<n>\d+)$", re.IGNORECASE)
 TAP_RE = re.compile(r"^t(\d{3})$")
 
 #: How far a folded resistor's extracted `L` may sit from the schematic's
-#: `l` and still be emitted at the schematic's length. The pinned deck has
-#: no bend model (klayout-tools#9428): it reads each serpentine shorter by
-#: about its bend term -- measured on the committed bandgap_top extraction
-#: at 7.1 % on R1, 3.4 % on R2 and 0.24 % on RPU -- so an exact (W, L) key
-#: refuses every fresh extraction of the #907 fold. 10 % is the next round
-#: number above the worst measured shortfall; anything further is a real
-#: disagreement between the drawn resistor and its schematic card and
-#: fails. Tighten when the DR-0016 pin moves to a release carrying #9428
-#: (a bend-aware build reads R2 within 0.05 %).
-RES_BEND_ALLOWANCE = 0.10
+#: `l` and still be emitted at the schematic's length. The bend-aware deck
+#: of the DR-0018 pin reads each serpentine within 0.1 % of its card --
+#: measured on the committed bandgap_top extraction at 0.07 % on R1, 0.05 %
+#: on R2 and 0.09 % on RPU -- but not exactly (its generic bend term is not
+#: the PDK model's own). 0.2 % is the next round number above the worst
+#: measured residual with margin; it is the same design tolerance the three
+#: SG13G2 `lvs_request.json` files declare as `options.parameter_tolerance`
+#: (test_gen_pex_netlist_body.py holds the two equal), and it is far inside
+#: the resistor's own process spread. Anything further is a real
+#: disagreement between the drawn resistor and its schematic card and fails.
+#: The fraction is `klt lvs`'s: |a - b| / max(|a|, |b|).
+RES_BEND_ALLOWANCE = 0.002
 
 _LEN_RE = re.compile(r"^([0-9.]+)(f|p|n|u|m|k|meg)$", re.IGNORECASE)
 #: SPICE length suffix -> micrometres. A suffix is required: a bare number is
@@ -588,7 +591,7 @@ def generate(
     # Standalone resistors, named from the design by (model, W, terminal
     # nets) -- the MOS legs' key, L not keyed -- and emitted at the
     # schematic's l once the extracted L is confirmed within the bend
-    # allowance (RES_BEND_ALLOWANCE: the pinned deck has no bend model).
+    # allowance (RES_BEND_ALLOWANCE: the deck's bend model is approximate).
     carried: list[str] = []
     for card in other_res:
         p = _params(card[4:])
@@ -600,10 +603,13 @@ def generate(
             )
         name, l_sch = res_inventory[key].pop(0)
         extracted, drawn = _len_um(p["l"]), _len_um(l_sch)
-        if abs(extracted - drawn) > RES_BEND_ALLOWANCE * drawn:
+        # `klt lvs`'s own relative difference (record 0018): over the larger
+        # magnitude, so LVS and this check accept the same length pairs.
+        delta = abs(extracted - drawn) / max(abs(extracted), abs(drawn))
+        if delta > RES_BEND_ALLOWANCE:
             raise GenerationError(
-                f"{name}: extracted L={p['l']} is {abs(extracted - drawn) / drawn:.1%} from the "
-                f"schematic l={l_sch}, beyond the {RES_BEND_ALLOWANCE:.0%} bend allowance ({card[0]})"
+                f"{name}: extracted L={p['l']} is {delta:.2%} from the "
+                f"schematic l={l_sch}, beyond the {RES_BEND_ALLOWANCE:.1%} bend allowance ({card[0]})"
             )
         if extracted != drawn:
             carried.append(f"{name} l={l_sch} (extracted L={p['l']})")
@@ -665,8 +671,8 @@ def generate(
         res_note = [
             (
                 f"* Folded resistors carry the schematic's l; each extracted L is within the"
-                f" {RES_BEND_ALLOWANCE:.0%} bend allowance (the pinned deck has no bend model,"
-                " klayout-tools#9428):"
+                f" {RES_BEND_ALLOWANCE:.1%} bend allowance (the deck's generic bend term is"
+                " not the PDK model's own, klayout-tools#9428):"
             ),
             "* " + ", ".join(sorted(carried)) + ".",
         ]

@@ -4,6 +4,13 @@
 - **Date**: 2026-11-17
 - **Decided by**: Loom Builder (agent), issue #558
 
+> **Pin superseded 2026-12-26 by record
+> [0018](0018-klt-evidence-standard-pin-bend-model.md)** (issue #947): the
+> evidence standard is now the exact PyPI release `klayout-tools==0.10.9`.
+> This record's procedure (throwaway environment, bump = re-mint every
+> affected report and re-grade in one PR) stands unchanged; only the pin and
+> the deck-scope consequence below moved. The text stays as written.
+
 ## Context
 
 The committed top-level evidence was minted under scattered klt builds:

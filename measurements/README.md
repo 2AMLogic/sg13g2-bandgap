@@ -190,8 +190,15 @@ searches, dominant-error-regime writeups) — see the repo README for scope.
 - `2026-12-25-characterization-report/` is written on the resized amplifier
   (#303) from the five #957 re-runs. PSRR @ DC fails at 8 of 45 points and the
   untrimmed yield is `insufficient_evidence`; benches not re-run are marked
-  stale.
-  [Current report](2026-12-25-characterization-report/README.md)
+  stale. The 26 December report supersedes it (kept untouched as history).
+
+- `2026-12-26-characterization-report/` carries the 25 December report's
+  figures and records unchanged, re-pinned to the tree the `klayout-tools`
+  0.10.9 evidence pin (#947, decision record 0018) re-minted every layout
+  report on. No simulation was re-run: the five current records are
+  schematic benches, and every post-layout record is disclosed stale because
+  it predates the re-minted extractions (#988).
+  [Current report](2026-12-26-characterization-report/README.md)
 
 - `2026-12-top-port-texts/` — issue #937: the before/after record for
   naming `sg13cmos5l_bandgap_top`'s three external ports on `Metal1.text`

@@ -1,5 +1,5 @@
 {
-  "schema_version": 4,
+  "schema_version": 8,
   "file": {
     "path": "layout/bandgap_startup/bandgap_startup.gds",
     "scope": "repo"
@@ -7,9 +7,12 @@
   "deck": "sg13g2",
   "top": "bandgap_startup",
   "dbu_um": 0.001,
-  "netlist_path": "bandgap_startup.pex.spice",
-  "netlist_sha256": "892cc05e5975381e5d2ef5e00a0164bc1dd3ed6c04570b8139aa07a000f3faf7",
-  "netlist_normalized_sha256": "37aa5775ec1869e34053d8bce28d2e0c8972d70e25cbe3afdc8d5a5dec785672",
+  "netlist_path": {
+    "path": "layout/bandgap_startup/bandgap_startup.pex.spice",
+    "scope": "repo"
+  },
+  "netlist_sha256": "6085810a6baff0da4f4c4e8bade8c080ac7d67b0256886836b97bf2c63b68ad6",
+  "netlist_normalized_sha256": "679cd2649d1e40b5318cd881a2ea70f69aaccd7ab072b5ec13387cdb769394d4",
   "status": "extracted",
   "device_count": 3,
   "net_count": 5,
@@ -26,11 +29,6 @@
       "shapes": 9
     },
     {
-      "layer": 63,
-      "datatype": 0,
-      "shapes": 3
-    },
-    {
       "layer": 128,
       "datatype": 1,
       "shapes": 1
@@ -41,6 +39,11 @@
       "layer": 28,
       "datatype": 0,
       "shapes": 63
+    },
+    {
+      "layer": 63,
+      "datatype": 0,
+      "shapes": 3
     },
     {
       "layer": 111,
@@ -62,7 +65,8 @@
     "cap_cmomf",
     "resistor",
     "dantenna",
-    "dpantenna"
+    "dpantenna",
+    "inductor"
   ],
   "devices": [
     {
@@ -112,11 +116,14 @@
         "w": "VSS"
       },
       "params": {
-        "r_ohm": 1999501.666667,
-        "l_um": 1411.3,
+        "r_ohm": 1997706.711712,
+        "l_um": 1410.032973,
         "w_um": 1.0,
-        "area_um2": 1411.3,
-        "perimeter_um": 2824.6
+        "area_um2": 1407.86,
+        "perimeter_um": 2817.72,
+        "b": 31,
+        "ps_um": 0.54,
+        "run_l_um": 42.535
       },
       "instance_path": []
     }
@@ -126,6 +133,7 @@
       "name": "DET",
       "pin": true,
       "device_count": 3,
+      "structural_id": null,
       "net_id": 4,
       "pin_index": 0,
       "label_positions_um": [
@@ -146,7 +154,7 @@
         },
         {
           "text": "DET",
-          "x_um": 44.272,
+          "x_um": 48.24,
           "y_um": 4.75
         }
       ]
@@ -155,6 +163,7 @@
       "name": "FB",
       "pin": true,
       "device_count": 1,
+      "structural_id": null,
       "net_id": 2,
       "pin_index": 1,
       "label_positions_um": [
@@ -169,6 +178,7 @@
       "name": "SNS1",
       "pin": true,
       "device_count": 1,
+      "structural_id": null,
       "net_id": 3,
       "pin_index": 2,
       "label_positions_um": [
@@ -183,6 +193,7 @@
       "name": "VDD",
       "pin": true,
       "device_count": 1,
+      "structural_id": null,
       "net_id": 5,
       "pin_index": 3,
       "label_positions_um": [
@@ -197,6 +208,7 @@
       "name": "VSS",
       "pin": true,
       "device_count": 5,
+      "structural_id": null,
       "net_id": 6,
       "pin_index": 4,
       "label_positions_um": [
@@ -224,7 +236,7 @@
     }
   ],
   "warnings": [
-    "3 layers (8/1, 63/0, 128/1) carrying 13 shapes are outside 'sg13g2' deck's connectivity graph -- this geometry is invisible to extraction, so a net routed only through it extracts as multiple disconnected nets instead of one, which will silently mismatch a downstream `klt lvs` reference netlist -- see ignored_layers[] for the full per-layer shape counts. See docs/cli/extract.md's 'ignored_layers' field documentation."
+    "2 layers (8/1, 128/1) carrying 10 shapes are outside 'sg13g2' deck's connectivity graph -- this geometry is invisible to extraction, so a net routed only through it extracts as multiple disconnected nets instead of one, which will silently mismatch a downstream `klt lvs` reference netlist -- see ignored_layers[] for the full per-layer shape counts. See docs/cli/extract.md's 'ignored_layers' field documentation."
   ],
   "black_box_regions": [],
   "abstracted_cells": [],
@@ -234,9 +246,17 @@
   "voltage_domain_warnings": [],
   "missing_flavour_markers": [],
   "unsupported_devices": [],
+  "resistor_bend_approximations": [],
   "unbiased_pmos_body_nets": [],
   "single_terminal_nets": [],
   "dead_metal": [],
+  "dead_metal_omitted": false,
+  "dead_metal_summary": {
+    "clusters": 0,
+    "shapes": 0,
+    "area_um2": 0.0,
+    "by_layer": []
+  },
   "matched_device_groups": [],
   "def_pin_promotion": null,
   "pin_renames": null,
@@ -244,42 +264,54 @@
   "declared_pins": null,
   "def_pins": null,
   "label_layers": null,
+  "device_models": null,
   "probes": [],
   "pdk": null,
   "provenance": {
-    "klt_version": "0.8.0",
-    "klayout_version": "0.30.13",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
+    "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
-      "content_hash": "sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15",
-      "released": true
+      "content_hash": "sha256:bcfa8067d9f73bdf8a5918df39d0209799a1b422e7191274f401bd5e8b01d208",
+      "released": true,
+      "options": {
+        "parasitic_corner": "nominal"
+      },
+      "options_explicit": {
+        "parasitic_corner": false
+      },
+      "options_hash": "sha256:a433e944a4ca6fd4ae89a3d0239b2c0eb35742dd4ccc3b013da947e9d8c0913d"
     },
     "input": {
-      "content_hash": "sha256:e8d576056a1685de8b437099cedf05a1259892e4cee144378cf9467270f84f7c",
+      "content_hash": "sha256:82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757",
       "role": "layout"
-    }
+    },
+    "klayout_version_mismatch": false
   },
   "parasitics": {
     "r_count": 10,
     "c_count": 4,
     "cc_count": 0,
     "l_count": 0,
-    "total_resistance_ohm": 32.9726,
-    "total_capacitance_ff": 8.109131,
+    "total_resistance_ohm": 34.4263,
+    "total_capacitance_ff": 8.46496,
     "total_coupling_capacitance_ff": 0.0,
     "total_inductance_nh": 0.0,
     "nets": [
       {
         "net": "DET",
         "net_id": 4,
-        "resistance_ohm": 20.5272,
-        "capacitance_ff": 5.253342,
+        "spice_name": "DET",
+        "resistance_ohm": 21.9809,
+        "capacitance_ff": 5.609171,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 20.5272,
-            "capacitance_ff": 5.253342
+            "resistance_ohm": 21.9809,
+            "capacitance_ff": 5.609171
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -292,19 +324,19 @@
             "device": "$1",
             "terminal": "D",
             "leg_net": "DET__t0",
-            "resistance_ohm": 7.2825
+            "resistance_ohm": 8.0299
           },
           {
             "device": "$2",
             "terminal": "G",
             "leg_net": "DET__t1",
-            "resistance_ohm": 4.6609
+            "resistance_ohm": 4.7165
           },
           {
             "device": "$3",
             "terminal": "B",
             "leg_net": "DET__t2",
-            "resistance_ohm": 8.5838
+            "resistance_ohm": 9.2345
           }
         ],
         "segments": [],
@@ -344,20 +376,36 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 5.253342,
-            "computed_ff": 5.253342,
+            "declared_ff": 5.609171,
+            "computed_ff": 5.609171,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
               "absolute_ff": 1e-06,
               "relative": 1e-09
             }
+          },
+          "poly_dominance": {
+            "status": "pass",
+            "cause": null,
+            "poly_resistance_ohm": 0.0,
+            "metal_resistance_ohm": 21.9809,
+            "poly_dead_end_ohm": null,
+            "gate_terminal_count": 1,
+            "non_gate_terminal_count": 2,
+            "non_gate_terminals": [
+              "$1.D",
+              "$3.B"
+            ],
+            "details_truncated": false,
+            "reason": null
           }
         }
       },
       {
         "net": "FB",
         "net_id": 2,
+        "spice_name": "FB",
         "resistance_ohm": 0.6286,
         "capacitance_ff": 0.21056,
         "by_layer": [
@@ -425,12 +473,27 @@
               "absolute_ff": 1e-06,
               "relative": 1e-09
             }
+          },
+          "poly_dominance": {
+            "status": "pass",
+            "cause": null,
+            "poly_resistance_ohm": 0.0,
+            "metal_resistance_ohm": 0.6286,
+            "poly_dead_end_ohm": null,
+            "gate_terminal_count": 0,
+            "non_gate_terminal_count": 1,
+            "non_gate_terminals": [
+              "$2.D"
+            ],
+            "details_truncated": false,
+            "reason": null
           }
         }
       },
       {
         "net": "VDD",
         "net_id": 5,
+        "spice_name": "VDD",
         "resistance_ohm": 0.308,
         "capacitance_ff": 0.174934,
         "by_layer": [
@@ -498,12 +561,27 @@
               "absolute_ff": 1e-06,
               "relative": 1e-09
             }
+          },
+          "poly_dominance": {
+            "status": "pass",
+            "cause": null,
+            "poly_resistance_ohm": 0.0,
+            "metal_resistance_ohm": 0.308,
+            "poly_dead_end_ohm": null,
+            "gate_terminal_count": 0,
+            "non_gate_terminal_count": 1,
+            "non_gate_terminals": [
+              "$3.A"
+            ],
+            "details_truncated": false,
+            "reason": null
           }
         }
       },
       {
         "net": "VSS",
         "net_id": 6,
+        "spice_name": "VSS",
         "resistance_ohm": 11.5088,
         "capacitance_ff": 2.470295,
         "by_layer": [
@@ -523,31 +601,31 @@
             "device": "$1",
             "terminal": "S",
             "leg_net": "VSS__t0",
-            "resistance_ohm": 2.2556
+            "resistance_ohm": 2.3155
           },
           {
             "device": "$2",
             "terminal": "S",
             "leg_net": "VSS__t1",
-            "resistance_ohm": 1.5348
+            "resistance_ohm": 1.4684
           },
           {
             "device": "$3",
             "terminal": "W",
             "leg_net": "VSS__t2",
-            "resistance_ohm": 3.9281
+            "resistance_ohm": 3.941
           },
           {
             "device": "$1",
             "terminal": "B",
             "leg_net": "VSS__t3",
-            "resistance_ohm": 2.2556
+            "resistance_ohm": 2.3155
           },
           {
             "device": "$2",
             "terminal": "B",
             "leg_net": "VSS__t4",
-            "resistance_ohm": 1.5348
+            "resistance_ohm": 1.4684
           }
         ],
         "segments": [],
@@ -595,6 +673,24 @@
               "absolute_ff": 1e-06,
               "relative": 1e-09
             }
+          },
+          "poly_dominance": {
+            "status": "pass",
+            "cause": null,
+            "poly_resistance_ohm": 0.0,
+            "metal_resistance_ohm": 11.5088,
+            "poly_dead_end_ohm": null,
+            "gate_terminal_count": 0,
+            "non_gate_terminal_count": 5,
+            "non_gate_terminals": [
+              "$1.S",
+              "$2.S",
+              "$3.W",
+              "$1.B",
+              "$2.B"
+            ],
+            "details_truncated": false,
+            "reason": null
           }
         }
       }
@@ -624,11 +720,13 @@
       "orphan_nodes": 0,
       "suspicious_resistors": 0,
       "short_candidates": 0,
-      "capacitance_mismatches": 0
+      "capacitance_mismatches": 0,
+      "poly_dominant_nets": 0
     },
     "metals_without_coefficient": [],
     "overlap_pairs_without_coefficient": [],
     "critical_nets": [],
+    "lateral_coupling": null,
     "parasitics_nets": [],
     "distributed_rc": false,
     "top_cell_only": false,
@@ -638,12 +736,14 @@
       "resistance": "single lumped series resistance per net, distributed as a star across that net's device terminals (issue #592) -- not a per-segment, distributed RC ladder, *unless* `--distributed-rc` names this net via `--critical-net` (issue #977, Epic #709 Phase 2b): then the net's terminals are ordered along their approximate physical spread and its total R/C is broken into a chain of per-segment resistors (segment length proportional to inter-terminal distance) with a ground capacitor at each terminal node (proportional to its adjacent segment length/2), instead of one star hub -- still an approximation (terminal position is a device-placement proxy, not true per-segment routing geometry), but a strictly finer-grained one than the single-hub star",
       "frequency": "quasi-static -- one frequency-independent R and C per net; no skin effect, no distributed transmission-line behavior"
     },
-    "model_revision": 2,
+    "model_revision": 4,
     "mom_crosscheck": null,
     "substrate_spreading": null,
     "mom_rlc_override": null
   },
   "spef_path": null,
+  "spef_content_hash": null,
+  "spef_sha256": null,
   "subcircuit": null,
   "metrics": {
     "extract__device__count": 3,
@@ -653,21 +753,26 @@
     "extract__capacitor__count": 4,
     "extract__coupling__capacitor__count": 0,
     "extract__inductor__count": 0,
-    "extract__resistance__ohm": 32.9726,
-    "extract__capacitance__ff": 8.109131,
+    "extract__resistance__ohm": 34.4263,
+    "extract__capacitance__ff": 8.46496,
     "extract__coupling__capacitance__ff": 0.0,
     "extract__inductance__nh": 0.0
   },
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "device_extraction": 0.028,
+      "l2n_extract_netlist": 0.0,
+      "parasitics_compute": 0.001,
+      "device_extraction": 0.029,
       "diagnostics": 0.0,
-      "netlist_write": 0.001,
+      "unsupported_devices": 0.0,
+      "unmodeled_marker_diagnostic": 0.0,
+      "parasitics_inject": 0.001,
+      "netlist_write": 0.0,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.148,
-    "unattributed_seconds": 0.119
+    "total_seconds": 0.054,
+    "unattributed_seconds": 0.021
   }
 }

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 8,
+  "summary": "Characterization of all specification rows at audited commit 79d888e8, on the resized amplifier, after the layout evidence pin moved to klayout-tools 0.10.9 (record 0018, #947); every figure is the 25 December report's, on the same records, and no simulation was re-run. PSRR @ DC fails at 8 of 45 points (worst 52.65 dB against >60 dB). Untrimmed yield is insufficient_evidence (6 of 7200 draws timed out at 125 C). Box-method TC, trim range and resolution and the trimmed line have no evidence on this amplifier. Item 8 passes for coverage of the specification and traceability to the cited records, not for circuit performance.",
+  "source": "README.md",
+  "provenance": {
+    "klt_version": "0.10.9",
+    "klayout_version": null,
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "content_hash": "sha256:a2055a7ceb66948bb788a557b3ffc990429a0f0d6aef1a83bfa5ab2c7875bd0e",
+      "path": "README.md"
+    }
+  }
+}

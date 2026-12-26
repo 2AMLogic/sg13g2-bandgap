@@ -1,22 +1,32 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "engine": "klayout",
   "layout": {
     "path": "layout/bandgap_top/bandgap_top.gds",
     "scope": "repo"
   },
-  "reference": "bandgap_top.lvs_reference.spice",
+  "reference": {
+    "path": "layout/bandgap_top/bandgap_top.lvs_reference.spice",
+    "scope": "repo"
+  },
   "top": "bandgap_top",
   "reference_top": ".TOP",
-  "parameter_tolerance": null,
+  "reference_conversion": {
+    "form": "plain-element",
+    "device_bulk": {
+      "rppd": "VSS",
+      "rhigh": "VSS"
+    }
+  },
+  "parameter_tolerance": 0.002,
   "options": {
     "combine_devices": false,
     "combine_devices_per_circuit": null,
-    "combine_devices_max_attempts": 5,
+    "combine_devices_max_attempts": 25,
     "flatten_layout": false,
     "flatten_reference": false,
     "netgen_setup": null,
-    "parameter_tolerance": null,
+    "parameter_tolerance": 0.002,
     "compare_parameters": {
       "rppd": [
         "R",
@@ -33,6 +43,7 @@
     "anchor_top_level_pins": null,
     "strict_top_level_pin_count": false,
     "compare_mos_flavour": false,
+    "ignore_mos_bulk": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -41,7 +52,8 @@
       "VPWR",
       "VSS"
     ],
-    "finfet_bulk": null
+    "finfet_bulk": null,
+    "normalize_stacks": false
   },
   "hints_applied": null,
   "constant_nets_applied": null,
@@ -54,6 +66,9 @@
     "instance_count": 0,
     "expected_nets": null,
     "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
     "findings": [],
     "finding_count": 0
   },
@@ -62,10 +77,71 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
+    "inspected_count": 17,
     "findings": [],
     "finding_count": 0
   },
+  "top_level_pin_anchoring": {
+    "enabled": false,
+    "anchored_pin_count": 0
+  },
   "device_parameter_coverage": [
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 6,
+      "reference_devices": 6,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
+    {
+      "class": "pfet",
+      "device_kind": "mos",
+      "layout_devices": 11,
+      "reference_devices": 11,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
     {
       "class": "rhigh",
       "device_kind": "resistor",
@@ -83,6 +159,18 @@
         },
         {
           "parameter": "P",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "BENDS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "BEND_SPACE",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "RUN_L",
           "reason": "secondary"
         }
       ]
@@ -105,21 +193,33 @@
         {
           "parameter": "P",
           "reason": "secondary"
+        },
+        {
+          "parameter": "BENDS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "BEND_SPACE",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "RUN_L",
+          "reason": "secondary"
         }
       ]
     }
   ],
+  "mismatches_omitted": false,
   "mismatch_count": 14,
-  "error_count": 10,
+  "error_count": 4,
   "category_counts": {
     "device.bulk_reconciled": 2,
     "device.geometry_not_compared": 2,
-    "device.property": 6,
+    "device.parameter_tolerated": 6,
     "device.unmatched": 3,
     "topology": 1
   },
   "category_error_counts": {
-    "device.property": 6,
     "device.unmatched": 3,
     "topology": 1
   },
@@ -127,18 +227,75 @@
     "nets": {
       "layout": 261,
       "reference": 261,
-      "matched": 252
+      "matched": 257
     },
     "devices": {
       "layout": 275,
       "reference": 278,
-      "matched": 272
+      "matched": 275
     },
     "pins": {
       "layout": 261,
       "reference": 0,
       "matched": 261
     }
+  },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [
+      "CB2",
+      "CB3",
+      "D1",
+      "D2",
+      "DET",
+      "FB,OUT",
+      "IN_N,SNS1",
+      "IN_P,SNS2",
+      "PN",
+      "T001,T003,T007,T015,T031,T063,T127,TN0",
+      "T002",
+      "T004",
+      "T005",
+      "T006",
+      "T008",
+      "T009",
+      "T010",
+      "T011",
+      "T012",
+      "T013"
+    ],
+    "layout_only_pins_count": 261,
+    "layout_only_pins_truncated": true,
+    "reference_only_pins": [],
+    "reference_only_pins_count": 0,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [
+    {
+      "layer": 8,
+      "datatype": 1,
+      "shapes": 584
+    },
+    {
+      "layer": 10,
+      "datatype": 1,
+      "shapes": 3
+    },
+    {
+      "layer": 33,
+      "datatype": 0,
+      "shapes": 10
+    },
+    {
+      "layer": 128,
+      "datatype": 1,
+      "shapes": 258
+    }
+  ],
+  "warnings": [],
+  "sg13g2_passive_pairing": {
+    "status": "insufficient_evidence",
+    "findings": []
   },
   "device_classes": [
     "nfet",
@@ -149,7 +306,8 @@
     "cap_cmomf",
     "resistor",
     "dantenna",
-    "dpantenna"
+    "dpantenna",
+    "inductor"
   ],
   "environment": {
     "engine": "klayout",
@@ -157,22 +315,31 @@
     "netgen_binary": null,
     "layout_sha256": "e8a21e54f176d8815b8370d11effd695e64fb3026d5d477b0aae6d5fb9489416",
     "reference_sha256": "13c07a9a4042470cab385d6add4762f8c9129ccb87484fb357819242302248ea",
+    "reference_netlist_closure": [
+      {
+        "path": "layout/bandgap_top/bandgap_top.lvs_reference.spice",
+        "scope": "repo",
+        "sha256": "13c07a9a4042470cab385d6add4762f8c9129ccb87484fb357819242302248ea"
+      }
+    ],
     "extracted_netlist": null
   },
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
-      "content_hash": "sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15",
+      "content_hash": "sha256:bcfa8067d9f73bdf8a5918df39d0209799a1b422e7191274f401bd5e8b01d208",
       "released": true
     },
     "input": {
       "content_hash": "sha256:e8a21e54f176d8815b8370d11effd695e64fb3026d5d477b0aae6d5fb9489416",
       "role": "layout"
     },
-    "klayout_version_mismatch": true
+    "klayout_version_mismatch": false
   },
   "mismatches": [
     {
@@ -240,7 +407,7 @@
     {
       "category": "device.geometry_not_compared",
       "severity": "warning",
-      "description": "device class 'rhigh' is a resistor class, whose ['A', 'P'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R', 'L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
+      "description": "device class 'rhigh' is a resistor class, whose ['A', 'BENDS', 'BEND_SPACE', 'P', 'RUN_L'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R', 'L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
       "side": "both",
       "net": null,
       "device": {
@@ -258,7 +425,10 @@
         ],
         "not_compared_parameters": [
           "A",
-          "P"
+          "BENDS",
+          "BEND_SPACE",
+          "P",
+          "RUN_L"
         ],
         "layout_devices": 1,
         "reference_devices": 1
@@ -270,7 +440,7 @@
     {
       "category": "device.geometry_not_compared",
       "severity": "warning",
-      "description": "device class 'rppd' is a resistor class, whose ['A', 'P'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R', 'L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
+      "description": "device class 'rppd' is a resistor class, whose ['A', 'BENDS', 'BEND_SPACE', 'P', 'RUN_L'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R', 'L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
       "side": "both",
       "net": null,
       "device": {
@@ -288,7 +458,10 @@
         ],
         "not_compared_parameters": [
           "A",
-          "P"
+          "BENDS",
+          "BEND_SPACE",
+          "P",
+          "RUN_L"
         ],
         "layout_devices": 257,
         "reference_devices": 257
@@ -298,9 +471,9 @@
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'r' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'r' differs by 0.05209%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -310,18 +483,21 @@
       },
       "property": {
         "name": "r",
-        "layout": 10390.932203389832,
+        "layout": 10759.448276791249,
         "reference": 10753.84347
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0005209195348184107,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'l_um' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'l_um' differs by 0.05226%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -331,18 +507,21 @@
       },
       "property": {
         "name": "l_um",
-        "layout": 79.9,
+        "layout": 82.74324324324324,
         "reference": 82.7
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0005226196308998374,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'r' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'r' differs by 0.06559%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -352,18 +531,21 @@
       },
       "property": {
         "name": "r",
-        "layout": 4513.065802592224,
+        "layout": 4859.723127913557,
         "reference": 4856.5353939999995
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.000655949697061398,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'l_um' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'l_um' differs by 0.06607%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -373,18 +555,21 @@
       },
       "property": {
         "name": "l_um",
-        "layout": 34.550000000000004,
+        "layout": 37.22459459459459,
         "reference": 37.2
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0006607081920553817,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'r' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'r' differs by 0.08977%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -394,18 +579,21 @@
       },
       "property": {
         "name": "r",
-        "layout": 1994628.3333333335,
+        "layout": 1997706.711711712,
         "reference": 1999501.666667
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0008977011548482549,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'l_um' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'l_um' differs by 0.08978%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -415,10 +603,13 @@
       },
       "property": {
         "name": "l_um",
-        "layout": 1407.8600000000001,
+        "layout": 1410.032972972973,
         "reference": 1411.3000000000002
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0008977729944215244,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
@@ -495,1262 +686,5913 @@
   "net_correspondence": [
     {
       "layout": "D1",
+      "layout_id": 0,
+      "layout_structural_id": "$1.d,$1.g,$3.g,$7.s",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -20.8,
+          "bottom": -2.0,
+          "right": 20.1,
+          "top": 2.0
+        }
+      },
       "reference": "D1",
+      "reference_id": 257,
+      "reference_structural_id": "X2_MN1.d,X2_MN1.g,X2_MN3.g,X2_MP1.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "D2",
+      "layout_id": 1,
+      "layout_structural_id": "$2.d,$2.g,$4.g,$8.s",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 21.2,
+          "bottom": -2.0,
+          "right": 62.1,
+          "top": 2.0
+        }
+      },
       "reference": "D2",
+      "reference_id": 258,
+      "reference_structural_id": "X2_MN2.d,X2_MN2.g,X2_MN4.g,X2_MP2.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "DET",
+      "layout_id": 18,
+      "layout_structural_id": "$275.b,$5.d,$6.g",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 226.2,
+          "bottom": 52.75,
+          "right": 229.1,
+          "top": 53.25
+        }
+      },
+      "reference": "DET",
+      "reference_id": 260,
+      "reference_structural_id": "X3_MKFB.g,X3_MSENSE.d,X3_RPU.b",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "FB|OUT",
+      "layout_id": 2,
+      "layout_structural_id": "$11.s,$12.g,$13.g,$14.g,$15.g,$16.g,$17.g,$3.d,$6.d,$9.g",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -5.8,
+          "bottom": 74.5,
+          "right": 40.4,
+          "top": 75.5
+        }
+      },
       "reference": "FB|OUT",
+      "reference_id": 1,
+      "reference_structural_id": "X1_M1.g,X1_M2A.g,X1_M2B.g,X1_M3A.g,X1_M3B.g,X1_M3C.g,X2_MN3.d,X2_MP4.d,X2_MTAIL.g,X3_MKFB.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "IN_P|SNS2",
+      "layout_id": 83,
+      "layout_structural_id": "$13.s,$137.a,$14.s,$7.g",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -10.8,
+          "bottom": 29.5,
+          "right": 10.1,
+          "top": 30.5
+        }
+      },
+      "reference": "IN_P|SNS2",
+      "reference_id": 4,
+      "reference_structural_id": "X1_M2A.d,X1_M2B.d,X1_R2.a,X2_MP1.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "PN",
+      "layout_id": 3,
+      "layout_structural_id": "$10.g,$10.s,$11.g,$4.d",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 104.2,
+          "bottom": 29.5,
+          "right": 145.1,
+          "top": 30.5
+        }
+      },
       "reference": "PN",
+      "reference_id": 259,
+      "reference_structural_id": "X2_MN4.d,X2_MP3.d,X2_MP3.g,X2_MP4.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "T001|T003|T007|T015|T031|T063|T127|TN0",
+      "layout_id": 17,
+      "layout_structural_id": "$120.b,$128.b,$138.b,$139.a,$147.a,$18.a,$18.b,$20.b,$258.b,$259.b,$35.a,$37.a,$52.b,$56.b,$69.a,$73.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 113.5,
+          "bottom": 90.39,
+          "right": 115.7,
+          "top": 90.79
+        }
+      },
+      "reference": "T001|T003|T007|T015|T031|T063|T127|TN0",
+      "reference_id": 7,
+      "reference_structural_id": "U1.a,U1.b,U127.b,U128.a,U15.b,U16.a,U2.a,U3.b,U31.b,U32.a,U4.a,U63.b,U64.a,U7.b,U8.a,X1_R1.b",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T002",
+      "layout_id": 34,
+      "layout_structural_id": "$35.b,$52.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 61.06,
+          "right": 142.1,
+          "top": 61.46
+        }
+      },
       "reference": "T002",
+      "reference_id": 8,
+      "reference_structural_id": "U2.b,U3.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T004",
+      "layout_id": 66,
+      "layout_structural_id": "$69.b,$86.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 70.32,
+          "right": 142.1,
+          "top": 70.72
+        }
+      },
       "reference": "T004",
+      "reference_id": 9,
+      "reference_structural_id": "U4.b,U5.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T005",
+      "layout_id": 85,
+      "layout_structural_id": "$103.a,$86.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 74.95,
+          "right": 142.1,
+          "top": 75.35
+        }
+      },
       "reference": "T005",
+      "reference_id": 10,
+      "reference_structural_id": "U5.b,U6.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T006",
+      "layout_id": 102,
+      "layout_structural_id": "$103.b,$120.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 79.58,
+          "right": 142.1,
+          "top": 79.98
+        }
+      },
       "reference": "T006",
+      "reference_id": 11,
+      "reference_structural_id": "U6.b,U7.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T008",
+      "layout_id": 134,
+      "layout_structural_id": "$139.b,$156.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 88.84,
+          "right": 142.1,
+          "top": 89.24
+        }
+      },
       "reference": "T008",
+      "reference_id": 12,
+      "reference_structural_id": "U8.b,U9.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T009",
+      "layout_id": 151,
+      "layout_structural_id": "$156.b,$173.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 93.47,
+          "right": 142.1,
+          "top": 93.87
+        }
+      },
       "reference": "T009",
+      "reference_id": 13,
+      "reference_structural_id": "U10.a,U9.b",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T010",
+      "layout_id": 168,
+      "layout_structural_id": "$173.b,$190.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 98.1,
+          "right": 142.1,
+          "top": 98.5
+        }
+      },
       "reference": "T010",
+      "reference_id": 14,
+      "reference_structural_id": "U10.b,U11.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T011",
+      "layout_id": 185,
+      "layout_structural_id": "$190.b,$207.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 102.73,
+          "right": 142.1,
+          "top": 103.13
+        }
+      },
       "reference": "T011",
+      "reference_id": 15,
+      "reference_structural_id": "U11.b,U12.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T012",
+      "layout_id": 202,
+      "layout_structural_id": "$207.b,$224.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 107.36,
+          "right": 142.1,
+          "top": 107.76
+        }
+      },
       "reference": "T012",
+      "reference_id": 16,
+      "reference_structural_id": "U12.b,U13.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T013",
+      "layout_id": 219,
+      "layout_structural_id": "$224.b,$241.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 111.99,
+          "right": 142.1,
+          "top": 112.39
+        }
+      },
       "reference": "T013",
+      "reference_id": 17,
+      "reference_structural_id": "U13.b,U14.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T014",
+      "layout_id": 236,
+      "layout_structural_id": "$241.b,$258.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 139.9,
+          "bottom": 116.62,
+          "right": 142.1,
+          "top": 117.02
+        }
+      },
       "reference": "T014",
+      "reference_id": 18,
+      "reference_structural_id": "U14.b,U15.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T016",
+      "layout_id": 237,
+      "layout_structural_id": "$242.b,$259.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 116.62,
+          "right": 144.8,
+          "top": 117.02
+        }
+      },
       "reference": "T016",
+      "reference_id": 19,
+      "reference_structural_id": "U16.b,U17.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T017",
+      "layout_id": 220,
+      "layout_structural_id": "$225.b,$242.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 111.99,
+          "right": 144.8,
+          "top": 112.39
+        }
+      },
       "reference": "T017",
+      "reference_id": 20,
+      "reference_structural_id": "U17.b,U18.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T018",
+      "layout_id": 203,
+      "layout_structural_id": "$208.b,$225.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 107.36,
+          "right": 144.8,
+          "top": 107.76
+        }
+      },
       "reference": "T018",
+      "reference_id": 21,
+      "reference_structural_id": "U18.b,U19.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T019",
+      "layout_id": 186,
+      "layout_structural_id": "$191.b,$208.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 102.73,
+          "right": 144.8,
+          "top": 103.13
+        }
+      },
       "reference": "T019",
+      "reference_id": 22,
+      "reference_structural_id": "U19.b,U20.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T020",
+      "layout_id": 169,
+      "layout_structural_id": "$174.b,$191.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 98.1,
+          "right": 144.8,
+          "top": 98.5
+        }
+      },
       "reference": "T020",
+      "reference_id": 23,
+      "reference_structural_id": "U20.b,U21.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T021",
+      "layout_id": 152,
+      "layout_structural_id": "$157.b,$174.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 93.47,
+          "right": 144.8,
+          "top": 93.87
+        }
+      },
       "reference": "T021",
+      "reference_id": 24,
+      "reference_structural_id": "U21.b,U22.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T022",
+      "layout_id": 135,
+      "layout_structural_id": "$140.b,$157.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 88.84,
+          "right": 144.8,
+          "top": 89.24
+        }
+      },
       "reference": "T022",
+      "reference_id": 25,
+      "reference_structural_id": "U22.b,U23.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T023",
+      "layout_id": 119,
+      "layout_structural_id": "$121.b,$140.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 84.21,
+          "right": 144.8,
+          "top": 84.61
+        }
+      },
       "reference": "T023",
+      "reference_id": 26,
+      "reference_structural_id": "U23.b,U24.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T024",
+      "layout_id": 103,
+      "layout_structural_id": "$104.b,$121.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 79.58,
+          "right": 144.8,
+          "top": 79.98
+        }
+      },
       "reference": "T024",
+      "reference_id": 27,
+      "reference_structural_id": "U24.b,U25.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T025",
+      "layout_id": 86,
+      "layout_structural_id": "$104.a,$87.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 74.95,
+          "right": 144.8,
+          "top": 75.35
+        }
+      },
       "reference": "T025",
+      "reference_id": 28,
+      "reference_structural_id": "U25.b,U26.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T026",
+      "layout_id": 67,
+      "layout_structural_id": "$70.b,$87.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 70.32,
+          "right": 144.8,
+          "top": 70.72
+        }
+      },
       "reference": "T026",
+      "reference_id": 29,
+      "reference_structural_id": "U26.b,U27.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T027",
+      "layout_id": 51,
+      "layout_structural_id": "$53.b,$70.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 65.69,
+          "right": 144.8,
+          "top": 66.09
+        }
+      },
       "reference": "T027",
+      "reference_id": 30,
+      "reference_structural_id": "U27.b,U28.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T028",
+      "layout_id": 35,
+      "layout_structural_id": "$36.b,$53.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 61.06,
+          "right": 144.8,
+          "top": 61.46
+        }
+      },
       "reference": "T028",
+      "reference_id": 31,
+      "reference_structural_id": "U28.b,U29.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T029",
+      "layout_id": 19,
+      "layout_structural_id": "$19.b,$36.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 56.43,
+          "right": 144.8,
+          "top": 56.83
+        }
+      },
       "reference": "T029",
+      "reference_id": 32,
+      "reference_structural_id": "U29.b,U30.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T030",
+      "layout_id": 9,
+      "layout_structural_id": "$19.a,$20.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 142.6,
+          "bottom": 52.6,
+          "right": 144.8,
+          "top": 53.0
+        }
+      },
       "reference": "T030",
+      "reference_id": 33,
+      "reference_structural_id": "U30.b,U31.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T032",
+      "layout_id": 36,
+      "layout_structural_id": "$37.b,$54.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 61.06,
+          "right": 147.5,
+          "top": 61.46
+        }
+      },
       "reference": "T032",
+      "reference_id": 34,
+      "reference_structural_id": "U32.b,U33.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T033",
+      "layout_id": 52,
+      "layout_structural_id": "$54.b,$71.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 65.69,
+          "right": 147.5,
+          "top": 66.09
+        }
+      },
       "reference": "T033",
+      "reference_id": 35,
+      "reference_structural_id": "U33.b,U34.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T034",
+      "layout_id": 68,
+      "layout_structural_id": "$71.b,$88.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 70.32,
+          "right": 147.5,
+          "top": 70.72
+        }
+      },
       "reference": "T034",
+      "reference_id": 36,
+      "reference_structural_id": "U34.b,U35.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T035",
+      "layout_id": 87,
+      "layout_structural_id": "$105.a,$88.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 74.95,
+          "right": 147.5,
+          "top": 75.35
+        }
+      },
       "reference": "T035",
+      "reference_id": 37,
+      "reference_structural_id": "U35.b,U36.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T036",
+      "layout_id": 104,
+      "layout_structural_id": "$105.b,$122.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 79.58,
+          "right": 147.5,
+          "top": 79.98
+        }
+      },
       "reference": "T036",
+      "reference_id": 38,
+      "reference_structural_id": "U36.b,U37.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T037",
+      "layout_id": 120,
+      "layout_structural_id": "$122.b,$141.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 84.21,
+          "right": 147.5,
+          "top": 84.61
+        }
+      },
       "reference": "T037",
+      "reference_id": 39,
+      "reference_structural_id": "U37.b,U38.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T038",
+      "layout_id": 136,
+      "layout_structural_id": "$141.b,$158.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 88.84,
+          "right": 147.5,
+          "top": 89.24
+        }
+      },
       "reference": "T038",
+      "reference_id": 40,
+      "reference_structural_id": "U38.b,U39.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T039",
+      "layout_id": 153,
+      "layout_structural_id": "$158.b,$175.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 93.47,
+          "right": 147.5,
+          "top": 93.87
+        }
+      },
       "reference": "T039",
+      "reference_id": 41,
+      "reference_structural_id": "U39.b,U40.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T040",
+      "layout_id": 170,
+      "layout_structural_id": "$175.b,$192.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 98.1,
+          "right": 147.5,
+          "top": 98.5
+        }
+      },
       "reference": "T040",
+      "reference_id": 42,
+      "reference_structural_id": "U40.b,U41.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T041",
+      "layout_id": 187,
+      "layout_structural_id": "$192.b,$209.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 102.73,
+          "right": 147.5,
+          "top": 103.13
+        }
+      },
       "reference": "T041",
+      "reference_id": 43,
+      "reference_structural_id": "U41.b,U42.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T042",
+      "layout_id": 204,
+      "layout_structural_id": "$209.b,$226.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 107.36,
+          "right": 147.5,
+          "top": 107.76
+        }
+      },
       "reference": "T042",
+      "reference_id": 44,
+      "reference_structural_id": "U42.b,U43.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T043",
+      "layout_id": 221,
+      "layout_structural_id": "$226.b,$243.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 111.99,
+          "right": 147.5,
+          "top": 112.39
+        }
+      },
       "reference": "T043",
+      "reference_id": 45,
+      "reference_structural_id": "U43.b,U44.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T044",
+      "layout_id": 238,
+      "layout_structural_id": "$243.b,$260.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 116.62,
+          "right": 147.5,
+          "top": 117.02
+        }
+      },
       "reference": "T044",
+      "reference_id": 46,
+      "reference_structural_id": "U44.b,U45.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T045",
+      "layout_id": 253,
+      "layout_structural_id": "$260.b,$261.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 145.3,
+          "bottom": 121.25,
+          "right": 147.5,
+          "top": 121.65
+        }
+      },
       "reference": "T045",
+      "reference_id": 47,
+      "reference_structural_id": "U45.b,U46.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T046",
+      "layout_id": 239,
+      "layout_structural_id": "$244.b,$261.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 116.62,
+          "right": 150.2,
+          "top": 117.02
+        }
+      },
       "reference": "T046",
+      "reference_id": 48,
+      "reference_structural_id": "U46.b,U47.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T047",
+      "layout_id": 222,
+      "layout_structural_id": "$227.b,$244.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 111.99,
+          "right": 150.2,
+          "top": 112.39
+        }
+      },
       "reference": "T047",
+      "reference_id": 49,
+      "reference_structural_id": "U47.b,U48.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T048",
+      "layout_id": 205,
+      "layout_structural_id": "$210.b,$227.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 107.36,
+          "right": 150.2,
+          "top": 107.76
+        }
+      },
       "reference": "T048",
+      "reference_id": 50,
+      "reference_structural_id": "U48.b,U49.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T049",
+      "layout_id": 188,
+      "layout_structural_id": "$193.b,$210.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 102.73,
+          "right": 150.2,
+          "top": 103.13
+        }
+      },
       "reference": "T049",
+      "reference_id": 51,
+      "reference_structural_id": "U49.b,U50.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T050",
+      "layout_id": 171,
+      "layout_structural_id": "$176.b,$193.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 98.1,
+          "right": 150.2,
+          "top": 98.5
+        }
+      },
       "reference": "T050",
+      "reference_id": 52,
+      "reference_structural_id": "U50.b,U51.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T051",
+      "layout_id": 154,
+      "layout_structural_id": "$159.b,$176.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 93.47,
+          "right": 150.2,
+          "top": 93.87
+        }
+      },
       "reference": "T051",
+      "reference_id": 53,
+      "reference_structural_id": "U51.b,U52.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T052",
+      "layout_id": 137,
+      "layout_structural_id": "$142.b,$159.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 88.84,
+          "right": 150.2,
+          "top": 89.24
+        }
+      },
       "reference": "T052",
+      "reference_id": 54,
+      "reference_structural_id": "U52.b,U53.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T053",
+      "layout_id": 121,
+      "layout_structural_id": "$123.b,$142.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 84.21,
+          "right": 150.2,
+          "top": 84.61
+        }
+      },
       "reference": "T053",
+      "reference_id": 55,
+      "reference_structural_id": "U53.b,U54.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T054",
+      "layout_id": 105,
+      "layout_structural_id": "$106.b,$123.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 79.58,
+          "right": 150.2,
+          "top": 79.98
+        }
+      },
       "reference": "T054",
+      "reference_id": 56,
+      "reference_structural_id": "U54.b,U55.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T055",
+      "layout_id": 88,
+      "layout_structural_id": "$106.a,$89.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 74.95,
+          "right": 150.2,
+          "top": 75.35
+        }
+      },
       "reference": "T055",
+      "reference_id": 57,
+      "reference_structural_id": "U55.b,U56.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T056",
+      "layout_id": 69,
+      "layout_structural_id": "$72.b,$89.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 70.32,
+          "right": 150.2,
+          "top": 70.72
+        }
+      },
       "reference": "T056",
+      "reference_id": 58,
+      "reference_structural_id": "U56.b,U57.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T057",
+      "layout_id": 53,
+      "layout_structural_id": "$55.b,$72.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 65.69,
+          "right": 150.2,
+          "top": 66.09
+        }
+      },
       "reference": "T057",
+      "reference_id": 59,
+      "reference_structural_id": "U57.b,U58.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T058",
+      "layout_id": 37,
+      "layout_structural_id": "$38.b,$55.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 61.06,
+          "right": 150.2,
+          "top": 61.46
+        }
+      },
       "reference": "T058",
+      "reference_id": 60,
+      "reference_structural_id": "U58.b,U59.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T059",
+      "layout_id": 20,
+      "layout_structural_id": "$21.b,$38.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 56.43,
+          "right": 150.2,
+          "top": 56.83
+        }
+      },
       "reference": "T059",
+      "reference_id": 61,
+      "reference_structural_id": "U59.b,U60.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T060",
+      "layout_id": 10,
+      "layout_structural_id": "$21.a,$22.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 148.0,
+          "bottom": 52.6,
+          "right": 150.2,
+          "top": 53.0
+        }
+      },
       "reference": "T060",
+      "reference_id": 62,
+      "reference_structural_id": "U60.b,U61.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T061",
+      "layout_id": 21,
+      "layout_structural_id": "$22.b,$39.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 56.43,
+          "right": 152.9,
+          "top": 56.83
+        }
+      },
       "reference": "T061",
+      "reference_id": 63,
+      "reference_structural_id": "U61.b,U62.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T062",
+      "layout_id": 38,
+      "layout_structural_id": "$39.b,$56.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 61.06,
+          "right": 152.9,
+          "top": 61.46
+        }
+      },
       "reference": "T062",
+      "reference_id": 64,
+      "reference_structural_id": "U62.b,U63.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T064",
+      "layout_id": 70,
+      "layout_structural_id": "$73.b,$90.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 70.32,
+          "right": 152.9,
+          "top": 70.72
+        }
+      },
       "reference": "T064",
+      "reference_id": 65,
+      "reference_structural_id": "U64.b,U65.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T065",
+      "layout_id": 89,
+      "layout_structural_id": "$107.a,$90.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 74.95,
+          "right": 152.9,
+          "top": 75.35
+        }
+      },
       "reference": "T065",
+      "reference_id": 66,
+      "reference_structural_id": "U65.b,U66.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T066",
+      "layout_id": 106,
+      "layout_structural_id": "$107.b,$124.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 79.58,
+          "right": 152.9,
+          "top": 79.98
+        }
+      },
       "reference": "T066",
+      "reference_id": 67,
+      "reference_structural_id": "U66.b,U67.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T067",
+      "layout_id": 122,
+      "layout_structural_id": "$124.b,$143.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 84.21,
+          "right": 152.9,
+          "top": 84.61
+        }
+      },
       "reference": "T067",
+      "reference_id": 68,
+      "reference_structural_id": "U67.b,U68.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T068",
+      "layout_id": 138,
+      "layout_structural_id": "$143.b,$160.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 88.84,
+          "right": 152.9,
+          "top": 89.24
+        }
+      },
       "reference": "T068",
+      "reference_id": 69,
+      "reference_structural_id": "U68.b,U69.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T069",
+      "layout_id": 155,
+      "layout_structural_id": "$160.b,$177.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 93.47,
+          "right": 152.9,
+          "top": 93.87
+        }
+      },
       "reference": "T069",
+      "reference_id": 70,
+      "reference_structural_id": "U69.b,U70.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T070",
+      "layout_id": 172,
+      "layout_structural_id": "$177.b,$194.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 98.1,
+          "right": 152.9,
+          "top": 98.5
+        }
+      },
       "reference": "T070",
+      "reference_id": 71,
+      "reference_structural_id": "U70.b,U71.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T071",
+      "layout_id": 189,
+      "layout_structural_id": "$194.b,$211.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 102.73,
+          "right": 152.9,
+          "top": 103.13
+        }
+      },
       "reference": "T071",
+      "reference_id": 72,
+      "reference_structural_id": "U71.b,U72.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T072",
+      "layout_id": 206,
+      "layout_structural_id": "$211.b,$228.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 107.36,
+          "right": 152.9,
+          "top": 107.76
+        }
+      },
       "reference": "T072",
+      "reference_id": 73,
+      "reference_structural_id": "U72.b,U73.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T073",
+      "layout_id": 223,
+      "layout_structural_id": "$228.b,$245.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 111.99,
+          "right": 152.9,
+          "top": 112.39
+        }
+      },
       "reference": "T073",
+      "reference_id": 74,
+      "reference_structural_id": "U73.b,U74.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T074",
+      "layout_id": 240,
+      "layout_structural_id": "$245.b,$262.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 116.62,
+          "right": 152.9,
+          "top": 117.02
+        }
+      },
       "reference": "T074",
+      "reference_id": 75,
+      "reference_structural_id": "U74.b,U75.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T075",
+      "layout_id": 254,
+      "layout_structural_id": "$262.b,$263.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 150.7,
+          "bottom": 121.25,
+          "right": 152.9,
+          "top": 121.65
+        }
+      },
       "reference": "T075",
+      "reference_id": 76,
+      "reference_structural_id": "U75.b,U76.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T076",
+      "layout_id": 241,
+      "layout_structural_id": "$246.b,$263.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 116.62,
+          "right": 155.6,
+          "top": 117.02
+        }
+      },
       "reference": "T076",
+      "reference_id": 77,
+      "reference_structural_id": "U76.b,U77.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T077",
+      "layout_id": 224,
+      "layout_structural_id": "$229.b,$246.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 111.99,
+          "right": 155.6,
+          "top": 112.39
+        }
+      },
       "reference": "T077",
+      "reference_id": 78,
+      "reference_structural_id": "U77.b,U78.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T078",
+      "layout_id": 207,
+      "layout_structural_id": "$212.b,$229.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 107.36,
+          "right": 155.6,
+          "top": 107.76
+        }
+      },
       "reference": "T078",
+      "reference_id": 79,
+      "reference_structural_id": "U78.b,U79.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T079",
+      "layout_id": 190,
+      "layout_structural_id": "$195.b,$212.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 102.73,
+          "right": 155.6,
+          "top": 103.13
+        }
+      },
       "reference": "T079",
+      "reference_id": 80,
+      "reference_structural_id": "U79.b,U80.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T080",
+      "layout_id": 173,
+      "layout_structural_id": "$178.b,$195.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 98.1,
+          "right": 155.6,
+          "top": 98.5
+        }
+      },
       "reference": "T080",
+      "reference_id": 81,
+      "reference_structural_id": "U80.b,U81.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T081",
+      "layout_id": 156,
+      "layout_structural_id": "$161.b,$178.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 93.47,
+          "right": 155.6,
+          "top": 93.87
+        }
+      },
       "reference": "T081",
+      "reference_id": 82,
+      "reference_structural_id": "U81.b,U82.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T082",
+      "layout_id": 139,
+      "layout_structural_id": "$144.b,$161.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 88.84,
+          "right": 155.6,
+          "top": 89.24
+        }
+      },
       "reference": "T082",
+      "reference_id": 83,
+      "reference_structural_id": "U82.b,U83.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T083",
+      "layout_id": 123,
+      "layout_structural_id": "$125.b,$144.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 84.21,
+          "right": 155.6,
+          "top": 84.61
+        }
+      },
       "reference": "T083",
+      "reference_id": 84,
+      "reference_structural_id": "U83.b,U84.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T084",
+      "layout_id": 107,
+      "layout_structural_id": "$108.b,$125.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 79.58,
+          "right": 155.6,
+          "top": 79.98
+        }
+      },
       "reference": "T084",
+      "reference_id": 85,
+      "reference_structural_id": "U84.b,U85.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T085",
+      "layout_id": 90,
+      "layout_structural_id": "$108.a,$91.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 74.95,
+          "right": 155.6,
+          "top": 75.35
+        }
+      },
       "reference": "T085",
+      "reference_id": 86,
+      "reference_structural_id": "U85.b,U86.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T086",
+      "layout_id": 71,
+      "layout_structural_id": "$74.b,$91.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 70.32,
+          "right": 155.6,
+          "top": 70.72
+        }
+      },
       "reference": "T086",
+      "reference_id": 87,
+      "reference_structural_id": "U86.b,U87.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T087",
+      "layout_id": 54,
+      "layout_structural_id": "$57.b,$74.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 65.69,
+          "right": 155.6,
+          "top": 66.09
+        }
+      },
       "reference": "T087",
+      "reference_id": 88,
+      "reference_structural_id": "U87.b,U88.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T088",
+      "layout_id": 39,
+      "layout_structural_id": "$40.b,$57.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 61.06,
+          "right": 155.6,
+          "top": 61.46
+        }
+      },
       "reference": "T088",
+      "reference_id": 89,
+      "reference_structural_id": "U88.b,U89.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T089",
+      "layout_id": 22,
+      "layout_structural_id": "$23.b,$40.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 56.43,
+          "right": 155.6,
+          "top": 56.83
+        }
+      },
       "reference": "T089",
+      "reference_id": 90,
+      "reference_structural_id": "U89.b,U90.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T090",
+      "layout_id": 11,
+      "layout_structural_id": "$23.a,$24.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 153.4,
+          "bottom": 52.6,
+          "right": 155.6,
+          "top": 53.0
+        }
+      },
       "reference": "T090",
+      "reference_id": 91,
+      "reference_structural_id": "U90.b,U91.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T091",
+      "layout_id": 23,
+      "layout_structural_id": "$24.b,$41.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 56.43,
+          "right": 158.3,
+          "top": 56.83
+        }
+      },
       "reference": "T091",
+      "reference_id": 92,
+      "reference_structural_id": "U91.b,U92.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T092",
+      "layout_id": 40,
+      "layout_structural_id": "$41.b,$58.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 61.06,
+          "right": 158.3,
+          "top": 61.46
+        }
+      },
       "reference": "T092",
+      "reference_id": 93,
+      "reference_structural_id": "U92.b,U93.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T093",
+      "layout_id": 55,
+      "layout_structural_id": "$58.b,$75.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 65.69,
+          "right": 158.3,
+          "top": 66.09
+        }
+      },
       "reference": "T093",
+      "reference_id": 94,
+      "reference_structural_id": "U93.b,U94.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T094",
+      "layout_id": 72,
+      "layout_structural_id": "$75.b,$92.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 70.32,
+          "right": 158.3,
+          "top": 70.72
+        }
+      },
       "reference": "T094",
+      "reference_id": 95,
+      "reference_structural_id": "U94.b,U95.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T095",
+      "layout_id": 91,
+      "layout_structural_id": "$109.a,$92.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 74.95,
+          "right": 158.3,
+          "top": 75.35
+        }
+      },
       "reference": "T095",
+      "reference_id": 96,
+      "reference_structural_id": "U95.b,U96.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T096",
+      "layout_id": 108,
+      "layout_structural_id": "$109.b,$126.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 79.58,
+          "right": 158.3,
+          "top": 79.98
+        }
+      },
       "reference": "T096",
+      "reference_id": 97,
+      "reference_structural_id": "U96.b,U97.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T097",
+      "layout_id": 124,
+      "layout_structural_id": "$126.b,$145.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 84.21,
+          "right": 158.3,
+          "top": 84.61
+        }
+      },
       "reference": "T097",
+      "reference_id": 98,
+      "reference_structural_id": "U97.b,U98.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T098",
+      "layout_id": 140,
+      "layout_structural_id": "$145.b,$162.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 88.84,
+          "right": 158.3,
+          "top": 89.24
+        }
+      },
       "reference": "T098",
+      "reference_id": 99,
+      "reference_structural_id": "U98.b,U99.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T099",
+      "layout_id": 157,
+      "layout_structural_id": "$162.b,$179.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 93.47,
+          "right": 158.3,
+          "top": 93.87
+        }
+      },
       "reference": "T099",
+      "reference_id": 100,
+      "reference_structural_id": "U100.a,U99.b",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T100",
+      "layout_id": 174,
+      "layout_structural_id": "$179.b,$196.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 98.1,
+          "right": 158.3,
+          "top": 98.5
+        }
+      },
       "reference": "T100",
+      "reference_id": 101,
+      "reference_structural_id": "U100.b,U101.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T101",
+      "layout_id": 191,
+      "layout_structural_id": "$196.b,$213.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 102.73,
+          "right": 158.3,
+          "top": 103.13
+        }
+      },
       "reference": "T101",
+      "reference_id": 102,
+      "reference_structural_id": "U101.b,U102.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T102",
+      "layout_id": 208,
+      "layout_structural_id": "$213.b,$230.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 107.36,
+          "right": 158.3,
+          "top": 107.76
+        }
+      },
       "reference": "T102",
+      "reference_id": 103,
+      "reference_structural_id": "U102.b,U103.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T103",
+      "layout_id": 225,
+      "layout_structural_id": "$230.b,$247.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 111.99,
+          "right": 158.3,
+          "top": 112.39
+        }
+      },
       "reference": "T103",
+      "reference_id": 104,
+      "reference_structural_id": "U103.b,U104.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T104",
+      "layout_id": 242,
+      "layout_structural_id": "$247.b,$264.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 116.62,
+          "right": 158.3,
+          "top": 117.02
+        }
+      },
       "reference": "T104",
+      "reference_id": 105,
+      "reference_structural_id": "U104.b,U105.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T105",
+      "layout_id": 255,
+      "layout_structural_id": "$264.b,$265.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 156.1,
+          "bottom": 121.25,
+          "right": 158.3,
+          "top": 121.65
+        }
+      },
       "reference": "T105",
+      "reference_id": 106,
+      "reference_structural_id": "U105.b,U106.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T106",
+      "layout_id": 243,
+      "layout_structural_id": "$248.b,$265.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 116.62,
+          "right": 161.0,
+          "top": 117.02
+        }
+      },
       "reference": "T106",
+      "reference_id": 107,
+      "reference_structural_id": "U106.b,U107.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T107",
+      "layout_id": 226,
+      "layout_structural_id": "$231.b,$248.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 111.99,
+          "right": 161.0,
+          "top": 112.39
+        }
+      },
       "reference": "T107",
+      "reference_id": 108,
+      "reference_structural_id": "U107.b,U108.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T108",
+      "layout_id": 209,
+      "layout_structural_id": "$214.b,$231.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 107.36,
+          "right": 161.0,
+          "top": 107.76
+        }
+      },
       "reference": "T108",
+      "reference_id": 109,
+      "reference_structural_id": "U108.b,U109.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T109",
+      "layout_id": 192,
+      "layout_structural_id": "$197.b,$214.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 102.73,
+          "right": 161.0,
+          "top": 103.13
+        }
+      },
       "reference": "T109",
+      "reference_id": 110,
+      "reference_structural_id": "U109.b,U110.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T110",
+      "layout_id": 175,
+      "layout_structural_id": "$180.b,$197.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 98.1,
+          "right": 161.0,
+          "top": 98.5
+        }
+      },
       "reference": "T110",
+      "reference_id": 111,
+      "reference_structural_id": "U110.b,U111.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T111",
+      "layout_id": 158,
+      "layout_structural_id": "$163.b,$180.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 93.47,
+          "right": 161.0,
+          "top": 93.87
+        }
+      },
       "reference": "T111",
+      "reference_id": 112,
+      "reference_structural_id": "U111.b,U112.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T112",
+      "layout_id": 141,
+      "layout_structural_id": "$146.b,$163.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 88.84,
+          "right": 161.0,
+          "top": 89.24
+        }
+      },
       "reference": "T112",
+      "reference_id": 113,
+      "reference_structural_id": "U112.b,U113.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T113",
+      "layout_id": 125,
+      "layout_structural_id": "$127.b,$146.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 84.21,
+          "right": 161.0,
+          "top": 84.61
+        }
+      },
       "reference": "T113",
+      "reference_id": 114,
+      "reference_structural_id": "U113.b,U114.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T114",
+      "layout_id": 109,
+      "layout_structural_id": "$110.b,$127.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 79.58,
+          "right": 161.0,
+          "top": 79.98
+        }
+      },
       "reference": "T114",
+      "reference_id": 115,
+      "reference_structural_id": "U114.b,U115.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T115",
+      "layout_id": 92,
+      "layout_structural_id": "$110.a,$93.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 74.95,
+          "right": 161.0,
+          "top": 75.35
+        }
+      },
       "reference": "T115",
+      "reference_id": 116,
+      "reference_structural_id": "U115.b,U116.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T116",
+      "layout_id": 73,
+      "layout_structural_id": "$76.b,$93.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 70.32,
+          "right": 161.0,
+          "top": 70.72
+        }
+      },
       "reference": "T116",
+      "reference_id": 117,
+      "reference_structural_id": "U116.b,U117.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T117",
+      "layout_id": 56,
+      "layout_structural_id": "$59.b,$76.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 65.69,
+          "right": 161.0,
+          "top": 66.09
+        }
+      },
       "reference": "T117",
+      "reference_id": 118,
+      "reference_structural_id": "U117.b,U118.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T118",
+      "layout_id": 41,
+      "layout_structural_id": "$42.b,$59.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 61.06,
+          "right": 161.0,
+          "top": 61.46
+        }
+      },
       "reference": "T118",
+      "reference_id": 119,
+      "reference_structural_id": "U118.b,U119.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T119",
+      "layout_id": 24,
+      "layout_structural_id": "$25.b,$42.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 56.43,
+          "right": 161.0,
+          "top": 56.83
+        }
+      },
       "reference": "T119",
+      "reference_id": 120,
+      "reference_structural_id": "U119.b,U120.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T120",
+      "layout_id": 12,
+      "layout_structural_id": "$25.a,$26.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 158.8,
+          "bottom": 52.6,
+          "right": 161.0,
+          "top": 53.0
+        }
+      },
       "reference": "T120",
+      "reference_id": 121,
+      "reference_structural_id": "U120.b,U121.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T121",
+      "layout_id": 25,
+      "layout_structural_id": "$26.b,$43.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 56.43,
+          "right": 163.7,
+          "top": 56.83
+        }
+      },
       "reference": "T121",
+      "reference_id": 122,
+      "reference_structural_id": "U121.b,U122.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T122",
+      "layout_id": 42,
+      "layout_structural_id": "$43.b,$60.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 61.06,
+          "right": 163.7,
+          "top": 61.46
+        }
+      },
       "reference": "T122",
+      "reference_id": 123,
+      "reference_structural_id": "U122.b,U123.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T123",
+      "layout_id": 57,
+      "layout_structural_id": "$60.b,$77.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 65.69,
+          "right": 163.7,
+          "top": 66.09
+        }
+      },
       "reference": "T123",
+      "reference_id": 124,
+      "reference_structural_id": "U123.b,U124.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T124",
+      "layout_id": 74,
+      "layout_structural_id": "$77.b,$94.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 70.32,
+          "right": 163.7,
+          "top": 70.72
+        }
+      },
       "reference": "T124",
+      "reference_id": 125,
+      "reference_structural_id": "U124.b,U125.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T125",
+      "layout_id": 93,
+      "layout_structural_id": "$111.a,$94.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 74.95,
+          "right": 163.7,
+          "top": 75.35
+        }
+      },
       "reference": "T125",
+      "reference_id": 126,
+      "reference_structural_id": "U125.b,U126.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T126",
+      "layout_id": 110,
+      "layout_structural_id": "$111.b,$128.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 79.58,
+          "right": 163.7,
+          "top": 79.98
+        }
+      },
       "reference": "T126",
+      "reference_id": 127,
+      "reference_structural_id": "U126.b,U127.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T128",
+      "layout_id": 142,
+      "layout_structural_id": "$147.b,$164.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 88.84,
+          "right": 163.7,
+          "top": 89.24
+        }
+      },
       "reference": "T128",
+      "reference_id": 128,
+      "reference_structural_id": "U128.b,U129.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T129",
+      "layout_id": 159,
+      "layout_structural_id": "$164.b,$181.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 93.47,
+          "right": 163.7,
+          "top": 93.87
+        }
+      },
       "reference": "T129",
+      "reference_id": 129,
+      "reference_structural_id": "U129.b,U130.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T130",
+      "layout_id": 176,
+      "layout_structural_id": "$181.b,$198.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 98.1,
+          "right": 163.7,
+          "top": 98.5
+        }
+      },
       "reference": "T130",
+      "reference_id": 130,
+      "reference_structural_id": "U130.b,U131.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T131",
+      "layout_id": 193,
+      "layout_structural_id": "$198.b,$215.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 102.73,
+          "right": 163.7,
+          "top": 103.13
+        }
+      },
       "reference": "T131",
+      "reference_id": 131,
+      "reference_structural_id": "U131.b,U132.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T132",
+      "layout_id": 210,
+      "layout_structural_id": "$215.b,$232.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 107.36,
+          "right": 163.7,
+          "top": 107.76
+        }
+      },
       "reference": "T132",
+      "reference_id": 132,
+      "reference_structural_id": "U132.b,U133.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T133",
+      "layout_id": 227,
+      "layout_structural_id": "$232.b,$249.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 111.99,
+          "right": 163.7,
+          "top": 112.39
+        }
+      },
       "reference": "T133",
+      "reference_id": 133,
+      "reference_structural_id": "U133.b,U134.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T134",
+      "layout_id": 244,
+      "layout_structural_id": "$249.b,$266.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 116.62,
+          "right": 163.7,
+          "top": 117.02
+        }
+      },
       "reference": "T134",
+      "reference_id": 134,
+      "reference_structural_id": "U134.b,U135.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T135",
+      "layout_id": 256,
+      "layout_structural_id": "$266.b,$267.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 161.5,
+          "bottom": 121.25,
+          "right": 163.7,
+          "top": 121.65
+        }
+      },
       "reference": "T135",
+      "reference_id": 135,
+      "reference_structural_id": "U135.b,U136.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T136",
+      "layout_id": 245,
+      "layout_structural_id": "$250.b,$267.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 116.62,
+          "right": 166.4,
+          "top": 117.02
+        }
+      },
       "reference": "T136",
+      "reference_id": 136,
+      "reference_structural_id": "U136.b,U137.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T137",
+      "layout_id": 228,
+      "layout_structural_id": "$233.b,$250.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 111.99,
+          "right": 166.4,
+          "top": 112.39
+        }
+      },
       "reference": "T137",
+      "reference_id": 137,
+      "reference_structural_id": "U137.b,U138.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T138",
+      "layout_id": 211,
+      "layout_structural_id": "$216.b,$233.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 107.36,
+          "right": 166.4,
+          "top": 107.76
+        }
+      },
       "reference": "T138",
+      "reference_id": 138,
+      "reference_structural_id": "U138.b,U139.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T139",
+      "layout_id": 194,
+      "layout_structural_id": "$199.b,$216.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 102.73,
+          "right": 166.4,
+          "top": 103.13
+        }
+      },
       "reference": "T139",
+      "reference_id": 139,
+      "reference_structural_id": "U139.b,U140.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T140",
+      "layout_id": 177,
+      "layout_structural_id": "$182.b,$199.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 98.1,
+          "right": 166.4,
+          "top": 98.5
+        }
+      },
       "reference": "T140",
+      "reference_id": 140,
+      "reference_structural_id": "U140.b,U141.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T141",
+      "layout_id": 160,
+      "layout_structural_id": "$165.b,$182.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 93.47,
+          "right": 166.4,
+          "top": 93.87
+        }
+      },
       "reference": "T141",
+      "reference_id": 141,
+      "reference_structural_id": "U141.b,U142.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T142",
+      "layout_id": 143,
+      "layout_structural_id": "$148.b,$165.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 88.84,
+          "right": 166.4,
+          "top": 89.24
+        }
+      },
       "reference": "T142",
+      "reference_id": 142,
+      "reference_structural_id": "U142.b,U143.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T143",
+      "layout_id": 126,
+      "layout_structural_id": "$129.b,$148.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 84.21,
+          "right": 166.4,
+          "top": 84.61
+        }
+      },
       "reference": "T143",
+      "reference_id": 143,
+      "reference_structural_id": "U143.b,U144.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T144",
+      "layout_id": 111,
+      "layout_structural_id": "$112.b,$129.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 79.58,
+          "right": 166.4,
+          "top": 79.98
+        }
+      },
       "reference": "T144",
+      "reference_id": 144,
+      "reference_structural_id": "U144.b,U145.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T145",
+      "layout_id": 94,
+      "layout_structural_id": "$112.a,$95.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 74.95,
+          "right": 166.4,
+          "top": 75.35
+        }
+      },
       "reference": "T145",
+      "reference_id": 145,
+      "reference_structural_id": "U145.b,U146.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T146",
+      "layout_id": 75,
+      "layout_structural_id": "$78.b,$95.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 70.32,
+          "right": 166.4,
+          "top": 70.72
+        }
+      },
       "reference": "T146",
+      "reference_id": 146,
+      "reference_structural_id": "U146.b,U147.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T147",
+      "layout_id": 58,
+      "layout_structural_id": "$61.b,$78.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 65.69,
+          "right": 166.4,
+          "top": 66.09
+        }
+      },
       "reference": "T147",
+      "reference_id": 147,
+      "reference_structural_id": "U147.b,U148.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T148",
+      "layout_id": 43,
+      "layout_structural_id": "$44.b,$61.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 61.06,
+          "right": 166.4,
+          "top": 61.46
+        }
+      },
       "reference": "T148",
+      "reference_id": 148,
+      "reference_structural_id": "U148.b,U149.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T149",
+      "layout_id": 26,
+      "layout_structural_id": "$27.b,$44.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 56.43,
+          "right": 166.4,
+          "top": 56.83
+        }
+      },
       "reference": "T149",
+      "reference_id": 149,
+      "reference_structural_id": "U149.b,U150.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T150",
+      "layout_id": 13,
+      "layout_structural_id": "$27.a,$28.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 164.2,
+          "bottom": 52.6,
+          "right": 166.4,
+          "top": 53.0
+        }
+      },
       "reference": "T150",
+      "reference_id": 150,
+      "reference_structural_id": "U150.b,U151.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T151",
+      "layout_id": 27,
+      "layout_structural_id": "$28.b,$45.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 56.43,
+          "right": 169.1,
+          "top": 56.83
+        }
+      },
       "reference": "T151",
+      "reference_id": 151,
+      "reference_structural_id": "U151.b,U152.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T152",
+      "layout_id": 44,
+      "layout_structural_id": "$45.b,$62.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 61.06,
+          "right": 169.1,
+          "top": 61.46
+        }
+      },
       "reference": "T152",
+      "reference_id": 152,
+      "reference_structural_id": "U152.b,U153.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T153",
+      "layout_id": 59,
+      "layout_structural_id": "$62.b,$79.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 65.69,
+          "right": 169.1,
+          "top": 66.09
+        }
+      },
       "reference": "T153",
+      "reference_id": 153,
+      "reference_structural_id": "U153.b,U154.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T154",
+      "layout_id": 76,
+      "layout_structural_id": "$79.b,$96.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 70.32,
+          "right": 169.1,
+          "top": 70.72
+        }
+      },
       "reference": "T154",
+      "reference_id": 154,
+      "reference_structural_id": "U154.b,U155.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T155",
+      "layout_id": 95,
+      "layout_structural_id": "$113.a,$96.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 74.95,
+          "right": 169.1,
+          "top": 75.35
+        }
+      },
       "reference": "T155",
+      "reference_id": 155,
+      "reference_structural_id": "U155.b,U156.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T156",
+      "layout_id": 112,
+      "layout_structural_id": "$113.b,$130.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 79.58,
+          "right": 169.1,
+          "top": 79.98
+        }
+      },
       "reference": "T156",
+      "reference_id": 156,
+      "reference_structural_id": "U156.b,U157.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T157",
+      "layout_id": 127,
+      "layout_structural_id": "$130.b,$149.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 84.21,
+          "right": 169.1,
+          "top": 84.61
+        }
+      },
       "reference": "T157",
+      "reference_id": 157,
+      "reference_structural_id": "U157.b,U158.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T158",
+      "layout_id": 144,
+      "layout_structural_id": "$149.b,$166.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 88.84,
+          "right": 169.1,
+          "top": 89.24
+        }
+      },
       "reference": "T158",
+      "reference_id": 158,
+      "reference_structural_id": "U158.b,U159.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T159",
+      "layout_id": 161,
+      "layout_structural_id": "$166.b,$183.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 93.47,
+          "right": 169.1,
+          "top": 93.87
+        }
+      },
       "reference": "T159",
+      "reference_id": 159,
+      "reference_structural_id": "U159.b,U160.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T160",
+      "layout_id": 178,
+      "layout_structural_id": "$183.b,$200.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 98.1,
+          "right": 169.1,
+          "top": 98.5
+        }
+      },
       "reference": "T160",
+      "reference_id": 160,
+      "reference_structural_id": "U160.b,U161.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T161",
+      "layout_id": 195,
+      "layout_structural_id": "$200.b,$217.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 102.73,
+          "right": 169.1,
+          "top": 103.13
+        }
+      },
       "reference": "T161",
+      "reference_id": 161,
+      "reference_structural_id": "U161.b,U162.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T162",
+      "layout_id": 212,
+      "layout_structural_id": "$217.b,$234.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 107.36,
+          "right": 169.1,
+          "top": 107.76
+        }
+      },
       "reference": "T162",
+      "reference_id": 162,
+      "reference_structural_id": "U162.b,U163.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T163",
+      "layout_id": 229,
+      "layout_structural_id": "$234.b,$251.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 111.99,
+          "right": 169.1,
+          "top": 112.39
+        }
+      },
       "reference": "T163",
+      "reference_id": 163,
+      "reference_structural_id": "U163.b,U164.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T164",
+      "layout_id": 246,
+      "layout_structural_id": "$251.b,$268.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 116.62,
+          "right": 169.1,
+          "top": 117.02
+        }
+      },
       "reference": "T164",
+      "reference_id": 164,
+      "reference_structural_id": "U164.b,U165.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T165",
+      "layout_id": 257,
+      "layout_structural_id": "$268.b,$269.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 166.9,
+          "bottom": 121.25,
+          "right": 169.1,
+          "top": 121.65
+        }
+      },
       "reference": "T165",
+      "reference_id": 165,
+      "reference_structural_id": "U165.b,U166.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T166",
+      "layout_id": 247,
+      "layout_structural_id": "$252.b,$269.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 116.62,
+          "right": 171.8,
+          "top": 117.02
+        }
+      },
       "reference": "T166",
+      "reference_id": 166,
+      "reference_structural_id": "U166.b,U167.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T167",
+      "layout_id": 230,
+      "layout_structural_id": "$235.b,$252.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 111.99,
+          "right": 171.8,
+          "top": 112.39
+        }
+      },
       "reference": "T167",
+      "reference_id": 167,
+      "reference_structural_id": "U167.b,U168.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T168",
+      "layout_id": 213,
+      "layout_structural_id": "$218.b,$235.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 107.36,
+          "right": 171.8,
+          "top": 107.76
+        }
+      },
       "reference": "T168",
+      "reference_id": 168,
+      "reference_structural_id": "U168.b,U169.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T169",
+      "layout_id": 196,
+      "layout_structural_id": "$201.b,$218.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 102.73,
+          "right": 171.8,
+          "top": 103.13
+        }
+      },
       "reference": "T169",
+      "reference_id": 169,
+      "reference_structural_id": "U169.b,U170.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T170",
+      "layout_id": 179,
+      "layout_structural_id": "$184.b,$201.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 98.1,
+          "right": 171.8,
+          "top": 98.5
+        }
+      },
       "reference": "T170",
+      "reference_id": 170,
+      "reference_structural_id": "U170.b,U171.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T171",
+      "layout_id": 162,
+      "layout_structural_id": "$167.b,$184.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 93.47,
+          "right": 171.8,
+          "top": 93.87
+        }
+      },
       "reference": "T171",
+      "reference_id": 171,
+      "reference_structural_id": "U171.b,U172.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T172",
+      "layout_id": 145,
+      "layout_structural_id": "$150.b,$167.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 88.84,
+          "right": 171.8,
+          "top": 89.24
+        }
+      },
       "reference": "T172",
+      "reference_id": 172,
+      "reference_structural_id": "U172.b,U173.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T173",
+      "layout_id": 128,
+      "layout_structural_id": "$131.b,$150.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 84.21,
+          "right": 171.8,
+          "top": 84.61
+        }
+      },
       "reference": "T173",
+      "reference_id": 173,
+      "reference_structural_id": "U173.b,U174.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T174",
+      "layout_id": 113,
+      "layout_structural_id": "$114.b,$131.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 79.58,
+          "right": 171.8,
+          "top": 79.98
+        }
+      },
       "reference": "T174",
+      "reference_id": 174,
+      "reference_structural_id": "U174.b,U175.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T175",
+      "layout_id": 96,
+      "layout_structural_id": "$114.a,$97.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 74.95,
+          "right": 171.8,
+          "top": 75.35
+        }
+      },
       "reference": "T175",
+      "reference_id": 175,
+      "reference_structural_id": "U175.b,U176.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T176",
+      "layout_id": 77,
+      "layout_structural_id": "$80.b,$97.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 70.32,
+          "right": 171.8,
+          "top": 70.72
+        }
+      },
       "reference": "T176",
+      "reference_id": 176,
+      "reference_structural_id": "U176.b,U177.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T177",
+      "layout_id": 60,
+      "layout_structural_id": "$63.b,$80.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 65.69,
+          "right": 171.8,
+          "top": 66.09
+        }
+      },
       "reference": "T177",
+      "reference_id": 177,
+      "reference_structural_id": "U177.b,U178.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T178",
+      "layout_id": 45,
+      "layout_structural_id": "$46.b,$63.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 61.06,
+          "right": 171.8,
+          "top": 61.46
+        }
+      },
       "reference": "T178",
+      "reference_id": 178,
+      "reference_structural_id": "U178.b,U179.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T179",
+      "layout_id": 28,
+      "layout_structural_id": "$29.b,$46.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 56.43,
+          "right": 171.8,
+          "top": 56.83
+        }
+      },
       "reference": "T179",
+      "reference_id": 179,
+      "reference_structural_id": "U179.b,U180.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T180",
+      "layout_id": 14,
+      "layout_structural_id": "$29.a,$30.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 169.6,
+          "bottom": 52.6,
+          "right": 171.8,
+          "top": 53.0
+        }
+      },
       "reference": "T180",
+      "reference_id": 180,
+      "reference_structural_id": "U180.b,U181.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T181",
+      "layout_id": 29,
+      "layout_structural_id": "$30.b,$47.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 56.43,
+          "right": 174.5,
+          "top": 56.83
+        }
+      },
       "reference": "T181",
+      "reference_id": 181,
+      "reference_structural_id": "U181.b,U182.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T182",
+      "layout_id": 46,
+      "layout_structural_id": "$47.b,$64.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 61.06,
+          "right": 174.5,
+          "top": 61.46
+        }
+      },
       "reference": "T182",
+      "reference_id": 182,
+      "reference_structural_id": "U182.b,U183.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T183",
+      "layout_id": 61,
+      "layout_structural_id": "$64.b,$81.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 65.69,
+          "right": 174.5,
+          "top": 66.09
+        }
+      },
       "reference": "T183",
+      "reference_id": 183,
+      "reference_structural_id": "U183.b,U184.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T184",
+      "layout_id": 78,
+      "layout_structural_id": "$81.b,$98.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 70.32,
+          "right": 174.5,
+          "top": 70.72
+        }
+      },
       "reference": "T184",
+      "reference_id": 184,
+      "reference_structural_id": "U184.b,U185.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T185",
+      "layout_id": 97,
+      "layout_structural_id": "$115.a,$98.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 74.95,
+          "right": 174.5,
+          "top": 75.35
+        }
+      },
       "reference": "T185",
+      "reference_id": 185,
+      "reference_structural_id": "U185.b,U186.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T186",
+      "layout_id": 114,
+      "layout_structural_id": "$115.b,$132.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 79.58,
+          "right": 174.5,
+          "top": 79.98
+        }
+      },
       "reference": "T186",
+      "reference_id": 186,
+      "reference_structural_id": "U186.b,U187.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T187",
+      "layout_id": 129,
+      "layout_structural_id": "$132.b,$151.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 84.21,
+          "right": 174.5,
+          "top": 84.61
+        }
+      },
       "reference": "T187",
+      "reference_id": 187,
+      "reference_structural_id": "U187.b,U188.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T188",
+      "layout_id": 146,
+      "layout_structural_id": "$151.b,$168.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 88.84,
+          "right": 174.5,
+          "top": 89.24
+        }
+      },
       "reference": "T188",
+      "reference_id": 188,
+      "reference_structural_id": "U188.b,U189.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T189",
+      "layout_id": 163,
+      "layout_structural_id": "$168.b,$185.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 93.47,
+          "right": 174.5,
+          "top": 93.87
+        }
+      },
       "reference": "T189",
+      "reference_id": 189,
+      "reference_structural_id": "U189.b,U190.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T190",
+      "layout_id": 180,
+      "layout_structural_id": "$185.b,$202.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 98.1,
+          "right": 174.5,
+          "top": 98.5
+        }
+      },
       "reference": "T190",
+      "reference_id": 190,
+      "reference_structural_id": "U190.b,U191.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T191",
+      "layout_id": 197,
+      "layout_structural_id": "$202.b,$219.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 102.73,
+          "right": 174.5,
+          "top": 103.13
+        }
+      },
       "reference": "T191",
+      "reference_id": 191,
+      "reference_structural_id": "U191.b,U192.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T192",
+      "layout_id": 214,
+      "layout_structural_id": "$219.b,$236.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 107.36,
+          "right": 174.5,
+          "top": 107.76
+        }
+      },
       "reference": "T192",
+      "reference_id": 192,
+      "reference_structural_id": "U192.b,U193.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T193",
+      "layout_id": 231,
+      "layout_structural_id": "$236.b,$253.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 111.99,
+          "right": 174.5,
+          "top": 112.39
+        }
+      },
       "reference": "T193",
+      "reference_id": 193,
+      "reference_structural_id": "U193.b,U194.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T194",
+      "layout_id": 248,
+      "layout_structural_id": "$253.b,$270.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 116.62,
+          "right": 174.5,
+          "top": 117.02
+        }
+      },
       "reference": "T194",
+      "reference_id": 194,
+      "reference_structural_id": "U194.b,U195.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T195",
+      "layout_id": 258,
+      "layout_structural_id": "$270.b,$271.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 172.3,
+          "bottom": 121.25,
+          "right": 174.5,
+          "top": 121.65
+        }
+      },
       "reference": "T195",
+      "reference_id": 195,
+      "reference_structural_id": "U195.b,U196.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T196",
+      "layout_id": 249,
+      "layout_structural_id": "$254.b,$271.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 116.62,
+          "right": 177.2,
+          "top": 117.02
+        }
+      },
       "reference": "T196",
+      "reference_id": 196,
+      "reference_structural_id": "U196.b,U197.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T197",
+      "layout_id": 232,
+      "layout_structural_id": "$237.b,$254.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 111.99,
+          "right": 177.2,
+          "top": 112.39
+        }
+      },
       "reference": "T197",
+      "reference_id": 197,
+      "reference_structural_id": "U197.b,U198.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T198",
+      "layout_id": 215,
+      "layout_structural_id": "$220.b,$237.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 107.36,
+          "right": 177.2,
+          "top": 107.76
+        }
+      },
       "reference": "T198",
+      "reference_id": 198,
+      "reference_structural_id": "U198.b,U199.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T199",
+      "layout_id": 198,
+      "layout_structural_id": "$203.b,$220.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 102.73,
+          "right": 177.2,
+          "top": 103.13
+        }
+      },
       "reference": "T199",
+      "reference_id": 199,
+      "reference_structural_id": "U199.b,U200.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T200",
+      "layout_id": 181,
+      "layout_structural_id": "$186.b,$203.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 98.1,
+          "right": 177.2,
+          "top": 98.5
+        }
+      },
       "reference": "T200",
+      "reference_id": 200,
+      "reference_structural_id": "U200.b,U201.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T201",
+      "layout_id": 164,
+      "layout_structural_id": "$169.b,$186.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 93.47,
+          "right": 177.2,
+          "top": 93.87
+        }
+      },
       "reference": "T201",
+      "reference_id": 201,
+      "reference_structural_id": "U201.b,U202.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T202",
+      "layout_id": 147,
+      "layout_structural_id": "$152.b,$169.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 88.84,
+          "right": 177.2,
+          "top": 89.24
+        }
+      },
       "reference": "T202",
+      "reference_id": 202,
+      "reference_structural_id": "U202.b,U203.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T203",
+      "layout_id": 130,
+      "layout_structural_id": "$133.b,$152.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 84.21,
+          "right": 177.2,
+          "top": 84.61
+        }
+      },
       "reference": "T203",
+      "reference_id": 203,
+      "reference_structural_id": "U203.b,U204.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T204",
+      "layout_id": 115,
+      "layout_structural_id": "$116.b,$133.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 79.58,
+          "right": 177.2,
+          "top": 79.98
+        }
+      },
       "reference": "T204",
+      "reference_id": 204,
+      "reference_structural_id": "U204.b,U205.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T205",
+      "layout_id": 98,
+      "layout_structural_id": "$116.a,$99.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 74.95,
+          "right": 177.2,
+          "top": 75.35
+        }
+      },
       "reference": "T205",
+      "reference_id": 205,
+      "reference_structural_id": "U205.b,U206.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T206",
+      "layout_id": 79,
+      "layout_structural_id": "$82.b,$99.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 70.32,
+          "right": 177.2,
+          "top": 70.72
+        }
+      },
       "reference": "T206",
+      "reference_id": 206,
+      "reference_structural_id": "U206.b,U207.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T207",
+      "layout_id": 62,
+      "layout_structural_id": "$65.b,$82.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 65.69,
+          "right": 177.2,
+          "top": 66.09
+        }
+      },
       "reference": "T207",
+      "reference_id": 207,
+      "reference_structural_id": "U207.b,U208.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T208",
+      "layout_id": 47,
+      "layout_structural_id": "$48.b,$65.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 61.06,
+          "right": 177.2,
+          "top": 61.46
+        }
+      },
       "reference": "T208",
+      "reference_id": 208,
+      "reference_structural_id": "U208.b,U209.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T209",
+      "layout_id": 30,
+      "layout_structural_id": "$31.b,$48.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 56.43,
+          "right": 177.2,
+          "top": 56.83
+        }
+      },
       "reference": "T209",
+      "reference_id": 209,
+      "reference_structural_id": "U209.b,U210.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T210",
+      "layout_id": 15,
+      "layout_structural_id": "$31.a,$32.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 175.0,
+          "bottom": 52.6,
+          "right": 177.2,
+          "top": 53.0
+        }
+      },
       "reference": "T210",
+      "reference_id": 210,
+      "reference_structural_id": "U210.b,U211.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T211",
+      "layout_id": 31,
+      "layout_structural_id": "$32.b,$49.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 56.43,
+          "right": 179.9,
+          "top": 56.83
+        }
+      },
       "reference": "T211",
+      "reference_id": 211,
+      "reference_structural_id": "U211.b,U212.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T212",
+      "layout_id": 48,
+      "layout_structural_id": "$49.b,$66.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 61.06,
+          "right": 179.9,
+          "top": 61.46
+        }
+      },
       "reference": "T212",
+      "reference_id": 212,
+      "reference_structural_id": "U212.b,U213.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T213",
+      "layout_id": 63,
+      "layout_structural_id": "$66.b,$83.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 65.69,
+          "right": 179.9,
+          "top": 66.09
+        }
+      },
       "reference": "T213",
+      "reference_id": 213,
+      "reference_structural_id": "U213.b,U214.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T214",
+      "layout_id": 80,
+      "layout_structural_id": "$100.a,$83.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 70.32,
+          "right": 179.9,
+          "top": 70.72
+        }
+      },
       "reference": "T214",
+      "reference_id": 214,
+      "reference_structural_id": "U214.b,U215.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T215",
+      "layout_id": 99,
+      "layout_structural_id": "$100.b,$117.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 74.95,
+          "right": 179.9,
+          "top": 75.35
+        }
+      },
       "reference": "T215",
+      "reference_id": 215,
+      "reference_structural_id": "U215.b,U216.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T216",
+      "layout_id": 116,
+      "layout_structural_id": "$117.b,$134.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 79.58,
+          "right": 179.9,
+          "top": 79.98
+        }
+      },
       "reference": "T216",
+      "reference_id": 216,
+      "reference_structural_id": "U216.b,U217.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T217",
+      "layout_id": 131,
+      "layout_structural_id": "$134.b,$153.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 84.21,
+          "right": 179.9,
+          "top": 84.61
+        }
+      },
       "reference": "T217",
+      "reference_id": 217,
+      "reference_structural_id": "U217.b,U218.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T218",
+      "layout_id": 148,
+      "layout_structural_id": "$153.b,$170.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 88.84,
+          "right": 179.9,
+          "top": 89.24
+        }
+      },
       "reference": "T218",
+      "reference_id": 218,
+      "reference_structural_id": "U218.b,U219.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T219",
+      "layout_id": 165,
+      "layout_structural_id": "$170.b,$187.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 93.47,
+          "right": 179.9,
+          "top": 93.87
+        }
+      },
       "reference": "T219",
+      "reference_id": 219,
+      "reference_structural_id": "U219.b,U220.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T220",
+      "layout_id": 182,
+      "layout_structural_id": "$187.b,$204.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 98.1,
+          "right": 179.9,
+          "top": 98.5
+        }
+      },
       "reference": "T220",
+      "reference_id": 220,
+      "reference_structural_id": "U220.b,U221.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T221",
+      "layout_id": 199,
+      "layout_structural_id": "$204.b,$221.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 102.73,
+          "right": 179.9,
+          "top": 103.13
+        }
+      },
       "reference": "T221",
+      "reference_id": 221,
+      "reference_structural_id": "U221.b,U222.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T222",
+      "layout_id": 216,
+      "layout_structural_id": "$221.b,$238.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 107.36,
+          "right": 179.9,
+          "top": 107.76
+        }
+      },
       "reference": "T222",
+      "reference_id": 222,
+      "reference_structural_id": "U222.b,U223.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T223",
+      "layout_id": 233,
+      "layout_structural_id": "$238.b,$255.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 111.99,
+          "right": 179.9,
+          "top": 112.39
+        }
+      },
       "reference": "T223",
+      "reference_id": 223,
+      "reference_structural_id": "U223.b,U224.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T224",
+      "layout_id": 250,
+      "layout_structural_id": "$255.b,$272.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 116.62,
+          "right": 179.9,
+          "top": 117.02
+        }
+      },
       "reference": "T224",
+      "reference_id": 224,
+      "reference_structural_id": "U224.b,U225.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T225",
+      "layout_id": 259,
+      "layout_structural_id": "$272.b,$273.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 177.7,
+          "bottom": 121.25,
+          "right": 179.9,
+          "top": 121.65
+        }
+      },
       "reference": "T225",
+      "reference_id": 225,
+      "reference_structural_id": "U225.b,U226.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T226",
+      "layout_id": 251,
+      "layout_structural_id": "$256.b,$273.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 116.62,
+          "right": 182.6,
+          "top": 117.02
+        }
+      },
       "reference": "T226",
+      "reference_id": 226,
+      "reference_structural_id": "U226.b,U227.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T227",
+      "layout_id": 234,
+      "layout_structural_id": "$239.b,$256.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 111.99,
+          "right": 182.6,
+          "top": 112.39
+        }
+      },
       "reference": "T227",
+      "reference_id": 227,
+      "reference_structural_id": "U227.b,U228.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T228",
+      "layout_id": 217,
+      "layout_structural_id": "$222.b,$239.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 107.36,
+          "right": 182.6,
+          "top": 107.76
+        }
+      },
       "reference": "T228",
+      "reference_id": 228,
+      "reference_structural_id": "U228.b,U229.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T229",
+      "layout_id": 200,
+      "layout_structural_id": "$205.b,$222.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 102.73,
+          "right": 182.6,
+          "top": 103.13
+        }
+      },
       "reference": "T229",
+      "reference_id": 229,
+      "reference_structural_id": "U229.b,U230.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T230",
+      "layout_id": 183,
+      "layout_structural_id": "$188.b,$205.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 98.1,
+          "right": 182.6,
+          "top": 98.5
+        }
+      },
       "reference": "T230",
+      "reference_id": 230,
+      "reference_structural_id": "U230.b,U231.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T231",
+      "layout_id": 166,
+      "layout_structural_id": "$171.b,$188.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 93.47,
+          "right": 182.6,
+          "top": 93.87
+        }
+      },
       "reference": "T231",
+      "reference_id": 231,
+      "reference_structural_id": "U231.b,U232.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T232",
+      "layout_id": 149,
+      "layout_structural_id": "$154.b,$171.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 88.84,
+          "right": 182.6,
+          "top": 89.24
+        }
+      },
       "reference": "T232",
+      "reference_id": 232,
+      "reference_structural_id": "U232.b,U233.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T233",
+      "layout_id": 132,
+      "layout_structural_id": "$135.b,$154.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 84.21,
+          "right": 182.6,
+          "top": 84.61
+        }
+      },
       "reference": "T233",
+      "reference_id": 233,
+      "reference_structural_id": "U233.b,U234.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T234",
+      "layout_id": 117,
+      "layout_structural_id": "$118.b,$135.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 79.58,
+          "right": 182.6,
+          "top": 79.98
+        }
+      },
       "reference": "T234",
+      "reference_id": 234,
+      "reference_structural_id": "U234.b,U235.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T235",
+      "layout_id": 100,
+      "layout_structural_id": "$101.b,$118.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 74.95,
+          "right": 182.6,
+          "top": 75.35
+        }
+      },
       "reference": "T235",
+      "reference_id": 235,
+      "reference_structural_id": "U235.b,U236.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T236",
+      "layout_id": 81,
+      "layout_structural_id": "$101.a,$84.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 70.32,
+          "right": 182.6,
+          "top": 70.72
+        }
+      },
       "reference": "T236",
+      "reference_id": 236,
+      "reference_structural_id": "U236.b,U237.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T237",
+      "layout_id": 64,
+      "layout_structural_id": "$67.b,$84.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 65.69,
+          "right": 182.6,
+          "top": 66.09
+        }
+      },
       "reference": "T237",
+      "reference_id": 237,
+      "reference_structural_id": "U237.b,U238.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T238",
+      "layout_id": 49,
+      "layout_structural_id": "$50.b,$67.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 61.06,
+          "right": 182.6,
+          "top": 61.46
+        }
+      },
       "reference": "T238",
+      "reference_id": 238,
+      "reference_structural_id": "U238.b,U239.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T239",
+      "layout_id": 32,
+      "layout_structural_id": "$33.b,$50.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 56.43,
+          "right": 182.6,
+          "top": 56.83
+        }
+      },
       "reference": "T239",
+      "reference_id": 239,
+      "reference_structural_id": "U239.b,U240.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T240",
+      "layout_id": 16,
+      "layout_structural_id": "$33.a,$34.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 180.4,
+          "bottom": 52.6,
+          "right": 182.6,
+          "top": 53.0
+        }
+      },
       "reference": "T240",
+      "reference_id": 240,
+      "reference_structural_id": "U240.b,U241.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T241",
+      "layout_id": 33,
+      "layout_structural_id": "$34.b,$51.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 56.43,
+          "right": 185.3,
+          "top": 56.83
+        }
+      },
       "reference": "T241",
+      "reference_id": 241,
+      "reference_structural_id": "U241.b,U242.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T242",
+      "layout_id": 50,
+      "layout_structural_id": "$51.b,$68.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 61.06,
+          "right": 185.3,
+          "top": 61.46
+        }
+      },
       "reference": "T242",
+      "reference_id": 242,
+      "reference_structural_id": "U242.b,U243.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T243",
+      "layout_id": 65,
+      "layout_structural_id": "$68.b,$85.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 65.69,
+          "right": 185.3,
+          "top": 66.09
+        }
+      },
       "reference": "T243",
+      "reference_id": 243,
+      "reference_structural_id": "U243.b,U244.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T244",
+      "layout_id": 82,
+      "layout_structural_id": "$102.a,$85.b",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 70.32,
+          "right": 185.3,
+          "top": 70.72
+        }
+      },
       "reference": "T244",
+      "reference_id": 244,
+      "reference_structural_id": "U244.b,U245.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T245",
+      "layout_id": 101,
+      "layout_structural_id": "$102.b,$119.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 74.95,
+          "right": 185.3,
+          "top": 75.35
+        }
+      },
       "reference": "T245",
+      "reference_id": 245,
+      "reference_structural_id": "U245.b,U246.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T246",
+      "layout_id": 118,
+      "layout_structural_id": "$119.b,$136.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 79.58,
+          "right": 185.3,
+          "top": 79.98
+        }
+      },
       "reference": "T246",
+      "reference_id": 246,
+      "reference_structural_id": "U246.b,U247.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T247",
+      "layout_id": 133,
+      "layout_structural_id": "$136.b,$155.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 84.21,
+          "right": 185.3,
+          "top": 84.61
+        }
+      },
       "reference": "T247",
+      "reference_id": 247,
+      "reference_structural_id": "U247.b,U248.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T248",
+      "layout_id": 150,
+      "layout_structural_id": "$155.b,$172.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 88.84,
+          "right": 185.3,
+          "top": 89.24
+        }
+      },
       "reference": "T248",
+      "reference_id": 248,
+      "reference_structural_id": "U248.b,U249.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T249",
+      "layout_id": 167,
+      "layout_structural_id": "$172.b,$189.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 93.47,
+          "right": 185.3,
+          "top": 93.87
+        }
+      },
       "reference": "T249",
+      "reference_id": 249,
+      "reference_structural_id": "U249.b,U250.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T250",
+      "layout_id": 184,
+      "layout_structural_id": "$189.b,$206.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 98.1,
+          "right": 185.3,
+          "top": 98.5
+        }
+      },
       "reference": "T250",
+      "reference_id": 250,
+      "reference_structural_id": "U250.b,U251.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T251",
+      "layout_id": 201,
+      "layout_structural_id": "$206.b,$223.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 102.73,
+          "right": 185.3,
+          "top": 103.13
+        }
+      },
       "reference": "T251",
+      "reference_id": 251,
+      "reference_structural_id": "U251.b,U252.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T252",
+      "layout_id": 218,
+      "layout_structural_id": "$223.b,$240.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 107.36,
+          "right": 185.3,
+          "top": 107.76
+        }
+      },
       "reference": "T252",
+      "reference_id": 252,
+      "reference_structural_id": "U252.b,U253.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T253",
+      "layout_id": 235,
+      "layout_structural_id": "$240.b,$257.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 111.99,
+          "right": 185.3,
+          "top": 112.39
+        }
+      },
       "reference": "T253",
+      "reference_id": 253,
+      "reference_structural_id": "U253.b,U254.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "T254",
+      "layout_id": 252,
+      "layout_structural_id": "$257.b,$274.a",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 183.1,
+          "bottom": 116.62,
+          "right": 185.3,
+          "top": 117.02
+        }
+      },
       "reference": "T254",
+      "reference_id": 254,
+      "reference_structural_id": "U254.b,U255.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "TAIL",
+      "layout_id": 5,
+      "layout_structural_id": "$7.d,$8.d,$9.s",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -9.85,
+          "bottom": 30.62,
+          "right": 9.85,
+          "top": 30.8
+        }
+      },
       "reference": "TAIL",
+      "reference_id": 256,
+      "reference_structural_id": "X2_MP1.s,X2_MP2.s,X2_MTAIL.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "VDD",
+      "layout_id": 6,
+      "layout_structural_id": "$10.b,$10.d,$11.b,$11.d,$12.b,$12.d,$13.b,$13.d,$14.b,$14.d,$15.b,$15.d,$16.b,$16.d,$17.b,$17.d,$275.a,$7.b,$8.b,$9.b,$9.d",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 207.9,
+          "bottom": 57.6,
+          "right": 209.1,
+          "top": 58.0
+        }
+      },
+      "reference": "VDD",
+      "reference_id": 2,
+      "reference_structural_id": "X1_M1.b,X1_M1.s,X1_M2A.b,X1_M2A.s,X1_M2B.b,X1_M2B.s,X1_M3A.b,X1_M3A.s,X1_M3B.b,X1_M3B.s,X1_M3C.b,X1_M3C.s,X2_MP1.b,X2_MP2.b,X2_MP3.b,X2_MP3.s,X2_MP4.b,X2_MP4.s,X2_MTAIL.b,X2_MTAIL.s,X3_RPU.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "VREF",
+      "layout_id": 84,
+      "layout_structural_id": "$138.a,$15.s,$16.s,$17.s",
+      "layout_circuit": "bandgap_top",
+      "layout_anchor": {
+        "cell": "bandgap_top",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 103.9,
+          "bottom": 86.6,
+          "right": 106.1,
+          "top": 87.0
+        }
+      },
+      "reference": "VREF",
+      "reference_id": 6,
+      "reference_structural_id": "X1_M3A.d,X1_M3B.d,X1_M3C.d,X1_R1.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     }
   ]

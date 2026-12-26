@@ -264,6 +264,14 @@ jobs:
           fi
           python3 .github/scripts/check_report_regression.py --require-regression-base --base-ref "$BASE_REF"
 
+      - name: LVS tolerance-scope checker self-test
+        run: python3 .github/scripts/test_check_lvs_tolerance_scope.py
+
+      - name: LVS tolerance absorbs folded resistors only
+        # Record 0018: klt's parameter_tolerance is compare-wide, so the
+        # scope is enforced on the reports' device.parameter_tolerated findings.
+        run: python3 .github/scripts/check_lvs_tolerance_scope.py
+
       - name: Characterization-report dependency checker self-test
         # Issue #315: hermetic defect injection (changed DUT, newer record,
         # changed bound, missing dependency, honest stale disclosure, ...).
@@ -325,13 +333,17 @@ jobs:
           python-version: '3.14'
 
       - name: Install pinned klt
-        # Pinned to the exact PyPI release whose bundled design-evidence-tiers
-        # checklist the committed verdict was graded against. Bump the version
-        # => re-run klt signoff and commit the new *.signoff.json in the same
-        # PR, or this job fails. Keep the PyPI form: a git build reports a dev
-        # version that no longer satisfies an exact pin (klayout-tools#2823).
+        # Pinned to the exact PyPI release that is the repo's evidence
+        # standard (spec/decision-records/0018, superseding DR-0016): every
+        # layout report and the signoff verdict are minted under it, and its
+        # bundled design-evidence-tiers checklist is the one the committed
+        # verdict was graded against. Bump the version => re-mint every
+        # affected report, re-run klt signoff and commit the new
+        # *.signoff.json in the same PR, or this job fails. Keep the PyPI
+        # form: a git build reports a dev version that no longer satisfies an
+        # exact pin (klayout-tools#2823).
         run: |
-          python3 -m pip install "klayout-tools==0.8.0"
+          python3 -m pip install "klayout-tools==0.10.9"
           klt --version
 
       - name: Signoff checker self-test
