@@ -364,6 +364,71 @@ class ResumeIdentityTests(TempDirCase):
         self.assertFalse((self.tmp / "o/submitted-body").exists())
 
 
+class BoundShardCheckTests(TempDirCase):
+    """The one merge-side check (#994) every bench runs before it reads a fleet
+    shard: the sidecar must name the request, body and seed record the bench's
+    binding fixed at preparation time."""
+
+    REPORT = "report-typ.json"
+    BINDING = {"seed_name": "seeds.csv", "seed_sha256": "s" * 64,
+               "shards": {"typ": {"request_sha256": "1" * 64, "body_sha256": "b" * 64}}}
+    LABELS = dict(tool="bench_klt", binding_file="binding.json")
+
+    def sidecar(self, **override) -> Path:
+        path = si.sidecar_path(self.tmp / self.REPORT)
+        path.write_text(json.dumps({
+            "request_sha256": "1" * 64, "closure": {"body-typ.spice": "b" * 64},
+            "extras": {"seeds.csv": "s" * 64}, **override}), encoding="utf-8")
+        return path
+
+    def check(self, sid: str = "typ", body: str = "body-typ.spice") -> None:
+        si.require_submitted_as_bound(self.tmp / self.REPORT, sid, body, self.BINDING, **self.LABELS)
+
+    def test_sidecar_naming_the_bound_request_body_and_seed_passes(self) -> None:
+        self.sidecar()
+        self.check()
+
+    def test_missing_sidecar_or_unbound_shard_is_refused_with_the_labels(self) -> None:
+        pattern = r"^bench_klt: {}: no bound submission identity \(report-typ\.identity\.json\)$"
+        with self.assertRaisesRegex(SystemExit, pattern.format("typ")):
+            self.check()
+        self.sidecar()
+        with self.assertRaisesRegex(SystemExit, pattern.format("other")):
+            self.check(sid="other")
+
+    def test_drift_in_any_of_the_three_fields_is_refused(self) -> None:
+        pattern = (r"^bench_klt: typ: the submitted request/body/seed are not the ones binding\.json "
+                   r"binds -- the work directory was re-prepared after submission$")
+        for field, override in (("request", {"request_sha256": "0" * 64}),
+                                ("body", {"closure": {"body-typ.spice": "0" * 64}}),
+                                ("seed", {"extras": {"seeds.csv": "0" * 64}})):
+            with self.subTest(field=field):
+                self.sidecar(**override)
+                with self.assertRaisesRegex(SystemExit, pattern):
+                    self.check()
+
+    def test_absent_or_null_closure_and_extras_count_as_drift(self) -> None:
+        for ident in ({"request_sha256": "1" * 64},
+                      {"request_sha256": "1" * 64, "closure": None,
+                       "extras": {"seeds.csv": "s" * 64}},
+                      {"request_sha256": "1" * 64, "closure": {"body-typ.spice": "b" * 64},
+                       "extras": None}):
+            with self.subTest(ident=ident):
+                si.sidecar_path(self.tmp / self.REPORT).write_text(json.dumps(ident), encoding="utf-8")
+                with self.assertRaisesRegex(SystemExit, "re-prepared"):
+                    self.check()
+
+    def test_body_is_read_under_the_callers_own_filename(self) -> None:
+        self.sidecar()
+        with self.assertRaisesRegex(SystemExit, "re-prepared"):
+            self.check(body="body-fixed-typ.spice")
+
+    def test_malformed_sidecar_is_never_accepted(self) -> None:
+        si.sidecar_path(self.tmp / self.REPORT).write_text("{not json", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.check()
+
+
 class PexSanityRequestTests(TempDirCase):
     """The local sanity path's two renders -- body, then request -- through the
     real pex_runner.sh and a mock klt (issues #830 and #944): the shared

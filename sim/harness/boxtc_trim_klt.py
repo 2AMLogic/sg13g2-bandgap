@@ -63,7 +63,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import hashlib
 import io
 import json
 import math
@@ -87,7 +86,7 @@ from enrich_pvt_report import (  # noqa: E402
     recount_report,
     write_enriched_report,
 )
-from submission_identity import sidecar_path  # noqa: E402
+from submission_identity import require_submitted_as_bound, sha256_file  # noqa: E402
 from seed_deck import SEED_FIELDS, fill_deck, load_seeds  # noqa: E402
 
 KIND_OP = "op"
@@ -433,10 +432,6 @@ def prepare(a: argparse.Namespace) -> None:
 # --- submission binding ---------------------------------------------------------
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def amp_cards(text: str) -> dict[str, list]:
     """`device_cards` of the amplifier in its JSON shape."""
     return {name: [model, params] for name, (model, params) in device_cards(text, AMP_DEVICES).items()}
@@ -450,13 +445,13 @@ def write_binding(work: Path, a: argparse.Namespace) -> None:
         "seed_path": seed_path,
         "seed_name": seed_csv.name,
         "seed_record": seed_record,
-        "seed_sha256": _sha256(seed_csv),
+        "seed_sha256": sha256_file(seed_csv),
         "seed_amp": seed_amp,
         "amp": amp_cards(Path(a.amp_netlist).read_text(encoding="utf-8")),
         "msense_w": a.msense_w,
         "shards": {
-            shard.sid: {"request_sha256": _sha256(work / shard.request),
-                        "body_sha256": _sha256(work / shard.body)}
+            shard.sid: {"request_sha256": sha256_file(work / shard.request),
+                        "body_sha256": sha256_file(work / shard.body)}
             for shard in shard_plan()
         },
     }
@@ -468,23 +463,6 @@ def load_binding(work: Path) -> dict:
     if not path.is_file():
         raise SystemExit(f"boxtc_trim_klt.py: {path} is missing -- not a prepared --batch work directory")
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def require_submitted_as_bound(work: Path, shard: Shard, binding: dict) -> None:
-    """The shard's submission identity (#332) must name the bound request, body
-    and seed record."""
-    want = binding["shards"].get(shard.sid)
-    side = sidecar_path(work / shard.report)
-    if want is None or not side.is_file():
-        raise SystemExit(f"boxtc_trim_klt.py: {shard.sid}: no bound submission identity ({side.name})")
-    ident = json.loads(side.read_text(encoding="utf-8"))
-    got = (ident.get("request_sha256"), (ident.get("closure") or {}).get(shard.body),
-           (ident.get("extras") or {}).get(binding["seed_name"]))
-    if got != (want["request_sha256"], want["body_sha256"], binding["seed_sha256"]):
-        raise SystemExit(
-            f"boxtc_trim_klt.py: {shard.sid}: the submitted request/body/seed are not the ones "
-            f"{BINDING_FILE} binds -- the work directory was re-prepared after submission"
-        )
 
 
 def require_report_matches_binding(report: dict, work: Path, pdk_root: str | None) -> dict:
@@ -572,7 +550,8 @@ def merge(a: argparse.Namespace) -> None:
     reports: list[tuple[Shard, dict]] = []
     by_kind: dict[str, list[dict]] = {}
     for shard in read_manifest(Path(a.manifest)):
-        require_submitted_as_bound(work, shard, binding)
+        require_submitted_as_bound(work / shard.report, shard.sid, shard.body, binding,
+                                   tool="boxtc_trim_klt.py", binding_file=BINDING_FILE)
         report = json.loads((work / shard.fixed_report).read_text(encoding="utf-8"))
         relabel(report, shard)
         reports.append((shard, report))
