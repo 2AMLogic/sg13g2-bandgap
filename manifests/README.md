@@ -198,12 +198,13 @@ The binding used here:
   report, unpinned):** grades `unmet` / `lvs_did_not_pass` (#411). The ERC
   half is complete and clean: `layout/bandgap_top/erc-supply-spec.json`
   (SG13G2 stackup GatPoly/Metal1/Metal2, `Cont` + `Via1`, `VDD`/`VSS` as
-  supplies, one n-well `ties[]` entry) re-minted under the containment-deck
-  build (`klt 0.9.3.dev1023`, klayout 0.30.13 — the same build as the cell's
-  DRC mint in #572) against the #572 regenerated GDS
+  supplies, one n-well `ties[]` entry), run with `--deck sg13g2` under the
+  `klt 0.10.9` pin (record 0018) against the current GDS,
   reports `erc_status: "clean"` with zero findings — each supply resolves to
-  exactly one island, and all 7 gates and the n-well tie were *checked*
-  (`erc_coverage.checked`). The envelope's top-level `status` reads
+  exactly one island, and all 7 gates, the n-well tie and the supply-short
+  checks (including `erc.supply_short.substrate`) were *checked*
+  (`erc_coverage.checked`). The deck flag is required: without it 0.10.9
+  cannot decide substrate isolation and rejects the ERC half. The envelope's top-level `status` reads
   `not_checked` (exit 4) only because no `--pdk` antenna table is supplied;
   gate on `erc_status`. Net names are upper-case because the builders
   upper-case every drawn label (`layout/common.py`). No substrate tie is
@@ -398,8 +399,8 @@ gives the same count — `t1_met_count` 5, items 1/2/3/8/10 `met`,
 citation and the item-11 ERC citation were re-minted under the new pin (same
 `bandgap_top.gds`, so their pins did not move), and item 8 moved to the
 26 December report. What changed in the report besides `build` and
-`source_doc_content_hash`: item 11's reason label is `check_failed` where
-0.8.0 wrote `lvs_did_not_pass`, item 5/6 citations now record
+`source_doc_content_hash`: item 11 still reads `lvs_did_not_pass`, with both
+supplies listed (its ERC half needs `--deck sg13g2` at this pin), item 5/6 citations now record
 `input_verified`/`content_hash`, and the DRC citation carries a
 `deck_drift` block and a wider `deck_scope` (the Offgrid and containment
 families the 0.8.0 deck lacked). The per-report before/after counts are in

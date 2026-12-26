@@ -23,6 +23,9 @@ sky130-comparator#332.
 
 ### What it checks
 
+- **LVS tolerance scope** (record 0018) —
+  `check_lvs_tolerance_scope.py` fails if an LVS report's
+  `parameter_tolerance` absorbed anything but a folded resistor's `r`/`l_um`.
 - **Pinned Guide shell suites** (issue #797) — every active
   `scripts/tests/test-guide-*.sh` path in `.loom/resync-ignore` (prefixed
   `.loom/`) is run with bash after installing a sha256-verified, pinned

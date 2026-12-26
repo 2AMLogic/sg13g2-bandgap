@@ -153,9 +153,13 @@ rest of that record's procedure stands unchanged.
      `0.9.3.dev663` mint showed and record 0016's runset note already
      records. Not a design change.
    - The signoff verdict stays **tier none, 5 of 11** (items 1, 2, 3, 8,
-     10 `met`). Item 11's reason label moves from `lvs_did_not_pass` to
-     `check_failed` with the newer grader's vocabulary; the item is unmet
-     either way. The item-2/3 DRC citation's `deck_scope` now carries the
+     10 `met`). Item 11 stays `unmet`/`lvs_did_not_pass` with `VDD`/`VSS`
+     listed. That needs the SG13G2 ERC to be run with `--deck sg13g2`:
+     without it 0.10.9 cannot decide substrate isolation
+     (`substrate_isolation_undecidable`), rejects the ERC half and grades
+     `check_failed`. With it `erc.supply_short.substrate` is checked, with
+     zero findings, and the deck's resistor bodies are no longer counted as
+     conductor. The item-2/3 DRC citation's `deck_scope` now carries the
      Offgrid and containment families, so #572's and #573's classes are
      measured by the pinned deck, at 0, on every cell — the follow-up
      record 0016 left open.
