@@ -60,11 +60,6 @@ source "$(dirname "${BASH_SOURCE[0]}")/../harness/pex_runner.sh"
 KJ_PY="${HARNESS_DIR}/trim_knob_jacobian_klt.py"
 BATCH_OSDI_ROOT="${KLT_SIM_BATCH_OSDI_ROOT:-/opt/pdk}"
 klt_sim_newest_seed_csv || exit $?
-# The seed record the --batch pass dispatched with is the one --record names:
-# a startup record landing between the two passes must not re-label the seeds.
-if [[ "${MODE}" == --record && -s "${WORK}/seed-csv.txt" ]]; then
-  SEED_CSV="$(<"${WORK}/seed-csv.txt")"
-fi
 ANCHOR_VREF_V="1.04881"   # closed-loop-vref-pvt 20261224-200936-2cdf67d1 typ/27C/3.30V vref_3ms (resized amplifier)
 ANCHOR_TOL_V="0.0005"
 KJ_MAX_IN_FLIGHT="${KJ_MAX_IN_FLIGHT:-3}"
@@ -119,21 +114,21 @@ kj_batch() {
     --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}" \
     --pdk "${PDK}" --batch-pdk-root "${BATCH_LIB_ROOT}" --batch-osdi-root "${BATCH_OSDI_ROOT}" \
     --provision "${BATCH_PROVISION_SCRIPT}"
-  printf '%s' "${SEED_CSV}" > "${WORK}/seed-csv.txt"
 
   # shellcheck disable=SC2034  # rep/art are named in the manifest row the fixup loop reads
-  local sid label family req rep art body fixed decks knobs
+  local label family req rep fixed decks knobs
   si_set_reset
-  while IFS=$'\t' read -r sid label family req rep _art _body _fixed _decks knobs; do
+  while IFS=$'\t' read -r _sid label family req rep _art _body _fixed _decks knobs; do
     si_set_add "${req}" "${rep}" "${label} ${family} knobs ${knobs} (3 temps x 3 supplies)"
   done < "${WORK}/manifest.tsv"
   si_set_dispatch "${KJ_SET_OUTDIR:-batch-set}" "${KJ_MAX_IN_FLIGHT}" || true
 
   # Record-side fixup: repoint each report's decks at locally resolvable files.
-  while IFS=$'\t' read -r sid _label _family _req rep _art body fixed decks _knobs; do
-    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${sid}.spice" > "${WORK}/${body}"
+  # Deliberately no FIXUP_UNBOUND / --body: every shard behind this bench's
+  # evidence must have a verified submitted body, so a report with no committed
+  # submission identity stops here (and again in `merge`).
+  while IFS=$'\t' read -r _sid _label _family _req rep _art _body fixed decks _knobs; do
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
-      "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"
   done < "${WORK}/manifest.tsv"
@@ -148,8 +143,8 @@ kj_batch() {
 
 kj_record() {
   python3 "${KJ_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --seed-csv "${SEED_CSV}" --repo-root "${REPO_ROOT}" \
-    -o "${WORK}/record-spec.json"
+    --msense-w "${MSENSE_W}" --report "${WORK}/report-enriched.json" \
+    --repo-root "${REPO_ROOT}" -o "${WORK}/record-spec.json"
   # Every simulated deck is read back against the design netlists first (the
   # D2 freshness check a stored record escapes), so a campaign of a superseded
   # DUT publishes nothing. The record and its -jacobian.csv companion -- derived

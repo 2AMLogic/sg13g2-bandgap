@@ -98,8 +98,10 @@ read from [`../closed-loop-startup/`](../closed-loop-startup/README.md)'s own
 most recent record: the `PASS` row of each process at 27 °C / 3.30 V (the
 legacy loop took each (corner, temperature, supply) row; the temperature and
 supply axes now ride the request, so one body per process serves the whole
-27-point grid — the seed values differ across that grid by about a
-millivolt, and the solved operating point does not depend on them: see
+27-point grid. The seed values are **not** uniform across that grid: at
+`fs`/−40 °C/2.97 V the startup record's own row differs from the
+27 °C / 3.30 V row by 360 mV on `fb` and 76 mV on the sense nodes.
+Independence from the seed row was checked at one `typ` point only: see
 "Running the grid").
 The seeds are a convergence aid only: the operating point is solved on the
 circuit the netlist carries. **Which** startup record the seeds came from, and which
@@ -237,11 +239,13 @@ runner image's single-models.lib carries one process per request
   b_2` alter that element's length (`corners.params.r2t_l`). R2's own card
   is byte-identical in both families.
 
-**The seed row does not move the answer.** The base knob at typ/−40 °C/2.97 V
+**The seed row did not move the answer at the tested `typ` point.** The base knob at typ/−40 °C/2.97 V
 was solved locally with three seed rows — the legacy per-point row
 (−40 °C / 2.97 V), the runner's row (27 °C / 3.30 V), and each axis on its
 own — and `vref`, `fb`, `sns1`, `sns2` and `VBE(Q3)` are identical to all six
-digits `klt sim` prints in every case (`vref` = 1.048196 V). The 10 requests
+digits `klt sim` prints in every case (`vref` = 1.048196 V). This says nothing
+about other corners: **whether the seed choice plays a part in the three `fs`
+failures is open.** The 10 requests
 go to the fleet as one `klt sim --batch-set` with at most `KJ_MAX_IN_FLIGHT`
 (default 3) members in flight:
 a pending launch reserves up to 32 vCPU against the fleet's shared budget
@@ -250,7 +254,10 @@ than the budget holds and refuse each other's launches.
 
 Each point's knob is read back from the request family and the `params`
 echo `klt sim` reports per corner (a corner whose echo names no knob point
-is refused), the merge relabels it `<process>_<knob>` — the `corner_label`
+is refused), the merge requires every shard's committed submission identity
+(a verified submitted body; `KLT_SIM_ALLOW_UNBOUND_REPORTS` does not apply to
+this bench), binds the one seed record they were submitted with into the merged
+report (which `--record` reads back), relabels it `<process>_<knob>` — the `corner_label`
 grammar the committed records and `../tools/project_trim_strategies.py`
 read — and the enrichment forms `dvsns_v` and re-grades the closed-loop
 verdict. Mechanics: [`../harness/trim_knob_jacobian_klt.py`](../harness/trim_knob_jacobian_klt.py);
@@ -271,8 +278,8 @@ directory — see [`../README.md`](../README.md), "Stored evidence".
 
 **The record and its `-jacobian.csv` publish under one id, or not at all.**
 `--record` (`trim_knob_jacobian_klt.py record`) does three things in order:
-first it reads every one of the 405 *simulated* decks back — the very text
-`klt_sim_evidence.py` is about to store for each corner — with the format
+first it reads every one of the 405 *simulated* decks back — the very snapshot
+text `klt_sim_evidence.py` then stores, with no deck file reopened — with the format
 checker's own `spice_instances` / `dut_signature` and refuses to publish
 unless each carries `bandgap_core`, `bandgap_trim`, `bandgap_amp` and
 `bandgap_startup` device for device (the D2 freshness check a stored record
@@ -299,4 +306,5 @@ python3 sim/harness/trim_knob_jacobian_klt.py compare \
 ```
 
 sets the new record beside the one it replaces, group by group at matching
-conditions (the "Drift" table above is its output).
+conditions (an incomplete group or undefined secant shows `—` and enters no Δ
+range) (the "Drift" table above is its output).

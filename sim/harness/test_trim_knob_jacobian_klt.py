@@ -22,6 +22,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import klt_corner_bundle as bundle  # noqa: E402
+import submission_identity as si  # noqa: E402
 import trim_knob_jacobian_klt as kj  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
 
@@ -64,6 +65,28 @@ def report(corners: list[dict], status: str = "pass") -> dict:
     return {"status": status, "corners": corners, "passed": sum(c["status"] == "pass" for c in corners),
             "failed": sum(c["status"] == "fail" for c in corners),
             "errored": sum(c["status"] == "error" for c in corners), "corner_count": len(corners)}
+
+
+def bind(work: Path, sid: str, seed_csv: Path = SEED_CSV) -> str:
+    """Commit a real submission identity for one shard's report, as the runner
+    does around its fleet submission; returns the report's file name."""
+    body = work / f"body-{sid}.spice"
+    body.write_text(f"* {sid}\n")
+    request = work / f"request-{sid}.json"
+    request.write_text(json.dumps({"netlist": str(body)}))
+    rep = work / f"report-{sid}.json"
+    si.begin(request, rep, [seed_csv], {})
+    rep.write_text("{}")
+    si.commit(rep)
+    return rep.name
+
+
+def bound_report(work: Path, seed_csv: Path = SEED_CSV) -> Path:
+    """A report carrying `merge`'s seed binding and nothing else."""
+    path = work / "bound-report.json"
+    path.write_text(json.dumps({"nodeset_seed": {"name": seed_csv.name,
+                                                 "sha256": si.sha256_file(seed_csv)}}))
+    return path
 
 
 def read_csv(path: Path) -> list[dict]:
@@ -343,7 +366,7 @@ class MergeTests(unittest.TestCase):
                     mutate(label, family, corners)
                 (self.work / f"report-{sid}-fixed.json").write_text(
                     json.dumps(report(corners)) + "\n")
-                rows.append("\t".join([sid, label, family, "r", "p", "a",
+                rows.append("\t".join([sid, label, family, "r", bind(self.work, sid), "a",
                                        "b", f"report-{sid}-fixed.json", "d", "k"]))
         manifest = self.work / "manifest.tsv"
         manifest.write_text("\n".join(rows) + "\n")
@@ -429,9 +452,10 @@ class SpecTests(unittest.TestCase):
                               "msense_w": {}, "knob_id": {}},
         }))
         self.out = self.work / "out.json"
+        self.report = bound_report(self.work)
 
     def test_columns_expand_over_the_nine_knobs(self):
-        kj.main(["spec", str(self.spec), "--msense-w", "10u", "--seed-csv", str(SEED_CSV),
+        kj.main(["spec", str(self.spec), "--msense-w", "10u", "--report", str(self.report),
                  "--repo-root", str(REPO_ROOT), "-o", str(self.out)])
         data = json.loads(self.out.read_text())
         extra = data["extra_columns"]
@@ -451,12 +475,23 @@ class SpecTests(unittest.TestCase):
         self.assertIn("XMN1-XMN4 w=10u l=1u", text)   # the seed record simulated the PRE-resize amp
         self.assertNotIn("@@", text)
 
+    def test_seed_relation_is_derived_from_the_geometry(self):
+        self.assertIn("same XMN geometry", kj.seed_relation(REPO_ROOT, "XMN1-XMN4 w=40u l=4u"))
+        self.assertIn("NOT this record's DUT", kj.seed_relation(REPO_ROOT, "XMN1-XMN4 w=10u l=1u"))
+
+    def test_seed_binding_is_required_and_checked_against_the_committed_file(self):
+        self.assertEqual(kj.bound_seed_csv(REPO_ROOT, self.report), SEED_CSV.resolve())
+        for bad in ({}, {"nodeset_seed": {"name": SEED_CSV.name, "sha256": "0" * 64}}):
+            self.report.write_text(json.dumps(bad))
+            with self.assertRaises(SystemExit):
+                kj.bound_seed_csv(REPO_ROOT, self.report)
+
     def test_unfilled_token_refused(self):
         data = json.loads(self.spec.read_text())
         data["Claim"] = "@@NOT_A_TOKEN@@"
         self.spec.write_text(json.dumps(data))
         with self.assertRaises(SystemExit):
-            kj.main(["spec", str(self.spec), "--msense-w", "10u", "--seed-csv", str(SEED_CSV),
+            kj.main(["spec", str(self.spec), "--msense-w", "10u", "--report", str(self.report),
                      "--repo-root", str(REPO_ROOT), "-o", str(self.out)])
 
     def test_xmn_geometry_parsing(self):
@@ -541,6 +576,28 @@ class JacobianTests(unittest.TestCase):
         self.assertEqual(self.status(a_hi=-0.0002, b_1=0.0002, c_1=-0.0002, c_2=-0.0003,
                                     d_1=0.0005), "PASS")
 
+    def test_a_disconnected_knob_fails(self):
+        for knob in ("a", "b", "c", "d"):
+            names = ("a_hi",) if knob == "a" else (f"{knob}_1", f"{knob}_2")
+            rows = self.synthetic_rows()
+            base = {r["temp_c"]: r["vref_v"] for r in rows if r["corner_label"] == "typ_base"}
+            for r in rows:
+                if r["corner_label"] in {f"typ_{n}" for n in names}:
+                    r["vref_v"] = base[r["temp_c"]]
+            self.assertEqual(self.statuses(rows)[("typ", "3.30")]["group_status"], "FAIL", knob)
+
+    def test_zero_c_ratio_fails(self):
+        """G3 wants a strictly negative C ratio, not merely a non-positive one."""
+        rows = self.synthetic_rows()
+        base = {r["temp_c"]: float(r["vref_v"]) for r in rows if r["corner_label"] == "typ_base"}
+        for r in rows:
+            step = {"typ_c_1": 0.02, "typ_c_2": 0.04}.get(r["corner_label"])
+            if step:   # level moves, drift does not: c_ratio = 0
+                r["vref_v"] = f"{base[r['temp_c']] + step:.6e}"
+        row = self.statuses(rows)[("typ", "3.30")]
+        self.assertEqual(float(row["c_ratio"]), 0.0)
+        self.assertEqual(row["group_status"], "FAIL")
+
     def test_incomplete_group_is_zeros_and_fail(self):
         rows = [r for r in self.synthetic_rows() if not (r["corner_label"] == "typ_c_1" and r["temp_c"] == "-40")]
         got = self.run_jacobian(rows)
@@ -562,6 +619,19 @@ class JacobianTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
+    def test_shipped_pair_compares_only_the_complete_groups(self):
+        records = EXP_DIR / "records"
+        new = records / "20261226-063030-9d6a83d5"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            kj.main(["compare", "--new", f"{new}-jacobian.csv", "--new-record", f"{new}.csv",
+                     "--old", f"{LEGACY_RECORD}-jacobian.csv", "--old-record", f"{LEGACY_RECORD}.csv"])
+        text = buf.getvalue()
+        self.assertIn("Δbase_vref27_v over the 13 comparable groups: +1.2050 … +1.8030 mV", text)
+        self.assertIn("fs/2.97 V (25/27), fs/3.30 V (26/27)", text)
+        self.assertIn("| fs | 2.97 | 1.04676 | — | — |", text)
+        self.assertIn("`20261002-131827-d770c09a` 0, `20261226-063030-9d6a83d5` 3.", text)
+
     def test_compare_reports_missing_and_failed_points(self):
         with tempfile.TemporaryDirectory() as d:
             new_csv = Path(d, "new.csv")
@@ -585,7 +655,7 @@ class CompareTests(unittest.TestCase):
             self.assertIn("missing from the new record: 9", text)
             self.assertIn("`20261002-131827-d770c09a` 0, `new` 9.", text)
             self.assertIn("| typ | 3.30 | 0.333197 | 0.333197 | +0.0000 |", text)
-            self.assertIn("Δa_ratio over the 15 matched groups: +0.0000 … +0.0000", text)
+            self.assertIn("Δa_ratio over the 15 comparable groups: +0.0000 … +0.0000", text)
 
 
 class VerifyStoredTests(unittest.TestCase):
@@ -664,7 +734,8 @@ class RecordTests(unittest.TestCase):
         self.spec = self.work / "record-spec.json"
         with contextlib.redirect_stdout(io.StringIO()):
             kj.main(["spec", str(EXP_DIR / "testbench" / "trim_knob_jacobian.record-spec.json"),
-                     "--msense-w", "10u", "--seed-csv", str(SEED_CSV), "--repo-root", str(REPO_ROOT),
+                     "--msense-w", "10u", "--report", str(bound_report(self.work)),
+                     "--repo-root", str(REPO_ROOT),
                      "-o", str(self.spec)])
         tmpl = (EXP_DIR / "testbench" / "trim_knob_jacobian.body.spice.tmpl").read_text()
         self.body = kj.body_text(tmpl, "/opt/osdi", "typ", "10u", kj.load_seeds(SEED_CSV),
@@ -692,7 +763,8 @@ class RecordTests(unittest.TestCase):
                             corners.append(c)
                 fixed = f"report-{sid}-fixed.json"
                 (self.work / fixed).write_text(json.dumps(report(corners)) + "\n")
-                rows.append("\t".join([sid, label, family, "r", "p", "a", "b", fixed, "d", "k"]))
+                rows.append("\t".join([sid, label, family, "r", bind(self.work, sid),
+                                       "a", "b", fixed, "d", "k"]))
         (self.work / "manifest.tsv").write_text("\n".join(rows) + "\n")
         (self.work / "expected.json").write_text(json.dumps({"points": kj.expected_points()}))
         (self.work / "corner.log").write_text("log\n")
@@ -748,6 +820,54 @@ class RecordTests(unittest.TestCase):
         self.assertIn(self.RID, md)
         self.assertIn("-jacobian.csv", md)
 
+    def test_the_validated_bytes_are_the_stored_bytes(self):
+        """A deck swapped after the gate read it cannot reach the store."""
+        rep = self.enriched()
+        stale = self.body.replace("sg13_hv_nmos w=40u l=4u", "sg13_hv_nmos w=10u l=1u")
+        gate, staged = kj.require_simulated_decks, []
+
+        def swap_after(snapshots, repo_root):
+            gate(snapshots, repo_root)
+            (self.work / "deck.cir").write_text(stale)
+
+        store = FakeStore()
+        put = store.put
+        store.put = lambda files, root: (staged.extend(
+            p.read_text() for p, name in files if "netlist-snapshots" in name), put(files, root))[1]
+        with mock.patch.object(kj, "require_simulated_decks", swap_after):
+            self.assertEqual(self.record(rep, store)[0], 0)
+        self.assertEqual(len(staged), 405)
+        for text in staged:
+            xmn = [l for l in text.splitlines() if l.startswith("XMN")]
+            self.assertTrue(xmn and all("w=40u l=4u" in l for l in xmn))
+
+    def test_an_unbound_shard_cannot_be_merged(self):
+        self.enriched()
+        si.sidecar_path(self.work / "report-typ-main.json").unlink()
+        with self.assertRaises(SystemExit) as ctx:
+            self.merge_again()
+        self.assertIn("no verified submitted body", str(ctx.exception))
+
+    def test_shards_with_different_seeds_cannot_be_merged(self):
+        self.enriched()
+        other = self.work / "20990101-000000-abcdef1.csv"
+        other.write_text("x\n")
+        bind(self.work, "typ-main", other)
+        with self.assertRaises(SystemExit) as ctx:
+            self.merge_again()
+        self.assertIn("different seed records", str(ctx.exception))
+
+    def test_the_seed_binding_travels_with_the_report(self):
+        data = json.loads(self.enriched().read_text())
+        self.assertEqual(data["nodeset_seed"],
+                         {"name": SEED_CSV.name, "sha256": si.sha256_file(SEED_CSV)})
+
+    def merge_again(self) -> None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            kj.main(["merge", "--manifest", str(self.work / "manifest.tsv"), "--work", str(self.work),
+                     "--expect-grid", str(self.work / "expected.json"),
+                     "-o", str(self.work / "again.json")])
+
     def test_a_deck_with_another_amplifier_publishes_nothing(self):
         rep = self.enriched()
         stale = self.body.replace("sg13_hv_nmos w=40u l=4u", "sg13_hv_nmos w=10u l=1u")
@@ -783,6 +903,7 @@ class RunnerTests(unittest.TestCase):
         self.assertIn('--extra "${SEED_CSV}"', text)
         self.assertIn("--wait-for-capacity", text)   # through si_set_dispatch
         self.assertIn("si_set_dispatch", text)
+        self.assertNotIn('"${FIXUP_UNBOUND[@]}"', text)   # no unbound opt-in here
         self.assertIn("--backend batch", text)
         self.assertIn("ANCHOR_VREF_V=\"1.04881\"", text)   # the resized-amplifier anchor (#957)
         self.assertIn("verify-stored", text)   # the D2 check a stored record escapes

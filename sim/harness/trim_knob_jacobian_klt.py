@@ -66,7 +66,7 @@ import argparse
 import csv
 import io
 import json
-import os
+import math
 import re
 import shutil
 import subprocess
@@ -78,6 +78,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import klt_corner_bundle as bundle  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
+import submission_identity as si  # noqa: E402
 from enrich_pvt_report import (  # noqa: E402
     _meas_map,
     closed_loop_verdict_failures,
@@ -94,9 +95,9 @@ VREF_TARGET_V = 1.050
 #: temperature and SEED_VDD. The temperature and supply axes ride the request
 #: (`corners.temperature_c`; `corners.supply_v` alters the fixture's plain DC
 #: source), so one body per process serves the whole 27-point PVT grid. The
-#: `.nodeset` values differ across that grid by about a millivolt and are a
-#: convergence aid only -- README.md "Grid" reports the two local checks
-#: (supply row, temperature row) that show the solved point does not move.
+#: `.nodeset` values are a convergence aid. Their rows differ by hundreds of
+#: millivolts in some corners (fs); README.md "Grid" says where seed
+#: independence was checked (typ) and where it is open.
 SEED_TEMP_C = 27
 SEED_VDD = 3.30
 #: The stated whole-job wall bound of one fleet request (`batch.job_timeout_s`):
@@ -319,11 +320,34 @@ def prepare(a: argparse.Namespace) -> None:
     print(f"prepared {len(rows)} requests / {len(expected_points())} points")
 
 
+def submitted_seed(report_path: Path) -> dict[str, str]:
+    """`{name, sha256}` of the seed record one shard was SUBMITTED with, read
+    from its committed submission identity (#332) after the submitted body is
+    re-verified against it. A shard without one is refused: nothing else says
+    which DUT and which seeds that report ran, and the opt-in that accepts
+    unbound reports elsewhere (KLT_SIM_ALLOW_UNBOUND_REPORTS) does not mint
+    this bench's evidence."""
+    try:
+        si.snapshot_body(report_path)
+    except si.IdentityError as exc:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {report_path.name} has no verified submitted "
+                         f"body ({exc}) -- redispatch in a new work dir") from None
+    ident = json.loads(si.sidecar_path(report_path).read_text(encoding="utf-8"))
+    seeds = [(n, h) for n, h in ident.get("extras", {}).items() if n.endswith(".csv")]
+    if len(seeds) != 1:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {report_path.name}'s submission identity names "
+                         f"{len(seeds)} seed records; want exactly one")
+    return {"name": seeds[0][0], "sha256": seeds[0][1]}
+
+
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
     paths: list[str] = []
+    seeds: set[tuple[str, str]] = set()
     for line in Path(a.manifest).read_text().splitlines():
-        sid, label, family, _req, _rep, _art, _body, fixed, _decks, _knobs = line.split("\t")
+        sid, label, family, _req, rep, _art, _body, fixed, _decks, _knobs = line.split("\t")
+        seed = submitted_seed(work / rep)
+        seeds.add((seed["name"], seed["sha256"]))
         report = json.loads((work / fixed).read_text())
         for corner in report.get("corners", []):
             knob = knob_of(family, corner.get("params") or {})
@@ -335,6 +359,9 @@ def merge(a: argparse.Namespace) -> None:
         out = work / f"relabelled-{sid}.json"
         out.write_text(json.dumps(report, indent=2) + "\n")
         paths.append(str(out))
+    if len(seeds) != 1:
+        raise SystemExit("trim_knob_jacobian_klt.py: the shards were submitted with different seed "
+                         f"records {sorted(seeds)}; one record cannot attribute them")
     expected = mbs.load_expected(a.expect_grid)
     merged = mbs.merge(paths, expected)
     # The shards concatenate family by family (seven main knobs, then the two
@@ -345,6 +372,9 @@ def merge(a: argparse.Namespace) -> None:
     # measurements, status and artifacts, and the summaries are rebuilt.
     merged["corners"].sort(key=_grid_key)
     mbs.refresh_rollup(merged)
+    # The seed attribution travels with the completed report: a later (refused)
+    # retry in the same work dir cannot re-label these measurements.
+    merged["nodeset_seed"] = dict(zip(("name", "sha256"), next(iter(seeds))))
     Path(a.output).write_text(json.dumps(merged, indent=2) + "\n")
     print(f"merged {len(merged['corners'])} points: {merged['status']}")
 
@@ -395,7 +425,9 @@ def enrich(a: argparse.Namespace) -> None:
 
 #: The nodeset-seed provenance tokens the committed record spec carries
 #: (`spec` fills them from the seed record it was handed).
-SEED_TOKENS = ("@@SEED_RECORD@@", "@@SEED_GIT_SHA@@", "@@SEED_AMP_GEOMETRY@@")
+SEED_TOKENS = ("@@SEED_RECORD@@", "@@SEED_GIT_SHA@@", "@@SEED_AMP_GEOMETRY@@",
+               "@@SEED_AMP_RELATION@@")
+SEED_RECORDS = "sim/closed-loop-startup/records"
 SEED_BODY = "sim/closed-loop-startup/testbench/closed_loop_startup.body.spice.tmpl"
 _XMN_RE = re.compile(r"^XMN[1-4]\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+w=(\S+)\s+l=(\S+)", re.M)
 
@@ -436,6 +468,29 @@ def seed_git_sha(repo_root: Path, seed_csv: Path) -> str:
     return shown.stdout.strip() or "unknown"
 
 
+def bound_seed_csv(repo_root: Path, report_path: Path) -> Path:
+    """The seed record the completed report was submitted with (`merge` wrote
+    its name and hash), refused unless the committed file still has that hash."""
+    seed = json.loads(report_path.read_text(encoding="utf-8")).get("nodeset_seed")
+    if not seed:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {report_path.name} carries no nodeset_seed "
+                         "binding -- it was not merged from verified submissions")
+    path = Path(repo_root).resolve() / SEED_RECORDS / Path(seed["name"]).name
+    if not path.is_file() or si.sha256_file(path) != seed["sha256"]:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: seed record {path} is missing or differs from "
+                         "the one the report was submitted with")
+    return path
+
+
+def seed_relation(repo_root: Path, seed_geometry: str) -> str:
+    """How the seed record's amplifier compares with this record's DUT."""
+    amp = Path(repo_root) / "design/netlist/bandgap_amp.spice"
+    dut = _xmn_geometry(amp.read_text(encoding="utf-8"), str(amp))
+    if seed_geometry == dut:
+        return "the same XMN geometry as this record's DUT"
+    return f"NOT this record's DUT geometry ({dut})"
+
+
 def _fill_tokens(text: str, mapping: dict[str, str]) -> str:
     for token, value in mapping.items():
         text = text.replace(token, value)
@@ -457,12 +512,14 @@ def spec(a: argparse.Namespace) -> None:
         out[col] = {f"{label}_{knob}": knob if index == 0 else KNOB_POINTS[knob][index - 1]
                     for label in bundle.CORNER_SECTIONS for knob in KNOB_ORDER}
     data["extra_columns"] = out
-    seed_csv = Path(a.seed_csv).resolve()
+    seed_csv = bound_seed_csv(Path(a.repo_root), Path(a.report))
+    geometry = seed_amplifier_geometry(Path(a.repo_root), seed_csv)
     text = json.dumps(data)
     text = _fill_tokens(text, {
         "@@SEED_RECORD@@": seed_csv.name,
         "@@SEED_GIT_SHA@@": seed_git_sha(Path(a.repo_root), seed_csv),
-        "@@SEED_AMP_GEOMETRY@@": seed_amplifier_geometry(Path(a.repo_root), seed_csv),
+        "@@SEED_AMP_GEOMETRY@@": geometry,
+        "@@SEED_AMP_RELATION@@": seed_relation(Path(a.repo_root), geometry),
     })
     Path(a.output).write_text(json.dumps(json.loads(text), indent=2) + "\n")
 
@@ -531,10 +588,11 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
         return dc(k) - dc("base")
 
     def rat(k: str) -> float:
-        return ddh(k) / dlev(k) if dlev(k) != 0 else 0.0
+        # A knob that does not move the level has no secant: nan, which fails.
+        return ddh(k) / dlev(k) if dlev(k) != 0 else math.nan
 
     def ratc(k: str) -> float:
-        return ddc(k) / dlev(k) if dlev(k) != 0 else 0.0
+        return ddc(k) / dlev(k) if dlev(k) != 0 else math.nan
 
     ratio_ptat = 398.15 / 300.15 - 1
     ratio_ctat = (q[("base", 125)] - q[("base", 27)]) / q[("base", 27)]
@@ -542,7 +600,7 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
     b_r, b_r2 = rat("b_1"), rat("b_2")
     c_r, c_r2 = rat("c_1"), rat("c_2")
     d_r, d_r2 = rat("d_1"), rat("d_2")
-    c_lin = 100 * (c_r2 - c_r) / c_r if c_r != 0 else 0.0
+    c_lin = 100 * (c_r2 - c_r) / c_r if c_r != 0 else math.nan
     c_dev = 100 * (c_r - ratio_ctat) / ratio_ctat if ratio_ctat != 0 else 0.0
     values = [
         lvl("base"), dh("base"), 100 * dh("base") / VREF_TARGET_V,
@@ -560,14 +618,15 @@ def _jacobian_group(rows: list[dict]) -> tuple[str, list[str]]:
         return float(cells[JACOBIAN_HEADER.index(name) - 5])
 
     status = "PASS"
-    if n_pass != n_grid or a_r == 0:
+    # nan compares False against every threshold, so refuse it explicitly.
+    if n_pass != n_grid or a_r == 0 or not all(map(math.isfinite, values)):
         status = "FAIL"
     else:
         if abs(cell("a_dev_vs_pred_pct")) > PTAT_RATIO_TOL_PCT:       # G1
             status = "FAIL"
         if abs(cell("b_minus_a")) > COLLINEAR_TOL:                     # G2
             status = "FAIL"
-        if (abs(cell("c_minus_a")) < INDEPENDENT_FLOOR or cell("c_ratio") > 0
+        if (abs(cell("c_minus_a")) < INDEPENDENT_FLOOR or cell("c_ratio") >= 0
                 or abs(cell("c_lin_dev_pct")) > LIN_DEV_CAP_PCT):     # G3
             status = "FAIL"
         if abs(cell("d_ratio")) > LEVEL_ONLY_CAP:                      # G4
@@ -667,12 +726,12 @@ def deck_mismatches(devices: dict, expected: dict[str, tuple[dict, str]]) -> lis
     return [rel for rel, (dut, sig) in expected.items() if dut_signature(dut, devices) != sig]
 
 
-def require_simulated_decks(report: dict, repo_root: Path, pdk_root: str | None) -> str:
+def require_simulated_decks(snapshots: dict[str, str], repo_root: Path) -> str:
     """Refuse unless every corner's SIMULATED deck carries the design netlists.
 
     This is the D2 freshness check a stored (DR-0015) record escapes, moved in
-    front of publication: each corner's generated deck is read as the very
-    text `klt_sim_evidence.emit` is about to store for it (`inline_deck`), and
+    front of publication: `klt_sim_evidence.emit` hands over the very snapshot
+    texts it is about to store (no deck file is reopened), each is
     parsed with the checker's own `spice_instances` / `dut_signature`. A
     campaign of a superseded DUT therefore publishes nothing at all. Returns
     the amplifier geometry every deck carries; raises SystemExit otherwise.
@@ -680,19 +739,13 @@ def require_simulated_decks(report: dict, repo_root: Path, pdk_root: str | None)
     _dut_signature, _resolve, spice_instances = _checker()
     expected = design_signatures(repo_root)
     amps: set[str] = set()
-    for corner in report["corners"]:
-        cid = kse.corner_id(corner)[0]
-        deck = Path((corner.get("artifacts") or {}).get("deck") or "")
-        try:
-            text = "\n".join(kse.inline_deck(deck, pdk_root)) + "\n"
-        except (OSError, UnicodeDecodeError) as exc:
-            raise SystemExit(f"trim_knob_jacobian_klt.py: corner {cid}'s deck {deck} is unreadable: {exc}") from None
+    for cid, text in snapshots.items():
         devices = spice_instances(text)
         amps.add(_amp_geometry(devices))
         bad = deck_mismatches(devices, expected)
         if bad:
             raise SystemExit(
-                f"trim_knob_jacobian_klt.py: corner {cid}'s simulated deck {deck} does not carry "
+                f"trim_knob_jacobian_klt.py: corner {cid}'s simulated deck does not carry "
                 f"{', '.join(bad)} device for device (its amplifier: {_amp_geometry(devices)}) -- "
                 "refusing to publish a record of a superseded DUT")
     amp_rel = next((r for r in expected if r.endswith("bandgap_amp.spice")), None)
@@ -700,7 +753,7 @@ def require_simulated_decks(report: dict, repo_root: Path, pdk_root: str | None)
     if len(amps) != 1 or (design_amp is not None and amps != {design_amp}):
         raise SystemExit(f"trim_knob_jacobian_klt.py: the simulated decks carry {len(amps)} amplifier "
                          f"geometries {sorted(amps)}; {amp_rel} reads {design_amp}")
-    print(f"simulated decks: {len(report['corners'])} read back against {', '.join(expected)}; "
+    print(f"simulated decks: {len(snapshots)} read back against {', '.join(expected)}; "
           f"amplifier in every one: {design_amp}")
     return design_amp or ""
 
@@ -785,13 +838,13 @@ def record(a: argparse.Namespace, store=None) -> int:
     mbs.refresh_rollup(report)
     repo_root = Path(a.repo_root).resolve()
     rid = a.record_id or kse.record_id(repo_root)
-    require_simulated_decks(report, repo_root, spec.get("pdk_root") or os.environ.get("PDK_ROOT"))
     rows, _passed = kse.build_csv(report, spec, kse.measurement_names(report))
     table = jacobian_table([{k: str(v) for k, v in row.items()} for row in rows])
     passed, total = kse.emit(
         report, spec, Path(a.experiment).resolve(), repo_root, rid,
         expected_grid=expected_points(), report_path=report_path,
         companions={"jacobian": _csv_bytes(table)}, store=store,
+        check_snapshots=lambda snapshots: require_simulated_decks(snapshots, repo_root),
     )
     fails = gate_failures(table)
     print(f"trim_knob_jacobian_klt.py: {passed}/{total} PASS -> record {rid}")
@@ -839,11 +892,13 @@ def compare(a: argparse.Namespace) -> None:
     failed_new, failed_old = failed(new_rows), failed(old_rows)
     matched = [key for key in sorted(old) if key in new]
 
-    def fnum(value: str) -> float:
-        try:
-            return float(value)
-        except (TypeError, ValueError):
-            return float("nan")
+    def value(row: dict[str, str], qty: str) -> float | None:
+        """A group's cell, or None where it is undefined: an incomplete group
+        carries placeholder zeros, an undefined secant carries nan."""
+        if row["n_pass"] != row["n_grid"] or row["n_grid"] == "0":
+            return None
+        number = float(row[qty])
+        return number if math.isfinite(number) else None
 
     drifts: dict[str, list[float]] = {}
     for qty in COMPARE_KEYS:
@@ -852,9 +907,13 @@ def compare(a: argparse.Namespace) -> None:
         print(f"| corner | VDD | `{old_id}` | `{new_id}` | Δ |")
         print("|---|---|---|---|---|")
         for key in matched:
-            ov, nv = fnum(old[key][qty]), fnum(new[key][qty])
-            drifts.setdefault(qty, []).append(nv - ov)
-            print(f"| {key[0]} | {key[1]} | {ov:.6g} | {nv:.6g} | {(nv - ov) * scale:+.4f} |")
+            ov, nv = value(old[key], qty), value(new[key], qty)
+            delta = "—"
+            if ov is not None and nv is not None:
+                drifts.setdefault(qty, []).append(nv - ov)
+                delta = f"{(nv - ov) * scale:+.4f}"
+            shown = ["—" if v is None else f"{v:.6g}" for v in (ov, nv)]
+            print(f"| {key[0]} | {key[1]} | {shown[0]} | {shown[1]} | {delta} |")
         print()
     print("Summary\n")
     print(f"- Groups: `{old_id}` {len(old)}, `{new_id}` {len(new)}; G1-G4 FAIL: old "
@@ -866,12 +925,17 @@ def compare(a: argparse.Namespace) -> None:
         print(f"  - missing: {missing}")
     if extra:
         print(f"  - not in the old record: {extra}")
+    for rid, table in ((old_id, old), (new_id, new)):
+        incomplete = [f"{k[0]}/{k[1]} V ({r['n_pass']}/{r['n_grid']})" for k, r in sorted(table.items())
+                      if r["n_pass"] != r["n_grid"] or r["n_grid"] == "0"]
+        if incomplete:
+            print(f"- Incomplete groups of `{rid}` (no values, no Δ): {', '.join(incomplete)}")
     print(f"- Non-PASS points: `{old_id}` {len(failed_old)}, `{new_id}` {len(failed_new)}.")
     if failed_new:
         print(f"  - `{new_id}`: {failed_new}")
     for qty, values in drifts.items():
         scale, unit = ((1e3, " mV") if qty in ("base_vref27_v", "base_drift_hot_v") else (1.0, ""))
-        print(f"- Δ{qty} over the {len(values)} matched groups: {min(values) * scale:+.4f} … "
+        print(f"- Δ{qty} over the {len(values)} comparable groups: {min(values) * scale:+.4f} … "
               f"{max(values) * scale:+.4f}{unit}")
 
 
@@ -910,7 +974,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("spec")
     p.add_argument("spec")
     p.add_argument("--msense-w", required=True)
-    p.add_argument("--seed-csv", required=True)
+    p.add_argument("--report", required=True, help="the enriched report (carries the seed binding)")
     p.add_argument("--repo-root", required=True)
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=spec)

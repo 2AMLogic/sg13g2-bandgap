@@ -67,6 +67,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence_store as es  # noqa: E402
@@ -525,6 +526,7 @@ def emit(
     report_path: Path | None = None,
     draws_csv: Path | None = None,
     companions: dict[str, bytes] | None = None,
+    check_snapshots: Callable[[dict[str, str]], object] | None = None,
 ) -> tuple[int, int]:
     """Validate a report and publish it as a stored record (issue #379).
 
@@ -633,6 +635,10 @@ def emit(
             ) from None
         except SystemExit as exc:
             raise SystemExit(f"{exc} [corner {cid}, deck {deck}]") from None
+
+    if check_snapshots is not None:
+        # The adapter's own gate, on the exact texts that will be stored.
+        check_snapshots(snapshots)
 
     if dry_run:
         draws_note = f", {records_out}/{rid}-draws.csv" if draws_bytes is not None else ""

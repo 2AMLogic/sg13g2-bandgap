@@ -92,8 +92,8 @@ pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
 * DC-bias seeds for this process variant -- the newest committed
 * sim/closed-loop-startup record's PASS row for this process at 27 C / 3.30 V,
 * from the same record the legacy bench read (README.md "Grid": the legacy
-* loop took each (corner, temperature, supply) row; the solved operating
-* point does not depend on the row). A convergence aid only.
+* loop took each (corner, temperature, supply) row). A convergence aid;
+* seed-row independence was checked at one typ point only.
 .nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
 
 * The knob parameters: the as-built defaults; the request's corners.params
