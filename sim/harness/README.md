@@ -462,6 +462,10 @@ PDK name, batch PDK root).
 * `fixup_batch_report.py` reads the DUT body and include closure from the
   verified snapshot, not from the regenerated `body-*.spice`, so a file edited
   after submission cannot change what a recorded measurement claims to have run.
+  The runners hand it the regenerated body as `--body-source` beside the
+  fallback's destination (`--body`, the `body-fixed-*.spice` name); fixup writes
+  that copy only when the legacy opt-in takes the unbound branch, so a bound
+  campaign writes no fallback deck (issue #980).
 
 **Boundary.** The identity attests only to what is visible on the submitting
 host at submission. It cannot attest to unrecorded remote changes: the runner
