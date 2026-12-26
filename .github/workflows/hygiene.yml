@@ -94,6 +94,9 @@ jobs:
         # Replays committed responses read-only; temp dirs for anything else.
         run: python3 sim/loop-gain-phase-margin/tools/test_solve_quality.py
 
+      - name: Loop-gain solve-invariance replay tests (issue #970)
+        run: python3 sim/loop-gain-phase-margin/tools/test_solve_quality_invariance.py
+
       - name: klt-sim shell runner and submission identity self-test
         run: python3 sim/harness/test_harness_runners.py
 
