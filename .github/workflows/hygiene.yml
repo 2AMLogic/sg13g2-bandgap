@@ -130,6 +130,13 @@ jobs:
         # committed legacy ones regenerate byte for byte). No simulation, no PDK.
         run: python3 sim/harness/test_boxtc_trim_klt.py
 
+      - name: trim-knob-jacobian klt-sim conversion self-test
+        # Issue #975: knob-axis shard plan / expected grid, params-echo relabel
+        # + merge, closed-loop verdict, the ported Jacobian analysis against
+        # the legacy record's own digest, the resized-amplifier body template.
+        # No simulation, no PDK.
+        run: python3 sim/harness/test_trim_knob_jacobian_klt.py
+
       - name: closed-loop-vref-mc klt-sim self-test
         # Issue #403: guards vref_mc_klt.py, the closed-loop-vref-mc fleet path.
         run: python3 sim/harness/test_vref_mc_klt.py

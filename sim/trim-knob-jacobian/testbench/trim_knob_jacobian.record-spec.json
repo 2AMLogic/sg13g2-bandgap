@@ -1,0 +1,61 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- record spec for trim-knob-jacobian on the `klt sim` harness (issue #975; the bench is #267). Mechanics: sim/harness/klt_sim_evidence.py; argument: this file. `extra_columns` is written per process label here and expanded over the nine knob points (`<label>_<knob>`) by sim/harness/trim_knob_jacobian_klt.py spec, which also adds msense_w and the knob columns. The @@SEED_*@@ tokens in Netlist provenance are filled by the same subcommand from the seed record the run dispatched with (which startup record the .nodeset seeds came from, and which amplifier that record simulated) -- the record states it rather than assuming it.",
+    "This record replaces 20261002-131827-d770c09a, which simulated the pre-resize amplifier (XMN1-XMN4 w=10u l=1u); the comparison at matching conditions is reported in README.md 'Measured' and in the PR."
+  ],
+  "Experiment": "trim-knob-jacobian",
+  "Claim": "The (level, drift) column of each candidate second trim knob, measured on the real trim-bearing closed loop about the code-128 / 27 C baseline, across {typ,bcs,wcs,sf,fs} x {2.97,3.30,3.63} V x {-40,27,125} C x 9 knob points (base, a_lo, a_hi, b_1, b_2, c_1, c_2, d_1, d_2 -- one .op per netlist). Per corner/supply group, each knob's secant ratio = ddrift/dlevel against this run's own base point: knob A (the as-built R1 ladder) tracks the dT/T prediction, knob B (an rppd element in series with R2) is parallel to A (no second degree of freedom), knob C (a VBE/R CTAT injection) is independent of A and of opposite sign, knob D (a scaling of the reference) is level-only. The per-group columns and the G1-G4 gate verdicts are in the companion records/<id>-jacobian.csv (sim/harness/trim_knob_jacobian_klt.py jacobian; thresholds unchanged from the legacy runner). Re-run on the RESIZED amplifier (XMN1-XMN4 w=40u l=4u, issue #303): the first record of this experiment on it. NO statistical claim about mismatched dies (deterministic corner sections only; pre-layout).",
+  "Devices": "All real PDK compact models; the DUT is the trim-bearing bandgap_core (R1 base l=37.2u + XXTRIM ladder, device-for-device from design/netlist/bandgap_trim.spice), plus bandgap_amp (XMN1-XMN4 w=40u l=4u) and bandgap_startup verbatim; the loop is NOT broken. Knobs A and B move REAL devices: the ladder's own decoded straps for A, and for B an rppd segment of R1/R2's own w=2u geometry class added in series with R2 (R2's own card is never re-sized). Knobs C and D are behavioral VCCS elements (GCTAT, GGAIN) -- they model a knob of that temperature SHAPE acting on the real loop, NOT a circuit that generates it; the branch that would, and its area / quiescent-current / mismatch / PSRR cost, is evaluated in design/bandgap_trim_second_knob.md and is not a claim of this record.",
+  "Netlist provenance": "design/netlist/bandgap_core.spice, bandgap_trim.spice, bandgap_amp.spice and bandgap_startup.spice, carried verbatim into sim/trim-knob-jacobian/testbench/trim_knob_jacobian.body.spice.tmpl (XMSENSE w= read from the live startup netlist; `.param trim_code` hoisted to the top level so corners.params can alter it, as sim/trim-coverage does). Nodeset seeds: `@@SEED_RECORD@@` @ `@@SEED_GIT_SHA@@` (sim/closed-loop-startup's newest committed record at dispatch; the PASS row of each process at 27 C / 3.30 V); that record simulated the PRE-RESIZE amplifier (its body template at that commit carries @@SEED_AMP_GEOMETRY@@) -- the seeds are a convergence aid only, and every operating point here was solved on the resized cards this record's own snapshots carry.",
+  "PDK": "`ihp-sg13g2` -- pinned release in sim/pdk.json; OSDI models baked into the batch runner image (#277).",
+  "Corner matrix run": "process {typ,bcs,wcs,sf,fs} x supply {2.97,3.30,3.63} V x temperature {-40,27,125} C x 9 knob points (405 points)",
+  "request": "sim/trim-knob-jacobian/testbench/trim_knob_jacobian.request.json.tmpl",
+  "author": "Loom Builder (agent), issue #975 (re-run on the resized amplifier, XMN1-XMN4 w=40u l=4u; harness conversion of #267's bench)",
+  "pass_requires": [
+    "fb_v",
+    "sns1_v",
+    "sns2_v",
+    "vref_v",
+    "det_v",
+    "vbeq3_v",
+    "i_mkfb_a"
+  ],
+  "extra_columns": {
+    "hbt_section": {
+      "typ": "hbt_typ",
+      "bcs": "hbt_bcs",
+      "wcs": "hbt_wcs",
+      "sf": "hbt_typ",
+      "fs": "hbt_typ"
+    },
+    "mos_section": {
+      "typ": "mos_tt",
+      "bcs": "mos_ff",
+      "wcs": "mos_ss",
+      "sf": "mos_sf",
+      "fs": "mos_fs"
+    },
+    "res_section": {
+      "typ": "res_typ",
+      "bcs": "res_bcs",
+      "wcs": "res_wcs",
+      "sf": "res_typ",
+      "fs": "res_typ"
+    },
+    "msense_w": {},
+    "knob_id": {},
+    "trim_code": {},
+    "r2_trim_l": {},
+    "gctat_gm": {},
+    "ggain_gm": {}
+  },
+  "extra_links": [
+    "Harness decision + batch-fleet status: sim/harness/README.md",
+    "Runner: sim/trim-knob-jacobian/run_klt_sim.sh",
+    "Per-group Jacobian analysis and G1-G4 gate verdicts: records/<id>-jacobian.csv (sim/harness/trim_knob_jacobian_klt.py jacobian)",
+    "Evaluation that consumes these columns: design/bandgap_trim_second_knob.md (reproducible with sim/tools/project_trim_strategies.py)",
+    "The coupling this bench explains: sim/closed-loop-vref-boxtc-trim/, sim/closed-loop-vref-trim-mc/",
+    "Superseded record (pre-resize amplifier): records/20261002-131827-d770c09a-jacobian.csv",
+    "Legacy point definitions: sim/trim-knob-jacobian/run_knob_jacobian.sh (removed in #975; see git history)"
+  ]
+}
