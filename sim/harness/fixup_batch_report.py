@@ -25,9 +25,14 @@ the image's baked paths, because that is what the runner resolves.
 Usage:
 
     python3 sim/harness/fixup_batch_report.py report.json \
-        --body body-fixed-typ.spice [--allow-unbound] \
+        --body body-fixed-typ.spice --body-source body-typ.spice [--allow-unbound] \
         --runner-pdk-root /opt/pdk --local-pdk-root "$PDK_ROOT" \
         -o report-fixed.json
+
+A report with a committed identity never needs a body on disk beyond its own
+snapshot. The regenerated one (`--body-source`) is read, and the fallback copy
+(`--body`) written, only when `--allow-unbound` takes the unbound branch
+(issue #980).
 """
 
 from __future__ import annotations
@@ -64,13 +69,38 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     return _INCLUDE_TARGET_RE.sub(replace_target, text)
 
 
-def repoint_osdi(text: str, runner_root: str, local_pdk_root: str) -> str:
-    """Move `pre_osdi` cards under `runner_root` to the local PDK root."""
+def repoint_body(text: str, runner_pdk_root: str, local_pdk_root: str,
+                 runner_osdi_root: str | None = None) -> str:
+    """Repoint a netlist's runner-side PDK paths at the local root.
+
+    The double-quoted `.lib` bridge cards a batch body ends with, and the
+    `.control` block's `pre_osdi` model loads (under RUNNER_OSDI_ROOT when it
+    differs from the PDK root). A `pre_osdi` operand is rewritten whole, and
+    quoted when the local path holds whitespace, so readers do not cut the
+    filename at the first space. Submitted and fallback bodies and decks share
+    this. It is a single pass over the original text, so a local root under a
+    runner root is never rewritten a second time.
+    """
+    osdi = re.escape(runner_osdi_root or runner_pdk_root)
+
+    def replace(m: re.Match[str]) -> str:
+        if not m["card"]:
+            return f'"{local_pdk_root}/'
+        rest = next(g for g in (m["dq"], m["sq"], m["bare"]) if g is not None)
+        path = f"{local_pdk_root}/{rest}"
+        if m["sq"] is not None:
+            quote = "'"
+        else:
+            quote = '"' if m["dq"] is not None or re.search(r"\s", path) else ""
+        return f"{m['card']}{quote}{path}{quote}"
+
     return re.sub(
-        rf"""(^[ \t]*pre_osdi[ \t]+["']?){re.escape(runner_root)}/""",
-        lambda m: f"{m.group(1)}{local_pdk_root}/",
+        rf"""(?P<card>^[ \t]*(?i:pre_osdi)[ \t]+)"""
+        rf"""(?:"{osdi}/(?P<dq>[^"\r\n]*)"|'{osdi}/(?P<sq>[^'\r\n]*)'|{osdi}/(?P<bare>[^\s"']*))"""
+        rf"""|"{re.escape(runner_pdk_root)}/""",
+        replace,
         text,
-        flags=re.M | re.I,
+        flags=re.M,
     )
 
 
@@ -97,7 +127,7 @@ def fixup(
         if not deck_path.exists():
             continue
         text = deck_path.read_text(encoding="utf-8")
-        text = text.replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
+        text = repoint_body(text, runner_pdk_root, local_pdk_root, runner_osdi_root)
         # klt 0.7 writes the deck's `.lib <path> <section>` card unquoted.
         text = re.sub(
             rf"(^\s*\.(?:lib|include)\s+){re.escape(runner_pdk_root)}/",
@@ -105,7 +135,6 @@ def fixup(
             text,
             flags=re.M,
         )
-        text = repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root)
         # The supplied body path is already local, even if it starts with runner_pdk_root.
         text = repoint_staged_include(text, body)
         fixed = out_dir / (corner.get("corner_id", "corner").replace("/", "_") + ".cir")
@@ -129,9 +158,26 @@ def submitted_body(report_path: Path, runner_pdk_root: str, local_pdk_root: str,
         shutil.rmtree(dst)
     shutil.copytree(src.parent, dst)
     body = dst / src.name
-    text = body.read_text(encoding="utf-8").replace(f'"{runner_pdk_root}/', f'"{local_pdk_root}/')
     body.write_text(
-        repoint_osdi(text, runner_osdi_root or runner_pdk_root, local_pdk_root),
+        repoint_body(body.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root,
+                     runner_osdi_root),
+        encoding="utf-8",
+    )
+    return body
+
+
+def fallback_body(source: Path, body: Path, runner_pdk_root: str, local_pdk_root: str,
+                  runner_osdi_root: str | None = None) -> Path:
+    """Write BODY, the unbound fallback, from the regenerated SOURCE and return it.
+
+    SOURCE is the runner-shaped body on disk now; it is repointed exactly as a
+    submitted body is (`repoint_body`). BODY keeps its sibling location in the
+    work dir, so a bare `.include` in the body resolves exactly as it did when
+    the runner read it (#980).
+    """
+    body.write_text(
+        repoint_body(source.read_text(encoding="utf-8"), runner_pdk_root, local_pdk_root,
+                     runner_osdi_root),
         encoding="utf-8",
     )
     return body
@@ -143,6 +189,10 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--body", type=Path,
                     help="UNBOUND fallback: local body copy the decks' include is repointed "
                          "at. Only used with --allow-unbound; it is not proof of what ran")
+    ap.add_argument("--body-source", type=Path,
+                    help="UNBOUND fallback: the regenerated body --body is written from (its "
+                         "runner PDK paths repointed) when --allow-unbound takes that "
+                         "branch; never read for a bound report. Needs --body")
     ap.add_argument("--allow-unbound", action="store_true",
                     help="accept a report with no committed submission identity "
                          "(legacy opt-in; uses --body)")
@@ -153,6 +203,8 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--decks-out", type=Path, required=True)
     ap.add_argument("-o", "--output", type=Path, required=True)
     args = ap.parse_args(argv)
+    if args.body_source and not args.body:
+        ap.error("--body-source needs --body, the fallback copy it is written to")
     args.decks_out.mkdir(parents=True, exist_ok=True)
     if si.sidecar_path(args.report).is_file():
         try:
@@ -163,7 +215,13 @@ def main(argv: list[str]) -> int:
     elif args.allow_unbound and args.body:
         print(f"fixup_batch_report: WARNING {args.report.name} is unbound; using --body "
               "(not necessarily what was submitted)", file=sys.stderr)
-        body = args.body
+        if args.body_source:
+            if not args.body_source.is_file():
+                ap.error(f"regenerated body not found: {args.body_source}")
+            body = fallback_body(args.body_source, args.body, args.runner_pdk_root,
+                                 args.local_pdk_root, args.runner_osdi_root)
+        else:
+            body = args.body
     else:
         ap.error(f"{args.report} has no submission identity; refusing to substitute a "
                  "regenerated body. Redispatch in a new work dir, or pass --allow-unbound "

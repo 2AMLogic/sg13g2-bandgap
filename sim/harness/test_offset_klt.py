@@ -595,9 +595,9 @@ class CompareTests(unittest.TestCase):
 class OsdiRepointTests(unittest.TestCase):
     def test_runner_osdi_root_moves_to_the_local_pdk_root(self):
         card = "  pre_osdi /opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n"
-        self.assertEqual(fbr.repoint_osdi(card, "/opt/pdk", "/host/pdk"),
+        self.assertEqual(fbr.repoint_body(card, "/opt/pdk", "/host/pdk"),
                          card.replace("/opt/pdk", "/host/pdk"))
-        self.assertEqual(fbr.repoint_osdi(card, "/elsewhere", "/host/pdk"), card)
+        self.assertEqual(fbr.repoint_body(card, "/elsewhere", "/host/pdk"), card)
 
     def test_snapshot_of_a_fixed_deck_is_pdk_root_relative(self):
         tmp = Path(tempfile.mkdtemp())
@@ -607,7 +607,8 @@ class OsdiRepointTests(unittest.TestCase):
             {"corners": [{"corner_id": "c", "artifacts": {"deck": str(tmp / "deck.cir")}}]}))
         root = tmp / "local-pdk"
         body = tmp / "fixed-body.spice"
-        body.write_text(fbr.repoint_osdi((tmp / "body.spice").read_text(), "/opt/osdi-root", str(root)))
+        body.write_text(fbr.repoint_body((tmp / "body.spice").read_text(), "/opt/pdk", str(root),
+                                         "/opt/osdi-root"))
         out = fbr.fixup(tmp / "r.json", body, "/opt/pdk", str(root), tmp / "fixed", "/opt/osdi-root")
         lines = kse.inline_deck(Path(out["corners"][0]["artifacts"]["deck"]), str(root))
         self.assertIn("pre_osdi ${PDK_ROOT}/p/a.osdi", lines)

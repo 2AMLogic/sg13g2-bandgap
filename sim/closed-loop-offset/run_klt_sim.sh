@@ -105,10 +105,13 @@ offset_batch() {
   done < "${WORK}/manifest.tsv"
 
   # Record-side fixup: repoint each report's decks at locally resolvable files.
+  # The manifest's body column is the unbound fallback's destination: fixup
+  # writes it from the regenerated body, only when --allow-unbound takes that
+  # branch (#980); a bound shard never reads the regenerated one.
   while IFS=$'\t' read -r sid label vdd temp req rep art body fixed decks tags; do
-    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${sid}.spice" > "${WORK}/${body}"
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${body}" \
+      --body-source "${WORK}/body-${sid}.spice" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
       --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${fixed}"

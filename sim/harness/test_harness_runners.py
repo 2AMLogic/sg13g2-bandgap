@@ -8,6 +8,7 @@ Run from the repository root with python3 sim/harness/test_harness_runners.py.
 from __future__ import annotations
 
 import ast
+import contextlib
 import csv
 import io
 import json
@@ -22,10 +23,14 @@ from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import boxtc_trim_klt as bt
 import fixup_batch_report as fbr
 import klt_corner_bundle as bundle
+import klt_sim_evidence as kse
+import offset_klt as ok
 import pex_merge_shards as pms
 import submission_identity as si
+import trim_coverage_klt as tc
 import trim_mc_klt as tm
 from seed_deck import fill_deck
 from test_trim_mc_klt import TEMPLATE as TRIM_TEMPLATE
@@ -257,6 +262,106 @@ class ResumeIdentityTests(TempDirCase):
         self.assertEqual(fbr.main([str(legacy), "--body", str(body), "--allow-unbound",
                                    "--local-pdk-root", "/p", "--decks-out", str(self.tmp / "o3"),
                                    "-o", str(self.tmp / "o3.json")]), 0)
+
+    # --- the unbound fallback is generated only when it is used (#980) -----
+
+    def unbound_report(self) -> Path:
+        """A legacy report beside a deck naming the runner's staged include."""
+        (self.work / "deck.cir").write_text('.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n')
+        legacy = self.work / "report-legacy.json"
+        legacy.write_text(json.dumps(report_of([{"corner_id": "typ/27C", "status": "pass",
+                                                 "artifacts": {"deck": "deck.cir"}}])))
+        return legacy
+
+    def fixed_body(self, name: str) -> Path:
+        """The body the fixed report NAME.json's deck includes."""
+        fixed = json.loads((self.tmp / f"{name}.json").read_text())
+        return Path(Path(fixed["corners"][0]["artifacts"]["deck"]).read_text().split('"')[1])
+
+    def test_bound_report_never_reads_the_fallback_source_even_with_the_opt_in(self) -> None:
+        self.first_run()
+        report = self.work / "report-typ.json"
+        (self.work / "deck.cir").write_text('.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n')
+        # the world moves on after submission: body, include, template regenerate
+        self.make_inputs(template="* CHANGED\n.include @@PEX@@\n", extraction="R1 a b 777\n")
+        fallback = self.work / "body-fixed-typ.spice"
+        for source in (self.work / "body-typ.spice", self.work / "absent.spice"):
+            with self.subTest(source=source.name):
+                rc = fbr.main([str(report), "--allow-unbound", "--body", str(fallback),
+                               "--body-source", str(source), "--runner-pdk-root", "/opt/pdk",
+                               "--local-pdk-root", "/p", "--decks-out", str(self.tmp / "bound"),
+                               "-o", str(self.tmp / "bound.json")])
+                self.assertEqual(rc, 0)
+                self.assertFalse(fallback.exists())
+                body = self.fixed_body("bound")
+                self.assertEqual(body, self.tmp / "bound/submitted-body/body-typ.spice")
+                self.assertIn("template v1", body.read_text())
+                self.assertNotIn("CHANGED", body.read_text())
+                self.assertEqual((body.parent / "pex_body.inc").read_text(), self.extraction)
+
+    def test_unbound_opt_in_writes_the_fallback_from_the_regenerated_body(self) -> None:
+        legacy = self.unbound_report()
+        # The regenerated body carries both spellings a batch body has: the
+        # per-process bridge's quoted runner PDK path, and a bare include.
+        self.make_inputs(body_extra=(
+            '.lib "/opt/pdk/sg13g2/libs.tech/ngspice/models/cornerMOShv.lib" mos_typ\n'
+            "pre_osdi /opt/pdk/sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n"))
+        regenerated = self.work / "body-typ.spice"
+        fallback = self.work / "body-fixed-typ.spice"
+        args = [str(legacy), "--body", str(fallback), "--body-source", str(regenerated),
+                "--runner-pdk-root", "/opt/pdk", "--local-pdk-root", "/p"]
+        # The default refusal stands: no opt-in, nothing written.
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            fbr.main([*args, "--decks-out", str(self.tmp / "refused"),
+                      "-o", str(self.tmp / "refused.json")])
+        self.assertFalse(fallback.exists())
+        # With the opt-in, fixup itself writes the fallback at --body -- the
+        # sibling name the runner always used, so the bare include resolves --
+        # repointing the runner paths as a submitted body's are (#983).
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = fbr.main([*args, "--allow-unbound", "--decks-out", str(self.tmp / "unbound"),
+                           "-o", str(self.tmp / "unbound.json")])
+        self.assertEqual(rc, 0)
+        self.assertIn("WARNING report-legacy.json is unbound; using --body", err.getvalue())
+        want = regenerated.read_text().replace('"/opt/pdk/', '"/p/')
+        self.assertIn('.lib "/p/sg13g2/libs.tech/ngspice/models/cornerMOShv.lib" mos_typ\n', want)
+        want = want.replace("pre_osdi /opt/pdk/", "pre_osdi /p/")
+        self.assertIn("pre_osdi /p/sg13g2/libs.tech/ngspice/osdi/psp103.osdi\n", want)
+        self.assertEqual(fallback.read_text(), want)
+        body = self.fixed_body("unbound")
+        self.assertEqual(body, fallback)
+        self.assertEqual((body.parent / "pex_body.inc").read_text(), self.extraction)
+
+    def test_body_source_needs_body_and_an_absent_source_is_refused(self) -> None:
+        legacy = self.unbound_report()
+        fallback = self.work / "body-fixed-typ.spice"
+        cases = ((["--body-source", str(self.work / "body-typ.spice")], "--body-source needs --body"),
+                 (["--body", str(fallback), "--body-source", str(self.work / "absent.spice")],
+                  "regenerated body not found"))
+        for extra, message in cases:
+            with (self.subTest(message=message), contextlib.redirect_stderr(io.StringIO()) as err,
+                  self.assertRaises(SystemExit)):
+                fbr.main([str(legacy), *extra, "--allow-unbound", "--local-pdk-root", "/p",
+                          "--decks-out", str(self.tmp / "o"), "-o", str(self.tmp / "o.json")])
+            self.assertIn(message, err.getvalue())
+        self.assertFalse(fallback.exists())
+
+    def test_tampered_snapshot_is_refused_even_with_the_opt_in_and_a_fallback_source(self) -> None:
+        # An identity that exists but no longer verifies is refused; the
+        # legacy opt-in is for a report with NO identity, and the offer of a
+        # regenerated body does not rescue it.
+        self.first_run()
+        report = self.work / "report-typ.json"
+        (si.snapshot_dir(report) / "closure" / "pex_body.inc").write_text("tampered")
+        fallback = self.work / "body-fixed-typ.spice"
+        with (contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit)):
+            fbr.main([str(report), "--allow-unbound", "--body", str(fallback),
+                      "--body-source", str(self.work / "body-typ.spice"), "--local-pdk-root", "/p",
+                      "--decks-out", str(self.tmp / "o"), "-o", str(self.tmp / "o.json")])
+        self.assertIn("altered since submission", err.getvalue())
+        self.assertFalse(fallback.exists())
+        self.assertFalse((self.tmp / "o/submitted-body").exists())
 
 
 class PexSanityRequestTests(TempDirCase):
@@ -946,7 +1051,9 @@ with open(os.environ["STAGE_LOG"], "a") as log:
     log.write(json.dumps([prog, *argv]) + "\\n")
 out = pathlib.Path(argv[argv.index("-o") + 1])
 if prog == "fixup_batch_report.py":
-    shards = [pathlib.Path(argv[0]), pathlib.Path(argv[argv.index("--body") + 1])]
+    # the report, and the regenerated body offered as the unbound fallback's
+    # source; --body names a destination a bound campaign never writes (#980)
+    shards = [pathlib.Path(argv[0]), pathlib.Path(argv[argv.index("--body-source") + 1])]
 else:
     plan, work = pathlib.Path(argv[argv.index("--plan") + 1]), pathlib.Path(argv[argv.index("--work") + 1])
     shards = [work / f"report-{row.split(chr(9))[2]}-fixed.json" for row in plan.read_text().splitlines()]
@@ -971,16 +1078,18 @@ class PexShardNamingTests(TempDirCase):
         self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "")
         (self.tmp / "harness").mkdir()
         for name in ("submission_identity.sh", "submission_identity.py",
-                     "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py"):
+                     "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py",
+                     "fixup_batch_report.py"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
 
     def bench(self, vdds=None, in_flight: int | None = None, *,
-              templates: tuple[Path, Path] | None = None) -> Path:
+              templates: tuple[Path, Path] | None = None, real_fixup: bool = False) -> Path:
         """A PEX runner carrying only the driver's own config -- VDDS as
         spelled (None: the supply swept natively), the concurrent-set opt-in
-        -- over templates for that layout, with the two fleet-content stages
+        -- over templates for that layout, with the fleet-content stages
         recorded instead of run. TEMPLATES (request, body) stands a committed
-        experiment's own pair in for the synthetic one."""
+        experiment's own pair in for the synthetic one. REAL_FIXUP lets
+        fixup_batch_report.py itself run (only the merge is recorded)."""
         corners = {"process": list(LABELS), "temperature_c": [-40, 27, 125]}
         body = "* bench body\n.include @@PEX_BODY@@\n"
         if vdds is None:
@@ -1000,10 +1109,11 @@ class PexShardNamingTests(TempDirCase):
             lines.append(f"VDDS=({' '.join(vdds)})")
         if in_flight is not None:
             lines.append(f"PEX_BATCH_MAX_IN_FLIGHT={in_flight}")
+        recorded = "pex_merge_shards.py" if real_fixup else "fixup_batch_report.py|pex_merge_shards.py"
         lines += [
             "python3() {",
             '  case "${1##*/}" in',
-            '    fixup_batch_report.py|pex_merge_shards.py) command python3 "${STAGE_RECORDER}" "$@" ;;',
+            f'    {recorded}) command python3 "${{STAGE_RECORDER}}" "$@" ;;',
             '    *) command python3 "$@" ;;',
             "  esac",
             "}",
@@ -1059,11 +1169,12 @@ class PexShardNamingTests(TempDirCase):
         """Every stage filed each shard under the stem the generator wrote to
         manifest.tsv (per `label-<supply vid>` with VDDS, bare `label`
         without): dispatch handed the mock klt exactly those requests, fixup
-        read each report and body and wrote each -fixed report under it, and
-        the merge entry point was pointed at that plan and work dir, hearing
-        the runner's labels and (with VDDS) supplies as spelled -- and with
-        no VDDS, no --supplies at all, so the template's rail is its axis.
-        Returns the stems, in dispatch order."""
+        was handed each report with the manifest's fallback destination and the
+        regenerated body as its source and wrote each -fixed report under it,
+        and the merge entry point was pointed at that plan and work dir,
+        hearing the runner's labels and (with VDDS) supplies as spelled -- and
+        with no VDDS, no --supplies at all, so the template's rail is its
+        axis. Returns the stems, in dispatch order."""
         labels = list(LABELS)
         if vdds is None:
             stems, expected_rows = labels, [f"{label}\t-\t{label}" for label in labels]
@@ -1077,9 +1188,12 @@ class PexShardNamingTests(TempDirCase):
         if check_exact_dir:
             self.assertEqual(sorted(p.name for p in work.glob("request-*.json")),
                              sorted(f"request-{s}.json" for s in stems))
-            self.assertEqual(sorted(p.name for p in work.glob("body-*.spice")
-                                    if not p.name.startswith("body-fixed-")),
+            self.assertEqual(sorted(p.name for p in work.glob("body-*.spice")),
                              sorted(f"body-{s}.spice" for s in stems))
+        # A bound campaign writes no fallback deck (#980): fixup reads the
+        # submitted snapshot, and the regenerated body rides only as the
+        # unbound fallback's source.
+        self.assertEqual(list(work.glob("body-fixed-*.spice")), [])
         submitted = [a for a in self.count.read_text().splitlines()
                      if re.fullmatch(r"request-.+\.json", a)]
         self.assertEqual(submitted, [f"request-{s}.json" for s in stems])
@@ -1087,6 +1201,8 @@ class PexShardNamingTests(TempDirCase):
         self.assertEqual([Path(a[1]).name for a in fixups], [f"report-{s}.json" for s in stems])
         self.assertEqual([Path(a[a.index("--body") + 1]).name for a in fixups],
                          [f"body-fixed-{s}.spice" for s in stems])
+        self.assertEqual([Path(a[a.index("--body-source") + 1]).name for a in fixups],
+                         [f"body-{s}.spice" for s in stems])
         self.assertEqual([Path(a[a.index("-o") + 1]).name for a in fixups],
                          [f"report-{s}-fixed.json" for s in stems])
         (merge,) = self.recorded("pex_merge_shards.py")
@@ -1314,6 +1430,265 @@ class PexShardNamingTests(TempDirCase):
         self.assertIn('"--plan"', merge_entry)
         for rebuilt in ("pex_supply_vid", ".2f", "CORNER_SECTIONS", "klt_corner_bundle"):
             self.assertNotIn(rebuilt, merge_entry)
+
+    def write_staged_deck(self, work: Path) -> None:
+        """The deck the mock's report names (relative to WORK): the runner's
+        staged include, and a `.lib` card on the runner's baked PDK root."""
+        (work / "deck.cir").write_text(
+            '.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n'
+            f'.lib {self.tmp}/runner-pdk/x.lib typ\n', encoding="utf-8")
+
+    def test_bound_shards_read_the_submitted_closure_and_write_no_fallback(self) -> None:
+        # Issue #980, through fixup_batch_report.py itself: a fresh campaign
+        # and its resume repoint every deck at the shard's own submitted
+        # closure, and no stage writes the fallback body.
+        vdds = ("2.97",)
+        runner = self.bench(vdds, real_fixup=True)
+        work = self.tmp / "bound"
+        work.mkdir()
+        stems = [f"{label}-{supply_vid(vdds[0])}" for label in LABELS]
+        self.write_staged_deck(work)
+        run, work = self.run_batch(runner, "bound", work=work)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.batch(runner, "bound-resume", work=work)
+        self.assertFalse(self.count.exists())  # the resume submitted nothing
+        self.assertEqual(list(work.glob("body-fixed-*.spice")), [])
+        for stem in stems:
+            fixed = json.loads((work / f"report-{stem}-fixed.json").read_text())
+            deck = work / fixed["corners"][0]["artifacts"]["deck"]
+            text = deck.read_text()
+            body = Path(text.split('"')[1])
+            self.assertEqual(body, work / f"decks-fixed-{stem}/submitted-body/body-{stem}.spice")
+            self.assertEqual(body.read_bytes(),
+                             (si.snapshot_dir(work / f"report-{stem}.json") / "closure"
+                              / f"body-{stem}.spice").read_bytes())
+            self.assertIn(f".lib {self.tmp}/x.lib typ\n", text)  # the deck's runner root, repointed
+
+    def test_legacy_opt_in_makes_fixup_write_the_fallback_from_the_regenerated_body(self) -> None:
+        # The other branch of #980: with KLT_SIM_ALLOW_UNBOUND_REPORTS=1 and a
+        # report carrying no identity, each shard is reused UNBOUND and fixup
+        # itself writes body-fixed-<stem>.spice from the regenerated
+        # body-<stem>.spice -- the runner writes nothing ahead of it -- and
+        # repoints the deck at that copy.
+        vdds = ("2.97",)
+        runner = self.bench(vdds, real_fixup=True)
+        work = self.tmp / "legacy"
+        work.mkdir()
+        stems = [f"{label}-{supply_vid(vdds[0])}" for label in LABELS]
+        self.write_staged_deck(work)
+        legacy = report_of([{"corner_id": "typ/27C", "status": "pass", "artifacts": {"deck": "deck.cir"}}])
+        for stem in stems:
+            self.write(f"legacy/report-{stem}.json", json.dumps(legacy))
+        run, work = self.run_batch(runner, "legacy", work=work, extra_env={si.ENV_ALLOW_LEGACY: "1"})
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertFalse(self.count.exists())  # every shard reused; nothing submitted
+        self.assertEqual(run.stderr.count("is unbound; using --body"), len(stems))
+        for stem in stems:
+            fallback = work / f"body-fixed-{stem}.spice"
+            self.assertEqual(fallback.read_text(), (work / f"body-{stem}.spice").read_text().replace(
+                f'"{self.tmp}/runner-pdk/', f'"{self.tmp}/'))
+            fixed = json.loads((work / f"report-{stem}-fixed.json").read_text())
+            deck = work / fixed["corners"][0]["artifacts"]["deck"]
+            self.assertEqual(Path(deck.read_text().split('"')[1]), fallback)
+            self.assertFalse((work / f"decks-fixed-{stem}/submitted-body").exists())
+
+
+# --------------------------------------------------------------------------
+# The trim runners' fixup loop, end to end (#980). sim/trim-coverage and
+# sim/closed-loop-vref-boxtc-trim write their own manifest rows and their own
+# fixup loops over pex_runner.sh; neither loop has a bench stand-in, so the
+# real runners go through a real --batch with a mock klt, the real fixup, and
+# the stages after it (merge, enrich, the sanity gate) stubbed.
+# --------------------------------------------------------------------------
+
+MOCK_KLT_DECK = """#!/usr/bin/env bash
+# mock `klt`: counts submissions and writes each request a passing report
+# whose deck includes the runner's staged netlist and names the runner's baked
+# PDK root; runs no simulator. One request (-o DIR, the report on stdout) or
+# a --batch-set (-o DIR, one member report under DIR/<stem>/).
+if [[ "$1" == "--version" ]]; then echo "mock-klt 1.0"; exit 0; fi
+args=("$@"); outdir=""; requests=(); collecting=0
+for ((i = 0; i < ${#args[@]}; i++)); do
+  case "${args[$i]}" in
+    --batch-set) collecting=1 ;;
+    -o) outdir="${args[$((i + 1))]}"; collecting=0 ;;
+    --*) collecting=0 ;;
+    *) [[ ${collecting} -eq 1 ]] && requests+=("${args[$i]}") ;;
+  esac
+done
+printf '%s\\n' "${args[@]}" >> "${MOCK_COUNT}"
+report() {  # DECK_DIR: the report of a deck at DECK_DIR/deck.cir, on stdout
+  mkdir -p "$1"
+  printf '.include "/var/tmp/eda-job-1/inputs/netlist.cir"\\n.lib %s/fixture.lib typ\\n' \\
+    "${KLT_SIM_BATCH_PDK_ROOT}" > "$1/deck.cir"
+  printf '{"status": "pass", "corners": [{"corner_id": "typ/27C", "artifacts": {"deck": "%s/deck.cir"}}]}\\n' "$1"
+}
+if [[ ${#requests[@]} -eq 0 ]]; then
+  report "${outdir}"
+else
+  for req in "${requests[@]}"; do
+    stem="$(basename "${req}" .json)"
+    mkdir -p "${outdir}/${stem}"
+    report "${outdir}/${stem}" > "${outdir}/${stem}/report.json"
+  done
+  echo '{"schema_version": 1, "status": "pass", "requests": []}'
+fi
+"""
+
+#: The stages around the fixup loop that need a simulator, a PDK or a full
+#: grid: the local sanity gate's bundle and anchor check, and the merge /
+#: enrich / validate passes that read the merged grid. Everything else --
+#: prepare, the submission identity, fixup_batch_report.py -- is the real one.
+TRIM_RUNNER_PROBE = """\
+python3() {
+  case "${1##*/}:${2:-}" in
+    klt_corner_bundle.py:*|sanity_anchors.py:*|*_klt.py:merge|*_klt.py:enrich|*_klt.py:validate) return 0 ;;
+    *) command python3 "$@" ;;
+  esac
+}
+"""
+
+
+class TrimRunnerFixupTests(TempDirCase):
+    """Issue #980 through the two trim runners' own fixup loops: a bound
+    campaign reads each shard's submitted closure and writes no fallback; the
+    legacy opt-in makes fixup write the fallback from the regenerated body the
+    runner hands it as --body-source."""
+
+    RUNNERS = ("trim-coverage", "closed-loop-vref-boxtc-trim", "closed-loop-offset")
+    #: A legacy work dir's per-shard deck: the runner's staged include, and a
+    #: `.lib` card on the runner's baked PDK root.
+    LEGACY_DECK = ('.include "/var/tmp/eda-job-1/inputs/netlist.cir"\n'
+                   ".lib {runner}/fixture.lib typ\n")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.klt = self.write("bin/klt", MOCK_KLT_DECK)
+        self.klt.chmod(0o755)
+        self.count = self.tmp / "submissions"
+        probe = self.write("probe.sh", TRIM_RUNNER_PROBE)
+        # A space in the local PDK path: model operands must survive it.
+        self.local = self.tmp / "PDK releases"
+        for model in ("osdi/psp103.osdi", "osdi/psp103_nqs.osdi", "osdi/r3_cmc.osdi",
+                      "osdi/mosvar.osdi", "models/cornerMOShv.lib", "models/cornerRES.lib"):
+            self.write(f"{self.local.name}/ihp-sg13g2/libs.tech/ngspice/{model}", "")
+        self.env = {
+            "PATH": os.environ["PATH"], "HOME": str(self.tmp), "BASH_ENV": str(probe),
+            "PDK_ROOT": str(self.local), "KLT_SIM_KLT": str(self.klt),
+            "KLT_SIM_BATCH_PDK_ROOT": str(self.tmp / "runner-pdk"),
+            "KLT_SIM_BATCH_OSDI_ROOT": str(self.tmp / "runner-osdi"),
+            "KLT_BATCH_PROVISION_SCRIPT": shutil.which("true"),
+            "MOCK_COUNT": str(self.count),
+        }
+
+    def batch(self, exp: str, work: Path, **env: str) -> subprocess.CompletedProcess:
+        self.count.unlink(missing_ok=True)
+        return subprocess.run(
+            ["bash", str(SIM_DIR / exp / "run_klt_sim.sh"), "--batch"], check=False, cwd=SIM_DIR.parent,
+            capture_output=True, text=True,
+            env={**self.env, "KLT_SIM_WORK": str(work), **env})
+
+    def grid_submissions(self) -> list[str]:
+        """The grid requests the mock klt was handed; the sanity point's
+        request.json / sanity-request-*.json is not a grid shard."""
+        if not self.count.exists():
+            return []
+        return [a for a in self.count.read_text().splitlines()
+                if re.fullmatch(r"request-.+\.json", a)]
+
+    def planned(self, exp: str) -> list[tuple[str, str, str]]:
+        """(request, report, artifacts dir) of every shard the runner plans."""
+        if exp == "trim-coverage":
+            return [(f"request-{sid}.json", f"report-{sid}.json", f"artifacts-{sid}")
+                    for sid in (tc.shard_id(label, vdd, temp)
+                                for label, vdd, temp, _ in tc.shard_plan())]
+        if exp == "closed-loop-offset":
+            return [(f"request-{sid}.json", f"report-{sid}.json", f"artifacts-{sid}")
+                    for sid in (ok.shard_id(label, vdd, temp) for label, temp, vdd in ok.POINTS)]
+        return [(s.request, s.report, s.artifacts) for s in bt.shard_plan()]
+
+    def shards(self, exp: str, work: Path) -> list[tuple[Path, ...]]:
+        """Per manifest row, as filed in WORK: (request, report, the regenerated
+        body, the fallback destination, the fixed report, the fixed decks dir)."""
+        if exp != "closed-loop-vref-boxtc-trim":  # the two share these columns
+            out = []
+            for row in (work / "manifest.tsv").read_text().splitlines():
+                sid, req, rep, fallback, fixed, decks = (row.split("\t")[i] for i in (0, 4, 5, 7, 8, 9))
+                out.append(tuple(work / name for name in (
+                    req, rep, f"body-{sid}.spice", fallback, fixed, decks)))
+            return out
+        return [tuple(work / name for name in (s.request, s.report, s.body, s.fixed_body,
+                                                s.fixed_report, s.decks))
+                for s in bt.read_manifest(work / "manifest.tsv")]
+
+    def assert_local_models(self, body: str, deck: Path) -> None:
+        """Every `pre_osdi` card names a model that exists on the submitter, and
+        reaches DECK's snapshot as a `${PDK_ROOT}` reference -- both read with
+        the evidence reader's own operand grammar."""
+        def operands(lines: list[str]) -> list[str]:
+            return [m[m.lastindex] for m in map(kse._PRE_OSDI_RE.match, lines) if m]
+
+        models = operands(body.splitlines())
+        self.assertTrue(models)
+        for model in models:
+            self.assertTrue(Path(model).is_file(), model)
+        self.assertEqual(operands(kse.inline_deck(deck, str(self.local))),
+                         [f"${{PDK_ROOT}}/{Path(m).relative_to(self.local)}" for m in models])
+
+    def deck_of(self, fixed: Path) -> Path:
+        return fixed.parent / json.loads(fixed.read_text())["corners"][0]["artifacts"]["deck"]
+
+    def test_bound_campaign_reads_the_submitted_closure_and_writes_no_fallback(self) -> None:
+        for exp in self.RUNNERS:
+            with self.subTest(runner=exp):
+                work = self.tmp / f"{exp}-bound"
+                run = self.batch(exp, work)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                shards = self.shards(exp, work)
+                self.assertEqual([request.name for request, *_ in shards],
+                                 [request for request, *_ in self.planned(exp)])
+                self.assertEqual(self.grid_submissions(), [r.name for r, *_ in shards])
+                self.assertEqual(list(work.glob("body-fixed-*.spice")), [])
+                self.assertNotIn("unbound", run.stderr)
+                for _request, report, source, _fallback, fixed, decks in shards:
+                    self.assertTrue(si.sidecar_path(report).is_file(), report.name)
+                    text = self.deck_of(fixed).read_text()
+                    body = Path(text.split('"')[1])
+                    self.assertEqual(body, decks / "submitted-body" / source.name)
+                    want = (si.snapshot_dir(report) / "closure" / source.name).read_text()
+                    self.assertEqual(body.read_text(), fbr.repoint_body(
+                        want, str(self.tmp / "runner-pdk"), str(self.local),
+                        str(self.tmp / "runner-osdi")))
+                    self.assert_local_models(body.read_text(), self.deck_of(fixed))
+                    # the deck's own unquoted runner root is repointed too
+                    self.assertIn(f".lib {self.local}/fixture.lib typ\n", text)
+                    self.assertNotIn(str(self.tmp / "runner-pdk"), text)
+
+    def test_legacy_opt_in_makes_fixup_write_the_fallback_from_the_regenerated_body(self) -> None:
+        for exp in self.RUNNERS:
+            with self.subTest(runner=exp):
+                work = self.tmp / f"{exp}-legacy"
+                planned = self.planned(exp)
+                deck = self.LEGACY_DECK.format(runner=self.tmp / "runner-pdk")
+                for _request, report, artifacts in planned:  # a legacy work dir: passing reports, no identity
+                    self.write(f"{exp}-legacy/{artifacts}/deck.cir", deck)
+                    self.write(f"{exp}-legacy/{report}", json.dumps(report_of([{
+                        "corner_id": "typ/27C", "status": "pass",
+                        "artifacts": {"deck": f"{artifacts}/deck.cir"}}])))
+                run = self.batch(exp, work, **{si.ENV_ALLOW_LEGACY: "1"})
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertEqual(self.grid_submissions(), [])  # every shard reused UNBOUND
+                shards = self.shards(exp, work)
+                self.assertEqual(run.stderr.count("is unbound; using --body"), len(shards))
+                for _request, report, source, fallback, fixed, decks in shards:
+                    self.assertFalse(si.sidecar_path(report).exists())
+                    self.assertEqual(fallback.name, f"body-fixed-{source.name[len('body-'):]}")
+                    self.assertEqual(fallback.read_text(), fbr.repoint_body(
+                        source.read_text(), str(self.tmp / "runner-pdk"), str(self.local),
+                        str(self.tmp / "runner-osdi")))
+                    self.assert_local_models(fallback.read_text(), self.deck_of(fixed))
+                    self.assertEqual(Path(self.deck_of(fixed).read_text().split('"')[1]), fallback)
+                    self.assertFalse((decks / "submitted-body").exists())
 
 
 # --------------------------------------------------------------------------

@@ -202,15 +202,17 @@ pex_batch_dispatch() {
     si_set_dispatch "${PEX_BATCH_SET_OUTDIR:-batch-set}" "${PEX_BATCH_MAX_IN_FLIGHT}" || true
   fi
 
+  # The regenerated body is only the unbound fallback's source: fixup writes
+  # the fallback copy from it, at the sibling name it always had, when --allow-
+  # unbound takes that branch (#980); a bound shard never reads it.
   while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
     if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
       echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
       return 1
     fi
-    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${stem}.spice" \
-      > "${WORK}/body-fixed-${stem}.spice"
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${stem}.json" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/body-fixed-${stem}.spice" \
+      --body-source "${WORK}/body-${stem}.spice" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
       --decks-out "${WORK}/decks-fixed-${stem}" \
       -o "${WORK}/report-${stem}-fixed.json"
