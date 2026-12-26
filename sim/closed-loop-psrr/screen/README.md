@@ -3,8 +3,8 @@
 Issue #638 needs an amplifier change that restores **PSRR @ DC > 60 dB** on
 the 40u/4u mirror baseline. On `main` that baseline misses at 8 of 45 points
 (record [`../records/20261224-193044-632df2cd.csv`](../records/20261224-193044-632df2cd.csv),
-worst `bcs`/125 °C/3.63 V at 52.65478 dB). This directory is the screen that
-selects the change: stage 1 (31 candidates at three binding corners), a
+worst `bcs`/125 °C/3.63 V at 52.65478 dB). This directory is the screen for
+that choice: stage 1 (31 candidates at three binding corners), a
 45-point grid for each finalist and for the as-built control, and for each
 finalist the two sensitivity checks the issue asks for — the changed size
 stepped, and seeded mismatch draws — at its worst corner. `design/` is
@@ -16,21 +16,28 @@ reads 66.69138 dB at its worst corner `bcs`/125 °C/2.97 V (+6.69138 dB over
 the bound) and `xtail-w20` (`XMTAIL` w 10 µm → 20 µm) 66.53744 dB there
 (+6.53744 dB), against the as-built's 52.65478 dB (−7.34522 dB; 8 of its 45
 points at or below 60 dB). `xmp34-l2` is flat but weaker (+4.84624 dB) and
-has one point the bench's verdict fails. The recommendation is
-**`xmp34-w5`**, now on the complete grid and on the stepped-size check at
-the binding corner (every one of the 41 steps within ±20 % of the nominal
-reads 64.52–69.13 dB there, none at or below 60 dB). The seeded mismatch
-draws have run for five of the six finalist × corner points on the fleet
-but are **not yet collected** — the sixth slice was reclaimed by Spot and
-`collect` refuses a partial list — so the mismatch half of acceptance
-criterion 3 is open (see *Sensitivity at the worst corner*).
+has one point the bench's verdict fails. Both finalists also hold over the
+stepped size at the binding corner (every one of the 41 steps within ±20 %
+of the nominal reads 64.52–69.13 dB for `xmp34-w5` and 64.47–69.98 dB for
+`xtail-w20`, none at or below 60 dB). **The seeded mismatch draws, now
+collected for all 1,272 decks (`results/mc.tsv`), keep neither finalist
+above 60 dB at that corner, so no candidate is recommended and the handoff
+to #638 is blocked.** At `bcs`/125 °C/2.97 V, 6 of `xmp34-w5`'s 197 valid
+draws and 6 of `xtail-w20`'s 199 read at or below 60 dB (down to 57.67 and
+57.20 dB, −2.33 and −2.80 dB under the bound); 3 and 1 draws have no
+reading. The parity duplicate and the plain-model controls hold at every
+point. The decision — whether the row binds under device mismatch or at
+its ratified nominal PVT reading — is routed to `loom:operator` on #638
+(*Recommendation*).
 
 
 Everything below was simulated on the batch fleet through `klt sim`
 deck-list requests ([`requests/`](requests/)); nothing ran as a local grid.
-The one local run is the issue's test-plan probe: one `ngspice -b` of the
-as-built deck at `bcs`/125 °C/3.63 V before anything was submitted, reading
-`psrr_dc_lin = 2.32949e-03` (52.65478 dB), the record's own cell.
+The local runs are two single-deck probes: the issue's test-plan probe, one
+`ngspice -b` of the as-built deck at `bcs`/125 °C/3.63 V before anything was
+submitted, reading `psrr_dc_lin = 2.32949e-03` (52.65478 dB), the record's
+own cell; and one `ngspice -b` of a mismatch deck that timed out on the
+fleet, to see where its solve goes (*Seeded mismatch draws*).
 
 ## Method
 
@@ -289,9 +296,12 @@ weakest rejection, the closed-loop resonance near the loop crossover
 
 The grids' worst corner is `bcs`/125 °C/2.97 V for `xmp34-w5` and
 `xtail-w20`, and `bcs`/125 °C/3.30 V for `xmp34-l2`; the eight re-run grid
-points moved none of them. Two deck lists ran for those corners, in the same
-fleet request as the grid retries ([`requests/request-combined.json`](requests/request-combined.json),
-8 + 369 + 1,272 decks, job `klt-sim-1ae1e332e62e`, m6i.4xlarge, ngspice 47):
+points moved none of them. Two deck lists ran for those corners, submitted
+in the same fleet request as the grid retries
+([`requests/request-combined.json`](requests/request-combined.json),
+8 + 369 + 1,272 decks, job `klt-sim-1ae1e332e62e`, m6i.4xlarge, ngspice 47;
+the `mc` list, which that job's 3,600 s ceiling cut off, finished as four
+slices of its own, below):
 
 - **Changed size, stepped** (`pert`, 369 decks; `results/pert.tsv`): the
   finalist's one changed size over ±20 % of its nominal in 1 % steps (41
@@ -309,8 +319,8 @@ fleet request as the grid retries ([`requests/request-combined.json`](requests/r
   corner with a parity duplicate of draw 0 (must read the same) and a
   negative control of 10 seeds plus one unseeded deck against the plain
   sections, which carry no `agauss()` (all 11 must read the same). Seed
-  20261225, 200 draws per point. **Run on the fleet, not yet collected**
-  (status below).
+  20261225, 200 draws per point. Collected whole in `results/mc.tsv`: 1,272
+  of 1,272 units, each backed by one executed deck (below).
 
 ### Changed size, stepped (`results/pert.tsv`)
 
@@ -396,62 +406,193 @@ Spread per window around the nominal (all steps inside the window):
   thins by 4.3 dB over a 20 % length error at its worst corner, against
   2.1–2.2 dB for either width change at theirs.
 
-### Seeded mismatch draws (`mc`): run, not collected
+### Seeded mismatch draws (`results/mc.tsv`)
 
-The 1,272-deck list does not fit the fleet's whole-job ceiling: about 1.5 %
-of the seeded decks converge very slowly (four timed out at the unit's
-300 s in the first job, one more passed at 249 s), and job
-`klt-sim-1ae1e332e62e` was killed at the 3600 s ceiling after 686 units (the
-8 grid retries, all 369 `pert` decks and 309 `mc` decks). The remaining 967
-`mc` decks were re-issued as four single-job slices of the same request,
-each its own `request-combined-mc<n>.json` in the work dir and each run on
-the fleet's default pool:
+All 1,272 decks ran, in five fleet jobs: 309 in the first combined job
+(`klt-sim-1ae1e332e62e`, before its 3,600 s ceiling), the rest in four
+single-job slices — `combined-mc1` (`klt-sim-f7a09fa3fbd7`), `combined-mc3`
+(`klt-sim-1af2cc0372a5`), `combined-mc4` (`klt-sim-762017cd84a1`) and
+`combined-mc2` (`klt-sim-1d46dbfc41a8`; its first attempt
+`klt-sim-f7735ed93117` was reclaimed by Spot and is not read). The four
+earlier jobs were re-attached and the fifth run whole (*Re-reading the
+committed `mc` table*). `collect mc --run
+combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4` pools them
+only after checking that all five ran the same engine (ngspice 47), the same
+installed PDK (variant, version, stamp and install digest) and the image's
+own model files (`models_staged` false, `stamp_scope` `executed`), with no
+model comparison reporting a mismatch. The table holds exactly the 1,272
+units of `request-mc.json`: one row per unit, each an executed deck whose
+hash equals the prepared deck's, graded against the pinned startup record
+with amplifier cards clean against the pinned netlist (`amp_cards_ok`
+1,272 of 1,272); `results/mc.environment.json` names each job under `runs`.
+The first job's 963 `error` placeholders for decks it never reached are not
+attempts and contribute nothing: those decks come from the slices. No unit
+was carried over with `--resume`.
 
-| slice | decks | fleet job | outcome |
-|---|---:|---|---|
-| `combined` (first job) | 1,272 of which 309 ran | `klt-sim-1ae1e332e62e` | `xmp34-w5` at 2.97 V: 209 pass, 3 unit timeouts; at 3.30 V: 96 pass, 1 unit timeout; 963 `batch_job_timeout` |
-| `combined-mc1` | 212 | `klt-sim-f7a09fa3fbd7` | `xtail-w20` at 2.97 V: 211 pass, 1 unit timeout |
-| `combined-mc3` | 328 | `klt-sim-1af2cc0372a5` | `xmp34-w5` at 3.30 V, the rest: 114 pass, 2 unit timeouts; `xtail-w20` at 3.30 V: 211 pass, 1 unit timeout |
-| `combined-mc4` | 215 | `klt-sim-762017cd84a1` | `xmp34-l2` at 2.97 V: 209 pass, 3 unit timeouts; the three `xmp34-w5` 2.97 V timeouts re-ran and timed out again |
-| `combined-mc2` | 212 | `klt-sim-f7735ed93117` | `xmp34-l2` at 3.30 V (its worst corner): the Spot instance was reclaimed at 1,390 s (`state: interrupted`); nothing collected |
+| candidate | corner | valid draws | PSRR @ DC over valid draws (dB) | mean ± sd (dB) | at or below 60 dB | invalid draws | parity | negative control |
+|---|---|---:|---|---|---:|---|---|---|
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | 197 of 200 | 57.67–100.12 | 67.83 ± 5.75 | 6 of 197 | `d055` (timeout), `d079` (timeout), `d088` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | 198 of 200 | 59.04–133.54 | 71.06 ± 8.53 | 1 of 198 | `d006` (timeout), `d116` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | 199 of 200 | 57.20–132.02 | 67.97 ± 7.73 | 6 of 199 | `d046` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | 199 of 200 | 58.16–111.71 | 70.10 ± 7.63 | 3 of 199 | `d119` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | 197 of 200 | 57.41–86.71 | 66.30 ± 4.33 | 7 of 197 | `d004` (timeout), `d055` (timeout), `d098` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | 199 of 200 | 57.50–89.92 | 65.55 ± 4.53 | 7 of 199 | `d168` (timeout) | identical | 11 of 11 decks, 1 distinct reading |
 
-So five of the six finalist × corner points have a fleet report for every
-deck — 1,060 decks graded or timed out, of which 1,050 pass and 10 are
-outstanding unit timeouts — and the sixth, `xmp34-l2` at its worst corner, has none.
-`collect mc` grades a stage only whole (it writes nothing while any deck
-never came back, and `results/mc.tsv` must hold exactly
-`request-mc.json`), so **no mismatch number is quoted here**: the draws'
-spread, the count at or below 60 dB, the parity duplicate and the negative
-control are all read from the table once it exists. **The mismatch half of
-acceptance criterion 3 is open.** To finish it, restore the four earlier
-reports and re-run `combined-mc2` (*Reproduce*, *Finishing the committed
-run*).
+Seeds 20261225–20261424 at every point (`.options rndseed = 20261225 + i`),
+so draw `i` is the same mismatch realization for each finalist. Per point:
 
-The ten outstanding timeouts are decks to look at separately, and they are not
-equally well established:
+- **`xmp34-w5` at `bcs`/125 °C/2.97 V — its worst grid corner.** 200
+  attempted, 197 valid. Median 66.39 dB, 5th/95th percentiles 61.38 / 78.79
+  dB. At or below 60 dB (6): `d099` 57.67, `d031` 58.80, `d064` 59.17, `d032`
+  59.31, `d167` 59.81, `d019` 59.98. No reading (3): `d055`, `d079`, `d088`.
+  Plain control 66.69138 dB, the grid point's own.
+- **`xmp34-w5` at `bcs`/125 °C/3.30 V.** 200 attempted, 198 valid. Median
+  69.02 dB, 5th/95th percentiles 62.52 / 86.92 dB. At or below 60 dB (1):
+  `d099` 59.04. No reading (2): `d006`, `d116`. Plain control 69.15971 dB, the
+  grid point's own.
+- **`xtail-w20` at `bcs`/125 °C/2.97 V — its worst grid corner.** 200
+  attempted, 199 valid. Median 66.59 dB, 5th/95th percentiles 60.74 / 79.66
+  dB. At or below 60 dB (6): `d099` 57.20, `d031` 57.87, `d071` 58.03, `d019`
+  58.66, `d167` 59.39, `d060` 59.98. No reading (1): `d046`. Plain control
+  66.53744 dB, the grid point's own.
+- **`xtail-w20` at `bcs`/125 °C/3.30 V.** 200 attempted, 199 valid. Median
+  68.78 dB, 5th/95th percentiles 61.61 / 85.56 dB. At or below 60 dB (3):
+  `d071` 58.16, `d099` 58.41, `d031` 58.90. No reading (1): `d119`. Plain
+  control 68.64350 dB, the grid point's own.
+- **`xmp34-l2` at `bcs`/125 °C/2.97 V.** 200 attempted, 197 valid. Median
+  65.65 dB, 5th/95th percentiles 60.92 / 76.12 dB. At or below 60 dB (7):
+  `d099` 57.41, `d031` 58.22, `d064` 59.06, `d019` 59.17, `d071` 59.39, `d167`
+  59.51, `d032` 59.62. No reading (3): `d004`, `d055`, `d098`. Plain control
+  65.60032 dB, the grid point's own.
+- **`xmp34-l2` at `bcs`/125 °C/3.30 V — its worst grid corner.** 200
+  attempted, 199 valid. Median 64.75 dB, 5th/95th percentiles 60.54 / 73.39
+  dB. At or below 60 dB (7): `d099` 57.50, `d031` 58.06, `d071` 58.37, `d167`
+  58.96, `d064` 59.05, `d032` 59.21, `d019` 59.27. No reading (1): `d168`.
+  Plain control 64.84624 dB, the grid point's own.
 
-- **Four timed out twice** (the first job and a slice): `xmp34-w5` 2.97 V
-  draws 55, 79, 88 and 3.30 V draw 6.
-- **Six have one recorded unit timeout**, in the slice that ran them:
-  `xmp34-w5` 3.30 V draw 116 (`mc3`); `xtail-w20` 2.97 V draw 46 (`mc1`) and
-  3.30 V draw 119 (`mc3`); `xmp34-l2` 2.97 V draws 4, 55, 98 (`mc4`). Each is
-  also in the first job's `unrecovered_ids`, which does not say the draw
-  failed to solve there.
+**Parity and the controls.** At every point the parity duplicate `d000-rep`
+reads identically to `d000` over the thirteen graded cells (DC, 1 kHz,
+100 kHz and 1 MHz PSRR, the sweep minimum and its frequency, the six
+operating-point cells and the verdict), so a seed reproduces its draw. At
+every point the eleven control decks against the plain sections — the first
+ten seeds plus one unseeded deck — give one distinct reading among them,
+and that reading is the grid point's own (the unseeded control deck *is* the
+grid deck: same digest, same reading), so `.options rndseed` changes nothing
+where the models carry no `agauss()` and the spread below is the mismatch
+models' and nothing else.
 
-A mismatch draw that keeps the AC analysis from finishing in 300 s is an
-invalid run to count, not a reading.
+**Draws without a reading (11 of 1,200).** `xmp34-w5` at 2.97 V `d055`,
+`d079`, `d088` and at 3.30 V `d006`, `d116`; `xtail-w20` at 2.97 V `d046`
+and at 3.30 V `d119`; `xmp34-l2` at 2.97 V `d004`, `d055`, `d098` and at
+3.30 V `d168`. Each is a unit timeout: ngspice never found the draw's DC
+operating point within the unit's 300 s. Their stderr (the fleet units', not committed) all read
+the same way: a singular matrix on `xxtrim.t…` trim-ladder nodes, dynamic
+gmin stepping failing (`spfactor.c`: pivot not found), true gmin stepping
+either completing and meeting the same singular matrix again or failing,
+source stepping failing, then `Transient op started` — and the kill. One
+such deck, `xmp34-w5` 2.97 V `d055`, was re-run as a single local
+`ngspice -b` probe with a 1,500 s budget: the same sequence, reaching
+`Transient op failed, timestep too small` (`xq1`, `npn13g2`) and `The
+operating point could not be simulated successfully` within seconds, and
+still without a reading when the budget expired — five times the unit's
+300 s changes nothing. The first job and the slice that re-ran four
+of them (`xmp34-w5` 2.97 V `d055`, `d079`, `d088`; 3.30 V `d006`) both
+timed out, and ngspice's solve is deterministic for a seeded deck, so no
+third attempt was spent. They are outcomes, not readings, and are left out
+of every statistic; the summary names them.
+
+**What the draws say.**
+
+- **Mismatch costs about 3 % of draws at the binding corner.** At
+  `bcs`/125 °C/2.97 V, 6 of `xmp34-w5`'s 197 valid draws and 6 of
+  `xtail-w20`'s 199 read at or below 60 dB, `xmp34-l2` 7 of 197; the floors
+  are 57.67, 57.20 and 57.41 dB (−2.33, −2.80 and −2.59 dB under the
+  bound) and the 5th percentiles 61.38, 60.74 and 60.92 dB (+1.38, +0.74,
+  +0.92 dB). At `bcs`/125 °C/3.30 V, 1 of 198, 3 of 199 and 7 of 199.
+- **The spread is a long upper tail, not a shift.** At the binding corner
+  the medians sit on the nominal readings (66.39 against 66.69 dB for
+  `xmp34-w5`, 66.59 against 66.54 for `xtail-w20`); at every point the mean
+  sits above the nominal and the maximum reaches 87–134 dB (100 dB or more
+  for either width change): a draw that lands nearer the cancellation null
+  reads far better. The bound is a floor, though, and the lower tail
+  crosses it.
+- **The low draws are the same realizations for every finalist**, and they
+  are the draws that move the operating point most. At both supplies
+  `d099`, `d031`, `d019`, `d071` and `d167` are among the lowest seven draws
+  of all three finalists (`d064` as well at 2.97 V); over `xmp34-w5`'s valid
+  draws at 2.97 V `vref_op_v` spans 0.930–1.183 V around the nominal
+  1.045 V (`d099` +138 mV, `d031` +121 mV)
+  and `|sns1 − sns2|` reaches 7.4 mV against 0.02 mV, with `fb_op` at most
+  37.7 mV from its reference, inside the bench's 50 mV band (every valid
+  draw passes the verdict). The three finalists share every device but the
+  resized ones, so the tail is set by mismatch in devices this screen did
+  not resize, acting through the operating point at which the vdd→vref
+  cancellation (DR-0017) is evaluated; choosing between the two widths
+  does not remove it.
+- **The unread draws cannot change the verdict.** If every draw without a
+  reading were at or below 60 dB, the counts at the binding corner would be
+  9 of 200 and 7 of 200; if all were above, 6 of 200 remain. Either way the
+  draws do not all stay above 60 dB.
 
 ## Recommendation
 
-**`xmp34-w5`: `XMP3`/`XMP4` w 10 µm → 5 µm, with `xtail-w20` the equal
-alternative — selected on the grid and the size steps; not to be applied
-before the mismatch check is collected.**
+**None is issued. Neither grid-qualified candidate meets the issue's
+recommendation condition, so the handoff to #638 is blocked and the
+decision is routed to `loom:operator`.** The condition is 45 valid nominal
+results strictly above 60 dB *and* interpretable mismatch evidence at the
+candidate's worst grid corner with valid draws above 60 dB. `xmp34-w5` and
+`xtail-w20` meet the first half and fail the second at their worst corner,
+`bcs`/125 °C/2.97 V: 6 of 197 and 6 of 199 valid draws read at or below
+60 dB (57.67–59.98 dB and 57.20–59.98 dB). The evidence there is
+interpretable — the parity duplicate and all eleven controls hold at every
+point — so it is a miss, not an inconclusive table.
+
+**Best achieved margin.** The as-built baseline reads 52.65478 dB at its
+worst point (8 of 45 at or below 60 dB); the best achieved is:
+
+| | `xmp34-w5` (`XMP3`/`XMP4` w 10 → 5 µm) | `xtail-w20` (`XMTAIL` w 10 → 20 µm) |
+|---|---|---|
+| nominal, 45-point PVT grid | 45 of 45 valid and above 60 dB; worst 66.69138 dB (+6.69138 dB), `bcs`/125 °C/2.97 V | 45 of 45 valid and above 60 dB; worst 66.53744 dB (+6.53744 dB), same corner |
+| changed size stepped ±20 % at that corner | 64.52–69.13 dB over 41 steps, 0 at or below 60 dB | 64.47–69.98 dB over 41 steps, 0 at or below 60 dB |
+| device mismatch at that corner, 200 seeded draws | 191 of 197 valid draws above 60 dB; 6 at or below, worst 57.67 dB (−2.33 dB); 5th percentile 61.38 dB; 3 draws without a reading | 193 of 199 valid draws above 60 dB; 6 at or below, worst 57.20 dB (−2.80 dB); 5th percentile 60.74 dB; 1 draw without a reading |
+
+**Why the handoff is blocked.** At the ratified nominal reading the
++6.69 dB margin is 45 of 45 points wide and survives a ±20 % error in the
+one changed size; under the PDK's mismatch models it runs out for about
+3 % of draws at the binding corner, by up to 2.3 dB (`xmp34-w5`) and
+2.8 dB (`xtail-w20`), and the low draws are the same mismatch realizations
+for every finalist (*What the draws say*), so they are not removed by
+choosing between the two. A screen that recommends `xmp34-w5` would be
+relaxing the issue's condition, which is not the screen's to do; and the ratified row itself does not say which reading
+binds: DR-0007 ratified PSRR @ DC > 60 dB on nominal PVT evidence only (45
+of 45 points, worst 60.20 dB post-layout), with no mismatch term, while
+#971's condition asks for the draws to clear the bound too.
+
+**The decision routed to `loom:operator` (on #638, which owns applying the
+change).** Does the PSRR @ DC row bind under device mismatch, or at its
+ratified nominal PVT reading?
+
+- *Nominal PVT reading stands.* Then `xmp34-w5` is the screen's pick, below,
+  and #638 may apply it once #970 qualifies its stability; the mismatch
+  tail is a disclosed risk to carry into #638's record (about 3 % of draws
+  at `bcs`/125 °C/2.97 V read 57.7–60.0 dB), to be re-measured on the
+  applied design.
+- *The row must hold under mismatch.* Then no screened candidate qualifies:
+  both finalists put 6 draws at or below 60 dB at the binding corner, 2.3
+  and 2.8 dB under, and `xmp34-l2` 7. The screen then needs a different
+  knob — the evidence here points at the cancellation's operating-point
+  dependence, not at the width of one mirror — which is new work to scope,
+  not a selection from this table.
+
+**If the ruling is the nominal reading: `xmp34-w5`, with `xtail-w20` the
+equal alternative.**
 
 - On the complete 45-point grids `xmp34-w5` clears every point with
   +6.69138 dB at its worst (`bcs`/125 °C/2.97 V, 66.69138 dB, 0 of 45 at or
   below 60 dB, 0 invalid); `xtail-w20` is within 0.15 dB of that
   (66.53744 dB at the same corner, 0 of 45, 0 invalid). The margin between
-  them is not a reason to choose.
+  them is not a reason to choose, and neither is the mismatch tail: both
+  put 6 draws at or below 60 dB there.
 - The stepped size backs both: at that binding corner every step within
   ±20 % of the nominal stays above 64.4 dB (`xmp34-w5` 64.52–69.13 dB,
   `xtail-w20` 64.47–69.98 dB, 41 of 41 steps graded each), so neither
@@ -464,22 +605,12 @@ before the mismatch check is collected.**
   resonance near crossover is the direction DR-0017 recorded for the
   length scalings that then measured unstable, so of the two, `xtail-w20`
   is the one #970's loop solve should qualify first.
-- `xmp34-l2` is **not** recommended, and now fails the issue's grid
-  condition outright: one of its 45 points (`bcs`/−40 °C/3.30 V) is a
-  persistent solve failure (a degenerate equilibrium the bench's verdict
-  rejects), it has the smallest margin of the three (+4.84624 dB), its
-  length sweep loses 4.3 dB of that margin over ±20 % at its worst corner
-  and falls below 60 dB at 3.63 V, and DR-0017 measured exactly this change
-  unstable on the previous mirror.
-
-**What this is conditional on.** The seeded mismatch draws at the worst
-corner have run for `xmp34-w5` and `xtail-w20` but are not collected
-(*Sensitivity at the worst corner*): until `results/mc.tsv` exists and its
-draws, parity duplicate and negative control read as the issue requires,
-#638 should treat `xmp34-w5` as the selected *shape* of change and gate its
-application on that table. If the worst corner's draws do not stay above
-60 dB, neither candidate is robust enough and the screen needs a different
-knob. #970 owns the stability qualification.
+- `xmp34-l2` is **not** a candidate under either reading: one of its 45
+  points (`bcs`/−40 °C/3.30 V) is a persistent solve failure (a degenerate
+  equilibrium the bench's verdict rejects), it has the smallest margin of
+  the three (+4.84624 dB), its length sweep loses 4.3 dB of that margin
+  over ±20 % at its worst corner and falls below 60 dB at 3.63 V, and
+  DR-0017 measured exactly this change unstable on the previous mirror.
 
 ## What this screen does not cover
 
@@ -501,8 +632,8 @@ knob. #970 owns the stability qualification.
 | [`gen_screen.py`](gen_screen.py) | renders the decks, writes the requests, grades the returned runs into the TSVs, prints the tables, checks criterion 4 |
 | [`test_gen_screen.py`](test_gen_screen.py) | self-test (stdlib, no PDK): candidates, deck grammar and ids, stage layouts, the grading, and that the committed decks, requests and results are the generator's own |
 | [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` as submitted for the retry and the two sensitivity lists (the `mc` list ran again as four work-dir slices of `combined`, not committed: they are `combined`'s `decks` minus the units the first job passed, rebuilt by `gen_screen.py slices`) |
-| [`results/<stage>.tsv`](results/) | one row per deck: candidate, corner, sections, seed, unit status, verdict, `psrr_dc_db` and the other record-path columns, `fb_seed_v`/`fb_ref_v`/`fb_delta_v`, `amp_cards_ok`, deck and stdout sha256 |
-| [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp); `grid`'s also lists the retry job and its units under `retries`; a stage read from several jobs (`collect --run a,b`) adds `runs`, one remote block per job |
+| [`results/<stage>.tsv`](results/) | one row per deck: candidate, corner, sections, seed, unit status, verdict, `psrr_dc_db` and the other record-path columns, `fb_seed_v`/`fb_ref_v`/`fb_delta_v`, `amp_cards_ok`, deck and stdout sha256. A row whose unit timed out is that deck's outcome — kept and counted by the summary, never a reading |
+| [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp); `grid`'s also lists the retry job and its units under `retries`; a stage read from several jobs (`collect --run a,b`) adds `runs`, one remote block per job (`mc`: five) |
 | [`inputs/`](inputs/) | the pinned bench body and netlists the decks are rendered from |
 | [`decks/`](decks/) | representative decks in `${PDK_ROOT}` token form (the fleet copies differ only in that path) |
 
@@ -541,16 +672,18 @@ None of these passes `klt sim --resume`: `collect` refuses the units it
 carries over (*What `collect` requires*). To re-read a job that was submitted
 but whose report was lost, use `--attach` as below.
 
-### Finishing the committed run
+### Re-reading the committed `mc` table
 
-`results/grid.tsv` and `results/pert.tsv` are complete; only `mc` is left. Do
-**not** run `combine` for this: it takes the errored rows of today's
-`grid.tsv`, of which there are none, so it writes a 1,641-deck list that is
-not the 1,649-unit list job `klt-sim-1ae1e332e62e` ran. `slices` rebuilds that
-list from `requests/request-combined.json`, and the four slice requests from
-it and the first job's recovered unit ids in `results/pert.environment.json`
-(so do not re-collect `pert` first). All three `prepare` steps are needed,
-because the combined list names grid and `pert` decks too:
+`results/mc.tsv` is whole: do **not** run `combine` for it. (`combine` takes
+the errored rows of today's `grid.tsv`, of which there are none, so it would
+write a 1,641-deck list that is not the 1,649-unit list job
+`klt-sim-1ae1e332e62e` ran.) `slices` rebuilds that list from
+`requests/request-combined.json`, and the four slice requests from it and
+the first job's recovered unit ids in `results/pert.environment.json` (so do
+not re-collect `pert` first). All three `prepare` steps are needed, because
+the combined list names grid and `pert` decks too. This is how the table
+was collected on 2026-12-26: the four earlier jobs re-attached, the fifth
+run, then one `collect`:
 
 ```sh
 # in the shell set up above (W, S, SEED; `prepare grid`, `pert`, `mc` as above)
@@ -564,17 +697,22 @@ attach combined     klt-sim-1ae1e332e62e        # exit 4: it has errored units
 attach combined-mc1 klt-sim-f7a09fa3fbd7
 attach combined-mc3 klt-sim-1af2cc0372a5
 attach combined-mc4 klt-sim-762017cd84a1
-run combined-mc2                                # the one slice still to run
+attach combined-mc2 klt-sim-1d46dbfc41a8      # the slice re-run on 2026-12-26
 python3 $S collect mc --work "$W" \
     --run combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4
 python3 $S summary
 ```
 
-On 2026-12-26 the four `attach` lines restored the reports, and `collect mc`
-over them alone stopped on exactly the 212 `combined-mc2` units. Attaching
-relies on the fleet still holding each job's outputs; once it does not, the
-`mc` list has to be run again in full. The requests carry the submitting
-host's `batch.provision_script_path`; change it if yours differs.
+`combined-mc2` (`xmp34-l2` at 3.30 V, its first attempt `klt-sim-f7735ed93117`
+reclaimed by Spot at 1,390 s) was re-run whole, without `--resume`, as job
+`klt-sim-1d46dbfc41a8` (m6i.4xlarge, 2,283 s, 211 units passed and 1 timed
+out). Attaching relies on the fleet still holding each job's outputs; once
+it does not, the `mc` list has to be run again in full (`Reproduce`). The
+requests carry the submitting host's `batch.provision_script_path`; change
+it if yours differs. A launch the fleet refuses (`batch_no_capacity`)
+leaves its job `pending` in S3 holding a launch reservation against the
+shared vCPU budget: `klt sim --job-status <id>` says so, and
+`klt sim --cancel <id>` releases it before the next attempt.
 
 ### What `collect` requires
 
@@ -585,8 +723,8 @@ original) must report the same engine version and installed PDK (variant,
 version, stamp and install digests) and show they executed the same model
 files: the image's own on both, or staged models with equal worker digests,
 with no model comparison reporting a mismatch. Missing evidence refuses like a
-difference. So if the fleet image has changed since the earlier jobs,
-`combined-mc2` cannot be pooled with them.
+difference. The 2026-12-26 `combined-mc2` job reported the same engine,
+PDK install and executed models as the four earlier jobs, so it pooled.
 
 A job that was killed or failed also lists every deck it has no result for, as
 an `error` placeholder (named in `unit_recovery.unrecovered_ids`, with no deck

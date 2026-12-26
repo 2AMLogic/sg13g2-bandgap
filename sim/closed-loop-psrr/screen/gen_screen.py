@@ -1148,50 +1148,99 @@ def summary(a: argparse.Namespace) -> None:
         mc_summary(read(res / "mc.tsv"))
 
 
+def unit_tag(unit: str) -> str:
+    """The part of a deck id after its PVT point: `d012`, `neg003`, `plain`."""
+    return unit.split("_", 5)[-1]
+
+
+def mc_point(mine: list[dict]) -> dict:
+    """One finalist x corner point of the mc table, split into its parts. A
+    row is an attempt (the collector writes none without one); a valid draw
+    is a reading. Parity and the negative control compare the graded
+    readings, not the streams: ngspice stamps each analysis with the wall
+    clock."""
+    draws = [r for r in mine if DRAW_ID.search(r["unit"])]
+    graded = [r for r in draws if is_valid(r)]
+    neg = [r for r in mine if NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")]
+    ran = [r for r in neg if is_valid(r)]
+    seeded = [r for r in ran if NEG_ID.search(r["unit"])]
+    plain = [r for r in ran if r["unit"].endswith("_plain")]
+    pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
+    if len(pair) == 2 and all(is_valid(r) for r in pair):
+        parity = "identical" if fingerprint(pair[0]) == fingerprint(pair[1]) else "DIFFERENT"
+    else:
+        parity = None
+    return {"draws": draws, "graded": graded, "invalid": [r for r in draws if not is_valid(r)],
+            "neg": neg, "ran": ran, "seeded": seeded, "plain": plain, "parity": parity,
+            "readings": len({fingerprint(r) for r in ran})}
+
+
+def mc_table(groups: dict[tuple, list[dict]]) -> None:
+    """The candidate x corner points side by side, never pooled: what each
+    one's draws read and whether its controls held."""
+    print("| candidate | corner | valid draws | PSRR @ DC over valid draws (dB) | mean ± sd (dB) | at or below 60 dB | invalid draws | parity | negative control |")
+    print("|---|---|---:|---|---|---:|---|---|---|")
+    for (cand, corner, temp, vdd), mine in groups.items():
+        p = mc_point(mine)
+        vals = [fnum(r, "psrr_dc_db") for r in p["graded"]]
+        spread = f"{min(vals):.2f}–{max(vals):.2f}" if vals else "no valid reading"
+        mean = (f"{statistics.fmean(vals):.2f} ± {statistics.stdev(vals):.2f}" if len(vals) > 1
+                else (f"{vals[0]:.2f} ± n/a" if vals else "n/a"))
+        below = f"{sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}"
+        bad = (", ".join(f"`{unit_tag(r['unit'])}` ({failure_kind(r).split(' (')[0]})" for r in p["invalid"])
+               or "none")
+        control = (f"{len(p['ran'])} of {len(p['neg'])} decks, {p['readings']} distinct "
+                   f"reading{'s' if p['readings'] != 1 else ''}")
+        if len(p["ran"]) < NEGCTRL_DRAWS + 1:
+            control += ", INCOMPLETE"
+        print(f"| `{cand}` | `{corner}`/{temp} °C/{vdd} V | {len(vals)} of {len(p['draws'])} | {spread} | {mean} | "
+              f"{below} | {bad} | {p['parity'] or 'not established'} | {control} |")
+
+
 def mc_summary(rows: list[dict]) -> None:
     """One block per candidate and PVT point: draws, completeness and controls
     are never pooled across points."""
     groups: dict[tuple, list[dict]] = {}
     for r in rows:
         groups.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), []).append(r)
+    mc_table(groups)
     for (cand, corner, temp, vdd), mine in groups.items():
-        draws = [r for r in mine if DRAW_ID.search(r["unit"])]
-        graded = [r for r in draws if is_valid(r)]
-        vals = [fnum(r, "psrr_dc_db") for r in graded]
+        p = mc_point(mine)
+        draws, graded, vals = p["draws"], p["graded"], [fnum(r, "psrr_dc_db") for r in p["graded"]]
         print(f"### `{cand}` at `{corner}`/{temp} °C/{vdd} V\n")
         if draws:
             first = draws[0]
-            print(f"- draws: N = {len(vals)} graded of {len(draws)} (invalid: {failures(draws)}), "
+            print(f"- draws: {len(draws)} attempted, {len(vals)} valid (invalid: {failures(draws)}), "
                   f"seeds {first['seed']}–{draws[-1]['seed']} (`.options rndseed={first['seed']} + i`), "
                   f"sections `{first['hbt_section']}` / `{first['mos_section']}` / `{first['res_section']}`")
+        if p["invalid"]:
+            print("- invalid draws, not readings: " + "; ".join(
+                f"`{unit_tag(r['unit'])}` {failure_kind(r)}" for r in p["invalid"]))
         if draws and not vals:
-            print("- PSRR @ DC over the draws: no valid reading")
+            print("- PSRR @ DC over the valid draws: no valid reading")
         if vals:
             q = statistics.quantiles(vals, n=100) if len(vals) > 1 else [vals[0]] * 99
             sd = f"{statistics.stdev(vals):.2f} dB" if len(vals) > 1 else "n/a"
-            print(f"- PSRR @ DC over the draws: mean {statistics.fmean(vals):.2f} dB, sd {sd}, "
-                  f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB, max {max(vals):.2f} dB, "
-                  f"5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
+            low = min(graded, key=lambda r: fnum(r, "psrr_dc_db"))
+            print(f"- PSRR @ DC over the valid draws: mean {statistics.fmean(vals):.2f} dB, sd {sd}, "
+                  f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB (`{unit_tag(low['unit'])}`), "
+                  f"max {max(vals):.2f} dB, 5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
             print(f"- draws at or below 60 dB: {sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}; "
                   f"verdicts over all draws {tally(draws)}; max |fb_op − fb_ref| "
                   f"{max((d for r in graded if math.isfinite(d := fnum(r, 'fb_delta_v'))), default=math.nan):.4f} V")
-        # Parity and the negative control compare the graded readings, not
-        # the streams: ngspice stamps each analysis with the wall clock.
-        pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
-        if len(pair) == 2 and all(is_valid(r) for r in pair):
-            same = fingerprint(pair[0]) == fingerprint(pair[1])
-            print(f"- parity: draw 0 under a second unit id reads {'identically' if same else 'DIFFERENTLY'}")
-        else:
+        if p["parity"] is None:
             print("- parity: not established (draw 0 or its duplicate is missing or invalid)")
-        neg = [r for r in mine if NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")]
-        ran = [r for r in neg if is_valid(r)]
-        plain = [r for r in ran if r["unit"].endswith("_plain")]
-        line = (f"- negative control: {len(ran)} graded of {len(neg)} decks against the plain sections, "
-                f"{len({fingerprint(r) for r in ran})} distinct readings (must be 1)")
-        if len(ran) < NEGCTRL_DRAWS + 1:
-            line += f"; INCOMPLETE, {NEGCTRL_DRAWS + 1} required (invalid: {failures(neg)})"
-        if plain:
-            line += f"; deterministic value here {fnum(plain[0], 'psrr_dc_db'):.5f} dB"
+        else:
+            print(f"- parity: draw 0 under a second unit id reads {'identically' if p['parity'] == 'identical' else 'DIFFERENTLY'}")
+        line = (f"- negative control: {len(p['ran'])} graded of {len(p['neg'])} decks against the plain sections, "
+                f"{p['readings']} distinct readings (must be 1)")
+        if len(p["ran"]) < NEGCTRL_DRAWS + 1:
+            line += f"; INCOMPLETE, {NEGCTRL_DRAWS + 1} required (invalid: {failures(p['neg'])})"
+        if len(p["ran"]) == NEGCTRL_DRAWS + 1:
+            line += (f": {len(p['seeded'])} seeded and {len(p['plain'])} unseeded, "
+                     + ("all read the same" if p["readings"] == 1 else "they differ"))
+        if p["plain"]:
+            line += f"; deterministic value here {fnum(p['plain'][0], 'psrr_dc_db'):.5f} dB"
         print(line + "\n")
 
 

@@ -365,16 +365,35 @@ class Committed(unittest.TestCase):
                 self.assertEqual(float(r["psrr_dc_lin"]), float(q["psrr_dc_lin"]), r["unit"])
         if (res / "mc.tsv").is_file():
             mc = g.read(res / "mc.tsv")
+            # the stage ran as several jobs: every row names one of them
+            runs = json.loads((res / "mc.environment.json").read_text())["runs"]
+            jobs = [run["remote"]["job_id"] for run in runs]
+            self.assertTrue(all(jobs) and len(jobs) == len(set(jobs)))
+            self.assertLessEqual({r["request"] for r in mc}, {run["request"] for run in runs})
+            grid_by_unit = {r["unit"]: r for r in grid}
             for point in sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc}):
                 mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point]
                 draws = [r for r in mine if g.DRAW_ID.search(r["unit"])]
                 seeds = [int(r["seed"]) for r in draws]
                 self.assertEqual(seeds, sorted(set(seeds)), point)
                 self.assertTrue(all(r["mismatch"] == "1" and r["mos_section"].endswith("_mismatch") for r in draws))
+                # the point is laid out as requested: its 200 draws, the parity
+                # duplicate, the 10 seeded and the one unseeded control deck
+                self.assertEqual(sorted(g.unit_tag(r["unit"]) for r in mine),
+                                 sorted([*[g.unit_tag(r["unit"]) for r in draws], "d000-rep", "plain",
+                                         *[f"neg{i:03d}" for i in range(g.NEGCTRL_DRAWS)]]), point)
+                # the unseeded control deck is the grid point's deck, and where
+                # both read, they read the same
+                plain = [r for r in mine if r["unit"].endswith("_plain")]
+                self.assertEqual(len(plain), 1, point)
+                twin = grid_by_unit[plain[0]["unit"].removesuffix("_plain").replace("mc_", "grid_", 1)]
+                self.assertEqual(plain[0]["deck_sha256"], twin["deck_sha256"], point)
+                if g.is_valid(plain[0]) and g.is_valid(twin):
+                    self.assertEqual(g.fingerprint(plain[0]), g.fingerprint(twin), point)
                 # the controls that did read must hold; the summary names the rest
-                plain = {g.fingerprint(r) for r in mine
-                         if (g.NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")) and g.is_valid(r)}
-                self.assertLessEqual(len(plain), 1, point)
+                control = {g.fingerprint(r) for r in mine
+                           if (g.NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")) and g.is_valid(r)}
+                self.assertLessEqual(len(control), 1, point)
                 pair = [r for r in mine if r["unit"].endswith(("_d000", "_d000-rep")) and g.is_valid(r)]
                 self.assertLessEqual(len({g.fingerprint(r) for r in pair}), 1, point)
                 # the seeds do move the draw
@@ -982,6 +1001,29 @@ class Summary(unittest.TestCase):
         self.assertIn("INCOMPLETE, 11 required (invalid: 1 timeout)", text)
         self.assertIn("parity: not established", text)
         self.assertIn("no valid reading", self.summarize("mc", rows[1:]))
+
+    def test_mc_lists_invalid_draws_with_ids_and_reasons(self):
+        base = {"candidate": "xmp34-w5", "corner": "bcs", "temp_c": "125", "vdd_v": "3.30", "fb_delta_v": 0}
+        rows = [dict(base, unit=f"mc_xmp34-w5_bcs_125c_3p30v_d{i:03d}", verdict="pass", unit_status="pass",
+                     psrr_dc_db=66) for i in range(3)]
+        rows.append(dict(base, unit="mc_xmp34-w5_bcs_125c_3p30v_d003", verdict="error", unit_status="timeout",
+                         verdict_problems="timeout"))
+        rows.append(dict(base, unit="mc_xmp34-w5_bcs_125c_3p30v_d004", verdict="fail", unit_status="pass",
+                         verdict_problems="op_landed_far_from_seed", psrr_dc_db=61))
+        for tag, db in (("d000-rep", 66), *[(f"neg{i:03d}", 70) for i in range(10)], ("plain", 70)):
+            rows.append(dict(base, unit=f"mc_xmp34-w5_bcs_125c_3p30v_{tag}", verdict="pass", unit_status="pass",
+                             psrr_dc_db=db))
+        text = self.summarize("mc", rows)
+        self.assertIn("draws: 5 attempted, 3 valid (invalid: 1 bench failure (op_landed_far_from_seed), "
+                      "1 timeout)", text)
+        self.assertIn("- invalid draws, not readings: `d003` timeout; `d004` bench failure (op_landed_far_from_seed)",
+                      text)
+        self.assertIn("min 66.00 dB (`d000`)", text)
+        self.assertIn("| `xmp34-w5` | `bcs`/125 °C/3.30 V | 3 of 5 | 66.00–66.00 | 66.00 ± 0.00 | 0 of 3 | "
+                      "`d003` (timeout), `d004` (bench failure) | identical | 11 of 11 decks, 1 distinct reading |",
+                      text)
+        self.assertIn("11 graded of 11 decks against the plain sections, 1 distinct readings (must be 1): "
+                      "10 seeded and 1 unseeded, all read the same", text)
 
     def test_draws_past_999_are_counted(self):
         rows = [{"candidate": "xmp34-w5", "unit": f"mc_x_d{i:03d}", "corner": "bcs", "temp_c": "125",
