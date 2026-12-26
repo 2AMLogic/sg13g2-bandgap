@@ -588,6 +588,13 @@ with no model comparison reporting a mismatch. Missing evidence refuses like a
 difference. So if the fleet image has changed since the earlier jobs,
 `combined-mc2` cannot be pooled with them.
 
+A job that was killed or failed also lists every deck it has no result for, as
+an `error` placeholder (named in `unit_recovery.unrecovered_ids`, with no deck
+hash). A placeholder is not an attempt: it never replaces another job's result,
+and a deck with nothing else is reported as never come back. Two passing
+results are refused only for a row being collected, so a control that several
+retries re-ran does not block them.
+
 A unit marked `resumed` (`klt sim --resume` carried it over from an earlier
 run) is refused when it would contribute a row. The report puts it under the
 new run's environment and records neither the job nor the environment that

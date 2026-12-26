@@ -629,6 +629,72 @@ class Collect(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "never came back"):
             self.collect("mc", "--run", "slice-b")
 
+    def unrecover(self, run, lost, listed=True):
+        """Turn a report's units into the placeholders of a killed job."""
+        path = self.td / "artifacts" / run / "report.json"
+        rep = json.loads(path.read_text())
+        for u in rep["units"]:
+            if u["id"] in lost:
+                u.update(status="error", deck_sha256=None, exit_code=None)
+        if listed:
+            rep["environment"]["remote"]["unit_recovery"] = {"unrecovered_ids": sorted(lost)}
+        path.write_text(json.dumps(rep))
+
+    def test_an_unrun_placeholder_does_not_replace_a_unit_timeout(self):
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        ids = [u["id"] for u in units]
+        (self.td / "request-left.json").write_text(json.dumps({"decks": [{"id": i} for i in ids]}))
+        (self.td / "request-right.json").write_text(json.dumps({"decks": [{"id": i} for i in ids]}))
+        # each job timed one draw out and never ran the other's
+        for listed in (True, False):
+            self.report("left", units, lambda uid: "timeout" if uid == ids[1] else "pass")
+            self.report("right", units, lambda uid: "timeout" if uid == ids[2] else "pass")
+            self.unrecover("left", {ids[2]}, listed)
+            self.unrecover("right", set(ids) - {ids[2]}, listed)
+            for order in ("left,right", "right,left"):
+                with self.subTest(order=order, listed=listed):
+                    rows = {r["unit"]: r for r in g.read(self.collect("mc", "--run", order))}
+                    self.assertEqual([(rows[i]["unit_status"], rows[i]["request"]) for i in ids[1:3]],
+                                     [("timeout", "left"), ("timeout", "right")])
+        # a draw no job has a result for is still missing
+        out = self.td / "mc.tsv"
+        before = out.read_bytes()
+        self.unrecover("left", {ids[2]})
+        self.unrecover("right", set(ids))
+        with self.assertRaisesRegex(SystemExit, "1 of .* never came back"):
+            self.collect("mc", "--run", "left,right")
+        self.assertEqual(out.read_bytes(), before)
+
+    def test_a_rerun_control_does_not_block_a_retry(self):
+        units = self.prepare("grid", "--candidates", "asbuilt")
+        control, first, second = (units[i]["id"] for i in (0, 1, 7))
+        self.report("grid", units, lambda uid: "timeout" if uid in (first, second) else "pass")
+        out = self.collect("grid")
+        before = g.read(out)
+        by_id = {u["id"]: u for u in units}
+        for label, uid in (("left", first), ("right", second)):
+            members = [by_id[control], by_id[uid]]
+            (self.td / f"request-{label}.json").write_text(
+                json.dumps({"decks": [{"id": u["id"]} for u in members]}))
+            self.report(label, members)
+        self.collect("grid", "--run", "left,right", "--retry")
+        after = {r["unit"]: r for r in g.read(out)}
+        for old in before:
+            if old["unit"] in (first, second):
+                self.assertEqual(after[old["unit"]]["unit_status"], "pass")
+            else:
+                self.assertEqual(after[old["unit"]], old)
+        # two passes for a row actually being replaced are still refused
+        self.report("grid", units, lambda uid: "timeout" if uid == first else "pass")
+        self.collect("grid")
+        for label in ("left", "right"):
+            (self.td / f"request-{label}.json").write_text(json.dumps({"decks": [{"id": first}]}))
+            self.report(label, [by_id[first]])
+        saved = out.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "passed in both"):
+            self.collect("grid", "--run", "left,right", "--retry")
+        self.assertEqual(out.read_bytes(), saved)
+
     def test_a_unit_that_passed_in_two_runs_is_refused(self):
         _, _, retry, rest = self.sliced_mc()
         # slice-b re-ran retry[0] too (it passed in slice-a) and also passed it

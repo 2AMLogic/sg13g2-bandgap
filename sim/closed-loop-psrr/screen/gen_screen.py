@@ -49,7 +49,8 @@ rows of the existing results/grid.tsv, keeping every other row. A list the
 fleet's whole-job ceiling cannot hold is run as several single-job requests
 (`split` writes them), and `collect --run a,b,c` reads the stage from those
 reports: each must be a run of its own request-<label>.json, and a unit several
-returned is the one that passed, else the last run's. A unit `klt sim --resume`
+returned is the one that passed, else the last run's; the placeholder a killed
+job lists for a deck it has no result for does not count. A unit `klt sim --resume`
 carried over from an earlier run is refused: its report does not say which job
 or environment produced it.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
@@ -708,6 +709,18 @@ def run_identity(work: Path, label: str, rep: dict) -> str:
     return job
 
 
+def executed_units(rep: dict) -> dict[str, dict]:
+    """The report's units a job actually has a result for. `klt sim` also lists
+    every deck a killed or failed job never ran, or left no verified record
+    of, as an `error` placeholder: named in `unit_recovery.unrecovered_ids`,
+    and without the deck hash an executed unit carries. That is no attempt."""
+    remote = (rep.get("environment") or {}).get("remote")
+    recovery = remote.get("unit_recovery") if isinstance(remote, dict) else None
+    unrecovered = set((recovery or {}).get("unrecovered_ids", []))
+    return {u["id"]: u for u in rep.get("units", [])
+            if u["id"] not in unrecovered and u.get("deck_sha256") is not None}
+
+
 def publish(path: Path, text: str) -> None:
     """Whole-file replace: a failed write leaves the previous file."""
     tmp = path.with_name(path.name + ".tmp")
@@ -769,15 +782,18 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     runs: dict[str, tuple[Path, dict, dict[str, dict]]] = {}
     for label in labels:
         rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
-        by_id = {u["id"]: u for u in rep.get("units", [])}
         run_identity(work, label, rep)
-        runs[label] = (rep_dir, rep, by_id)
-    # A unit several runs returned (one that errored and was re-run) is the one
-    # that passed, else the last run's; two passing results are refused as in
-    # one report.
+        runs[label] = (rep_dir, rep, executed_units(rep))
+    wanted_ids = [s["id"] for e in manifest for s in e["units"] if not a.retry or s["id"] in wanted]
+    # A unit several runs have a result for (one that errored and was re-run) is
+    # the one that passed, else the last run's; two passing results are refused
+    # as in one report. Only the rows being collected are chosen between: a
+    # report may hold other decks, such as a control several retries re-ran.
     home: dict[str, tuple[str, dict]] = {}
     for label, (_, _, by_id) in runs.items():
         for uid, u in by_id.items():
+            if uid not in wanted_ids:
+                continue
             if uid in home and home[uid][1].get("status") == "pass" and u.get("status") == "pass":
                 raise SystemExit(f"gen_screen.py: {uid} passed in both {home[uid][0]} and {label} "
                                  "-- nothing written")
@@ -785,7 +801,6 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
                 home[uid] = (label, u)
     # Only the runs that supply a row are pooled, so only they are held to a
     # common engine and models: the original's on a retry, else the first run's.
-    wanted_ids = [s["id"] for e in manifest for s in e["units"] if not a.retry or s["id"] in wanted]
     supplying = {home[uid][0] for uid in wanted_ids if uid in home}
     contributing = [label for label in labels if label in supplying]
     # A unit `--resume` carried over sits under this report's environment, not
