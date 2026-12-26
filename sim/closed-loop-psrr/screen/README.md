@@ -79,6 +79,94 @@ rendered deck of every stage (1,914 decks, 0 problems) and again at
 collection (`amp_cards_ok` column). It compares the instance set and each
 instance's terminals, model and size parameters.
 
+## Stage 1: 31 candidates at three binding corners
+
+Fleet job `klt-sim-606658956b34` (c7i.4xlarge, ngspice 47, 93 decks, 103 s).
+DC PSRR in dB; `†` marks a deck the bench's verdict fails.
+
+| candidate | change (µm) | `bcs`/125 °C/3.63 V | `fs`/125 °C/2.97 V | `typ`/27 °C/3.30 V |
+|---|---|---:|---:|---:|
+| `asbuilt` | as built | 52.65 | 78.79 | 70.78 |
+| `xmp34-w5` | XMP3, XMP4 w 10 → 5 | 90.55 | 67.11 | 72.60 |
+| `xmp34-w8` | XMP3, XMP4 w 10 → 8 | 55.92 | 72.93 | 78.09 |
+| `xmp34-w20` | XMP3, XMP4 w 10 → 20 | 47.09 | 72.10 | 62.25 |
+| `xmp34-l2` | XMP3, XMP4 l 1 → 2 | 66.20 | 66.50 | 69.20 |
+| `xmp34-l1p5` | XMP3, XMP4 l 1 → 1.5 | 63.37 | 69.44 | 80.95 |
+| `xmp34-w20-l2` | XMP3, XMP4 10/1 → 20/2 | 54.41 | 76.04 | 75.32 |
+| `xmp34-w15-l1p5` | XMP3, XMP4 10/1 → 15/1.5 | 53.81 | 76.89 | 73.55 |
+| `xmp34-l0p7` | XMP3, XMP4 l 1 → 0.7 | 48.34 | 80.02 | 63.76 |
+| `xmp4-w9` | XMP4 w 10 → 9 | 54.49 | 77.78 | 77.36 |
+| `xmp4-w11` | XMP4 w 10 → 11 | 51.86 | 73.03 | 65.59 |
+| `xmp4-w12` | XMP4 w 10 → 12 | 51.64 | 67.65 | 64.08 |
+| `xmp4-l1p5` | XMP4 l 1 → 1.5 | 57.09 † | 57.32 † | 50.28 † |
+| `xtail-w5` | XMTAIL w 10 → 5 | 48.60 | 74.69 | 64.01 |
+| `xtail-w20` | XMTAIL w 10 → 20 | 81.64 | 66.97 | 72.14 |
+| `xtail-l1p5` | XMTAIL l 1 → 1.5 | 49.34 | 79.76 | 65.02 |
+| `xtail-l2` | XMTAIL l 1 → 2 | 48.11 | 72.58 | 63.10 |
+| `xtail-w20-l2` | XMTAIL 10/1 → 20/2 | 51.46 | 84.92 | 68.20 |
+| `xtail-w5-l0p5` | XMTAIL 10/1 → 5/0.5 | 57.84 | 71.62 | 92.29 |
+| `p12-w40` | XMP1, XMP2 w 20 → 40 | 54.19 | 75.60 | 73.65 |
+| `p12-w60` | XMP1, XMP2 w 20 → 60 | 54.93 | 74.53 | 75.22 |
+| `p12-w40-l2` | XMP1, XMP2 20/1 → 40/2 | 52.43 | 79.57 | 70.42 |
+| `xmp34-w3` | XMP3, XMP4 w 10 → 3 | 54.31 | 64.02 | 63.93 |
+| `xmp34-w4` | XMP3, XMP4 w 10 → 4 | 61.48 | 65.50 | 67.76 |
+| `xmp34-w6` | XMP3, XMP4 w 10 → 6 | 64.20 | 68.85 | 80.59 |
+| `xmp34-w7` | XMP3, XMP4 w 10 → 7 | 58.80 | 70.76 | 92.33 |
+| `xtail-w15` | XMTAIL w 10 → 15 | 59.34 | 70.19 | 105.75 |
+| `xtail-w25` | XMTAIL w 10 → 25 | 58.63 | 65.20 | 66.44 |
+| `xtail-w30` | XMTAIL w 10 → 30 | 53.18 | 64.12 | 63.27 |
+| `xtail-w40` | XMTAIL w 10 → 40 | 47.82 | 63.04 | 59.51 |
+| `xmp34-w5-xtail-w20` | XMP3, XMP4 w → 5 and XMTAIL w → 20 | 49.67 | 63.14 | 60.84 |
+
+All of [`feature/issue-638`](https://github.com/2AMLogic/sg13g2-bandgap/tree/c81f1450/sim/closed-loop-psrr/screen)'s
+22 two-decimal readings reproduce (the `fs` column's second binding corner
+included); the nine extra rows (`xmp34-w3/4/6/7`, `xtail-w15/25/30/40`,
+`xmp34-w5-xtail-w20`) are added here.
+
+**What the table says.**
+
+- **Resizing `XMP4` alone is rejected on the operating point, not on PSRR.**
+  One side of the `XMP3:XMP4` mirror changes, the output stage sources and
+  sinks different currents, and the loop rebalances by offsetting the input
+  pair: `|sns1 − sns2|` grows from 0.36 mV (as built, `bcs`/125 °C/3.63 V) to
+  8.3 / 9.1 / 15.0 / 50.5 mV against the bench's 20 mV loop-closed band, and
+  `vref_op_v` moves to 1.10549 / 0.98932 / 0.94382 / 1.37617 V from
+  1.04252 V. The `xmp4-l1p5` decks fail the verdict at all three corners
+  (`op_landed_far_from_seed; loop_not_closed`). Their PSRR at `bcs` is
+  51.6–57.1 dB in any case.
+- **Width on `XMP3`/`XMP4` or on `XMTAIL` is a null, not a gain.** At
+  `bcs`/125 °C/3.63 V the vdd→vref residue passes through zero near
+  w = 5 µm (`xmp34-w3` … `w8`: 54.31, 61.48, **90.55**, 64.20, 58.80,
+  55.92 dB) and near w = 20 µm on the tail (`xtail-w15` … `w40`: 59.34,
+  **81.64**, 58.63, 53.18, 47.82 dB). One µm either side of the first null
+  costs 26–29 dB, five either side of the second 22–23 dB — the same
+  near-cancellation DR-0017 attributes, now moved rather than shrunk. At
+  `fs`/125 °C/2.97 V the same width sweeps are flat (64.0–72.9 dB and
+  63.0–70.2 dB): the null does not travel with the corner, and both
+  candidates read 12 dB *below* the as-built there (78.79 → 67.11 / 66.97).
+- **Length on `XMP3`/`XMP4` levels the three corners.** `xmp34-l2` reads
+  66.20 / 66.50 / 69.20 dB against the as-built's 52.65 / 78.79 / 70.78: it
+  raises `bcs` by 13.6 dB, lowers the other two, and stays above 60 dB at all
+  three. DR-0017 measured exactly this change unstable on the *previous* mirror (PM −16.5° at ×2 length, on a
+  solve-quality-OK probe), so it is carried to the grid on PSRR alone and
+  stability is left to #970. The 1.5 µm length (`xmp34-l1p5`, 63.37 / 69.44 /
+  80.95) is also above 60 dB at all three; it is left off the grid because its
+  lowest reading, 63.37 dB, is 2.8 dB under `xmp34-l2`'s lowest, 66.20 dB.
+  `xmp34-l0p7` (48.34 at `bcs`) and the mixed 20/2 and 15/1.5 scalings (54.41,
+  53.81) do not clear `bcs`.
+- **`XMTAIL` length is the wrong direction at `bcs`** (48.11 / 49.34 dB at
+  l = 2 / 1.5 µm, 51.46 at 20/2); `xtail-w5-l0p5` reads 57.84 / 71.62 / 92.29.
+- **The input pair (#631's `p12-w2`) recovers 1.5 dB of a 7.3 dB shortfall
+  at `bcs`**: 54.19 dB at 40 µm, 54.93 at 60 µm, 52.43 at 40/2. Rejected, as
+  #638's own one-corner probe found.
+- **The two widths together do not add**: `xmp34-w5-xtail-w20` reads
+  49.67 / 63.14 / 60.84, worse than either alone.
+
+Finalists to the grid: the issue's two, `xmp34-w5` and `xtail-w20`, and
+`xmp34-l2` as the alternative that is not tuned to a null. These are the three
+highest minima over the three corners in the table (67.11, 66.97 and
+66.20 dB; next is `xmp34-w6` at 64.20). `xmp34-l1p5` has not run on the grid.
+
 ## 45-point grids
 
 Fleet job `klt-sim-5d06403541cc` (c7i.4xlarge, ngspice 47, 180 decks). On
@@ -316,7 +404,11 @@ the errored rows of `results/grid.tsv`, keeps the other 172, and records the
 replaced units with their run under `retries` in
 `results/grid.environment.json` (the `request` column also reads `combined`).
 `collect` requires each report to name its fleet job and to hold exactly the
-units of the request it is collected as.
+units of the request it is collected as. A retry must also report the original
+run's engine version and installed PDK (variant, version, stamp and install
+digests); otherwise it writes nothing, and that run has to be collected
+separately. Each sidecar records its table's digest (`table_sha256`), so a
+retry refuses a table and sidecar that do not belong together.
 
 ```sh
 python3 $S combine --work "$W"                  # writes $W/request-combined.json

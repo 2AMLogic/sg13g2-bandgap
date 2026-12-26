@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import hashlib
 import io
 import json
 import math
@@ -265,10 +266,7 @@ class Grading(unittest.TestCase):
 
     def grade(self, log_text):
         with tempfile.TemporaryDirectory() as td:
-            log, dk = Path(td) / "stdout.bin", Path(td) / "deck.spice"
-            log.write_text(log_text)
-            dk.write_text(deck())
-            return g.grade(log_text, log, dk, {"corner": "bcs", "temp": 125, "vdd": 3.63}, SEEDS)
+            return g.grade(log_text.encode(), deck().encode(), {"corner": "bcs", "temp": 125, "vdd": 3.63}, SEEDS)
 
     def test_record_value_from_a_log(self):
         out = self.grade(self.LOG.format(fb="2.926545e+00"))
@@ -337,6 +335,8 @@ class Committed(unittest.TestCase):
             with self.subTest(stage=stage):
                 rows = g.read(path)
                 self.assertEqual(list(rows[0]), list(g.ROWS))
+                env = json.loads(path.with_suffix(".environment.json").read_text())
+                self.assertEqual(env["table_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
                 self.assertEqual(len({r["unit"] for r in rows}), len(rows))
                 self.assertTrue(all(r["stage"] == stage for r in rows))
                 # an errored deck (engine failure or timeout) is a row that says
@@ -479,8 +479,69 @@ class Collect(unittest.TestCase):
         self.assertEqual(out.read_bytes(), table)
         self.collect("grid", "--run", "combined", "--retry")
         env = json.loads(out.with_suffix(".environment.json").read_text())
-        self.assertEqual(env["remote"], {"job_id": "job-grid"})
+        self.assertEqual(env["remote"]["job_id"], "job-grid")
+        self.assertNotIn("previous", env)
         self.assertEqual([r["units"] for r in env["retries"]], [lost])
+
+    def test_retry_after_an_interrupted_recollection_keeps_the_table_s_job(self):
+        out, lost = self.errored_grid()  # job A's table and sidecar
+        units = json.loads((self.td / "manifest-grid.json").read_text())[0]["units"]
+        self.report("grid", units)
+        path = self.td / "artifacts" / "grid" / "report.json"
+        path.write_text(path.read_text().replace('"job-grid"', '"job-b"'))
+        table, real = out.read_bytes(), g.publish
+
+        def fail_on_table(path, text):
+            if path.suffix == ".tsv":
+                raise OSError("disk full")
+            real(path, text)
+
+        for _ in range(2):  # job B never reaches the table, however often
+            with unittest.mock.patch.object(g, "publish", fail_on_table), self.assertRaises(OSError):
+                self.collect("grid")
+            self.assertEqual(out.read_bytes(), table)
+        self.collect("grid", "--run", "combined", "--retry")
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        self.assertEqual(env["remote"]["job_id"], "job-grid")
+        self.assertNotIn("previous", env)
+
+    def test_retry_of_a_table_its_sidecar_does_not_describe_is_refused(self):
+        out, _ = self.errored_grid()
+        out.write_bytes(out.read_bytes().replace(b"\tgrid\t", b"\tother\t", 1))
+        with self.assertRaisesRegex(SystemExit, "does not describe"):
+            self.collect("grid", "--run", "combined", "--retry")
+
+    def test_retry_on_other_models_or_engine_is_refused(self):
+        out, _ = self.errored_grid()
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "combined" / "report.json"
+        good = path.read_text()
+        for label, old, new in (("engine", '"47"', '"46"'), ("pdk stamp", "a" * 64, "c" * 64),
+                                ("pdk install", "b" * 64, "c" * 64), ("pdk version", '"0.3.0"', '"0.4.0"'),
+                                ("pdk variant", '"pdk":', '"no_pdk":')):
+            with self.subTest(label):
+                self.assertIn(old, good)
+                path.write_text(good.replace(old, new))
+                with self.assertRaisesRegex(SystemExit, label):
+                    self.collect("grid", "--run", "combined", "--retry")
+                self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_log_replaced_during_collection_is_not_graded(self):
+        units = self.prepare("screen", "--candidates", "asbuilt")
+        self.report("screen", units)
+        log = self.td / "artifacts" / "screen" / "stdout.bin"
+        verified, real = log.read_bytes(), g.binding_problems
+
+        def replace_after_check(*args):
+            problems = real(*args)
+            log.write_text(Grading.LOG.format(fb="2.800000e+00"))
+            return problems
+
+        with unittest.mock.patch.object(g, "binding_problems", replace_after_check):
+            row = g.read(self.collect("screen"))[0]
+        self.assertEqual((row["fb_op_v"], row["verdict"]), ("2.926545", "pass"))
+        self.assertEqual(row["stdout_sha256"], hashlib.sha256(verified).hexdigest())
 
     def combined(self, units):
         """The retry request and its report."""
@@ -493,7 +554,11 @@ class Collect(unittest.TestCase):
         (out / "stdout.bin").write_text(Grading.LOG.format(fb="2.926545e+00"))
         rows = [{"id": u["id"], "stdout": "stdout.bin", "deck_sha256": u["deck_sha256"],
                  "status": status(u["id"])} for u in units]
-        (out / "report.json").write_text(json.dumps({"units": rows, "environment": {"remote": {"job_id": f"job-{run}"}}}))
+        pdk = {"variant": "ihp-sg13g2", "stamp_sha256": "a" * 64,
+               "install": {"sha256": "b" * 64, "version": "0.3.0"}}
+        environment = {"engine_version": "47",
+                       "remote": {"job_id": f"job-{run}", "worker_environment": {"pdk": pdk}}}
+        (out / "report.json").write_text(json.dumps({"units": rows, "environment": environment}))
 
     def collect(self, stage, *extra):
         out = self.td / f"{stage}.tsv"
@@ -544,7 +609,8 @@ class Collect(unittest.TestCase):
             else:
                 self.assertEqual(new, old)
         env = json.loads(out.with_suffix(".environment.json").read_text())
-        self.assertEqual(env["remote"], {"job_id": "job-grid"})
+        self.assertEqual(env["remote"]["job_id"], "job-grid")
+        self.assertEqual(env["table_sha256"], hashlib.sha256(out.read_bytes()).hexdigest())
         self.assertEqual([(r["remote"]["job_id"], r["units"]) for r in env["retries"]], [("job-combined", lost)])
 
     def test_retry_needs_a_report_of_the_named_run_with_a_job(self):

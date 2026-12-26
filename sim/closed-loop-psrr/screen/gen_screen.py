@@ -64,6 +64,7 @@ import os
 import re
 import statistics
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -488,9 +489,19 @@ def fb_reference(seed_rows: dict, corner: str, temp: int, vdd: float) -> float:
     return value
 
 
-def grade(log_text: str, log: Path, deck: Path, spec: dict, seed_rows: dict) -> dict:
+def grade(log_bytes: bytes, deck_bytes: bytes, spec: dict, seed_rows: dict) -> dict:
     """One unit through enrich_ac_report.enrich: the record path's dB
-    conversions, op-match verdict and closed-loop verdict, unchanged."""
+    conversions, op-match verdict and closed-loop verdict, unchanged. The
+    enricher reads files, so it gets private copies of the bytes the caller
+    verified and hashed, never the originals a second time."""
+    with tempfile.TemporaryDirectory() as td:
+        log, deck = Path(td) / "stdout.bin", Path(td) / "deck.spice"
+        log.write_bytes(log_bytes)
+        deck.write_bytes(deck_bytes)
+        return _grade(log_bytes.decode("utf-8", errors="replace"), log, deck, spec, seed_rows)
+
+
+def _grade(log_text: str, log: Path, deck: Path, spec: dict, seed_rows: dict) -> dict:
     vdd = spec["vdd"]
     meas = []
     for name, _ in MEAS:  # the log's own .meas lines, 6 s.f. as klt prints them
@@ -518,10 +529,10 @@ def fmt(v) -> str:
     return f"{v:.7g}" if isinstance(v, float) else str(v)
 
 
-def binding_problems(spec: dict, unit: dict, deck: Path, log_bytes: bytes) -> list[str]:
+def binding_problems(spec: dict, unit: dict, deck_bytes: bytes | None, log_bytes: bytes) -> list[str]:
     """Why a returned unit is not evidence for the prepared deck. A unit id does
     not change with --seed, so the id alone binds nothing."""
-    local = hashlib.sha256(deck.read_bytes()).hexdigest() if deck.is_file() else None
+    local = None if deck_bytes is None else hashlib.sha256(deck_bytes).hexdigest()
     problems = []
     if local != spec["deck_sha256"]:
         problems.append("the local deck differs from the manifest")
@@ -545,12 +556,57 @@ def prepared_reference(manifest: list) -> tuple[dict, dict]:
     return ref, load_seeds(str(path))
 
 
-def original_stamp(env_path: Path, reference: dict) -> dict:
-    """The first run's provenance, validated before a retry replaces a row."""
+def stamp_of_table(stamp, table_sha: str) -> dict | None:
+    """The provenance that describes the table with this digest: the sidecar's
+    own, or, when a publish stopped before replacing the table, the one it
+    carries as `previous`."""
+    for candidate in (stamp, stamp.get("previous") if isinstance(stamp, dict) else None):
+        if isinstance(candidate, dict) and candidate.get("table_sha256") == table_sha:
+            return {k: v for k, v in candidate.items() if k != "previous"}
+    return None
+
+
+def publish_pair(table: Path, text: str, env_path: Path, stamp: dict) -> None:
+    """Replace a table and its sidecar. The sidecar names the table's digest.
+    Until the table is in place it also carries the old table's provenance, so
+    an interruption at any point leaves a pair that `stamp_of_table` resolves."""
+    previous = None
+    if table.is_file() and env_path.is_file():
+        try:
+            previous = stamp_of_table(json.loads(env_path.read_text()),
+                                      hashlib.sha256(table.read_bytes()).hexdigest())
+        except ValueError:
+            pass  # an unreadable sidecar describes nothing to keep
+    stamp = {**stamp, "table_sha256": hashlib.sha256(text.encode()).hexdigest()}
+    pending = {**stamp, "previous": previous} if previous else stamp
+    publish(env_path, json.dumps(pending, indent=2, sort_keys=True) + "\n")
+    publish(table, text)
+    if previous:
+        publish(env_path, json.dumps(stamp, indent=2, sort_keys=True) + "\n")
+
+
+def model_identity(stamp: dict) -> dict:
+    """The engine and installed PDK a run executed with. Decks name libraries
+    by path, so their hashes do not change when the installed models do."""
+    remote = stamp.get("remote")
+    worker = remote.get("worker_environment") if isinstance(remote, dict) else None
+    pdk = (worker.get("pdk") if isinstance(worker, dict) else None) or {}
+    install = pdk.get("install") or {}
+    return {"engine": stamp.get("engine"), "pdk variant": pdk.get("variant"),
+            "pdk stamp": pdk.get("stamp_sha256"), "pdk install": install.get("sha256"),
+            "pdk version": install.get("version")}
+
+
+def original_stamp(env_path: Path, table: Path, reference: dict) -> dict:
+    """The provenance of the table a retry is about to overlay, validated
+    before any row is replaced."""
     try:
         stamp = json.loads(env_path.read_text())
     except (OSError, ValueError) as exc:
         raise SystemExit(f"gen_screen.py: --retry needs the original run's {env_path}: {exc} -- nothing written")
+    stamp = stamp_of_table(stamp, hashlib.sha256(table.read_bytes()).hexdigest())
+    if stamp is None:
+        raise SystemExit(f"gen_screen.py: {env_path} does not describe {table} as it is -- nothing written")
     if not (isinstance(stamp, dict) and isinstance(stamp.get("remote"), dict) and stamp["remote"].get("job_id")
             and isinstance(stamp.get("retries", []), list)):
         raise SystemExit(f"gen_screen.py: {env_path} does not identify the original run -- nothing written")
@@ -605,7 +661,7 @@ def collect(a: argparse.Namespace) -> None:
         raise SystemExit(f"gen_screen.py: {out} has no errored row to retry")
     reference, seed_rows = prepared_reference(manifest)
     env_path = out.with_suffix(".environment.json")
-    original = original_stamp(env_path, reference) if a.retry else None
+    original = original_stamp(env_path, out, reference) if a.retry else None
     rows, missing, refused, env = [], [], [], None
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
@@ -617,6 +673,15 @@ def collect(a: argparse.Namespace) -> None:
         if a.retry and job == original["remote"]["job_id"]:
             raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried -- nothing written")
         env = env or rep.get("environment")
+        if a.retry:
+            environment = rep.get("environment") or {}
+            was = model_identity(original)
+            now = model_identity({"engine": environment.get("engine_version"), "remote": environment.get("remote")})
+            differ = [k for k in was if was[k] is None or was[k] != now[k]]
+            if differ:
+                raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
+                                 f"{', '.join(differ)} ({[now[k] for k in differ]} against "
+                                 f"{[was[k] for k in differ]}) -- nothing written")
         by_id = {u["id"]: u for u in rep.get("units", [])}
         for spec in specs:
             u = by_id.get(spec["id"])
@@ -626,14 +691,15 @@ def collect(a: argparse.Namespace) -> None:
                 continue
             deck = work / spec["deck"]
             log_bytes = log.read_bytes()
-            problems = binding_problems(spec, u, deck, log_bytes)
+            deck_bytes = deck.read_bytes() if deck.is_file() else None
+            problems = binding_problems(spec, u, deck_bytes, log_bytes)
             if problems:
                 refused.append(f"{spec['id']}: {'; '.join(problems)}")
                 continue
             # the runner's report carries no stream digest (null on this image);
             # hash the collected stream here so the row names the bytes graded
             stdout_sha = hashlib.sha256(log_bytes).hexdigest()
-            g = grade(log_bytes.decode("utf-8", errors="replace"), log, deck, spec, seed_rows)
+            g = grade(log_bytes, deck_bytes, spec, seed_rows)
             if u.get("status") != "pass":
                 g.update(verdict="error",
                          verdict_problems=";".join(d.get("code", "") for d in u.get("diagnostics", [])))
@@ -646,7 +712,7 @@ def collect(a: argparse.Namespace) -> None:
                 "mismatch": int(spec["mismatch"]), "seed": spec["rndseed"] if spec["rndseed"] is not None else "",
                 "unit_status": u.get("status"), "exit_code": u.get("exit_code"),
                 "deck_sha256": u.get("deck_sha256"), "stdout_sha256": stdout_sha,
-                "amp_cards_ok": int(not amp_card_problems(deck.read_text(), parse_edits(spec["spec"]))),
+                "amp_cards_ok": int(not amp_card_problems(deck_bytes.decode(), parse_edits(spec["spec"]))),
                 **g})
     if refused:
         raise SystemExit(f"gen_screen.py: {len(refused)} {a.stage} units are not the prepared decks "
@@ -665,17 +731,10 @@ def collect(a: argparse.Namespace) -> None:
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
     if a.retry:  # the original run's stamp stays; say which run replaced which rows
-        # Provenance is published before the table, so a failure between the two
-        # leaves the errored rows in place to retry. An entry recorded against
-        # the table as it still is was never applied: drop it.
-        base_sha = hashlib.sha256(out.read_bytes()).hexdigest()
-        retries = [r for r in original.get("retries", []) if r.get("base_sha256") != base_sha]
-        retries.append({**stamp, "units": [r["unit"] for r in rows], "base_sha256": base_sha})
-        stamp = {**original, "retries": retries}
+        stamp = {**original, "retries": [*original.get("retries", []), {**stamp, "units": [r["unit"] for r in rows]}]}
     else:
         stamp["seed_csv"] = reference
-    publish(env_path, json.dumps(stamp, indent=2, sort_keys=True) + "\n")
-    publish(out, buf.getvalue())
+    publish_pair(out, buf.getvalue(), env_path, stamp)
     bad = [r for r in rows if r["unit_status"] != "pass"]
     what = f"replaced {len(rows)} of {len(table)} rows in" if a.retry else f"wrote {len(rows)} rows ->"
     print(f"{what} {out} ({len(bad)} engine failures)")

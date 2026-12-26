@@ -78,5 +78,6 @@
   "seed_csv": {
     "name": "closed-loop-startup/records/20261118-082945-3e600d97.csv",
     "sha256": "93be81cd9f0155961279991ddb4f5b00c035ae32a1d70bdf16591de2c2e67e8c"
-  }
+  },
+  "table_sha256": "a00c772d09a07923a509e0cc1489cbb0b88947bb4be601b735433667dd078e89"
 }
