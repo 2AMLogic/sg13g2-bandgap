@@ -198,7 +198,12 @@ searches, dominant-error-regime writeups) — see the repo README for scope.
   report on. No simulation was re-run: the five current records are
   schematic benches, and every post-layout record is disclosed stale because
   it predates the re-minted extractions (#988).
-  [Current report](2026-12-26-characterization-report/README.md)
+  The trim-reaim report below supersedes it (kept untouched as history).
+
+- `2026-12-26-trim-reaim-characterization-report/` adds #303's trimmed-line
+  campaign on the resized amplifier (3σ 0.89–0.94 %, unmet) to the 26
+  December report. No simulation was run to write it.
+  [Current report](2026-12-26-trim-reaim-characterization-report/README.md)
 
 - `2026-12-top-port-texts/` — issue #937: the before/after record for
   naming `sg13cmos5l_bandgap_top`'s three external ports on `Metal1.text`
