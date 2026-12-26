@@ -46,8 +46,9 @@ deck is graded with `sim/harness/enrich_ac_report.py`'s own `enrich()` (the
 record path's dB conversions, the op-match verdict against that record's
 per-temperature row with the legacy 50 mV band, and startup-released /
 loop-closed / fb-not-railed), and the as-built control reproduces the
-committed record at all 45 points — `psrr_dc_lin`, `fb_op_v` and `vref_op_v`
-identical to every printed digit (0.00000 dB worst difference).
+committed record at the 44 grid points graded so far (one of 45 timed out) —
+`psrr_dc_lin`, `fb_op_v` and `vref_op_v` identical to every printed digit
+(0.00000 dB worst difference).
 
 **Transport.** One `klt sim` deck-list request per stage, on the batch
 fleet; the job ids, engine and worker PDK stamp are in
@@ -138,15 +139,16 @@ included); the nine extra rows (`xmp34-w3/4/6/7`, `xtail-w15/25/30/40`,
   `fs`/125 °C/2.97 V the same width sweeps are flat (64.0–72.9 dB and
   63.0–70.2 dB): the null does not travel with the corner, and both
   candidates read 12 dB *below* the as-built there (78.79 → 67.11 / 66.97).
-- **Length on `XMP3`/`XMP4` is the one knob that lifts all three corners
-  together.** `xmp34-l2` reads 66.20 / 66.50 / 69.20 dB against the as-built's
-  52.65 / 78.79 / 70.78 — the only stage-1 candidate above 60 dB at every
-  probed corner with no null in its sweep. DR-0017 measured exactly this
-  change unstable on the *previous* mirror (PM −16.5° at ×2 length, on a
+- **Length on `XMP3`/`XMP4` levels the three corners.** `xmp34-l2` reads
+  66.20 / 66.50 / 69.20 dB against the as-built's 52.65 / 78.79 / 70.78: it
+  raises `bcs` by 13.6 dB, lowers the other two, and stays above 60 dB at all
+  three. DR-0017 measured exactly this change unstable on the *previous* mirror (PM −16.5° at ×2 length, on a
   solve-quality-OK probe), so it is carried to the grid on PSRR alone and
-  stability is left to #970. The other lengths (`xmp34-l1p5` 63.37 at `bcs`,
-  `xmp34-l0p7` 48.34) and the mixed 20/2 and 15/1.5 scalings (54.41, 53.81)
-  do not clear `bcs`.
+  stability is left to #970. The 1.5 µm length (`xmp34-l1p5`, 63.37 / 69.44 /
+  80.95) is also above 60 dB at all three; it is left off the grid because its
+  lowest reading, 63.37 dB, is 2.8 dB under `xmp34-l2`'s lowest, 66.20 dB.
+  `xmp34-l0p7` (48.34 at `bcs`) and the mixed 20/2 and 15/1.5 scalings (54.41,
+  53.81) do not clear `bcs`.
 - **`XMTAIL` length is the wrong direction at `bcs`** (48.11 / 49.34 dB at
   l = 2 / 1.5 µm, 51.46 at 20/2); `xtail-w5-l0p5` reads 57.84 / 71.62 / 92.29.
 - **The input pair (#631's `p12-w2`) recovers 1.5 dB of a 7.3 dB shortfall
@@ -156,7 +158,9 @@ included); the nine extra rows (`xmp34-w3/4/6/7`, `xtail-w15/25/30/40`,
   49.67 / 63.14 / 60.84, worse than either alone.
 
 Finalists to the grid: the issue's two, `xmp34-w5` and `xtail-w20`, and
-`xmp34-l2` as the non-null alternative.
+`xmp34-l2` as the alternative that is not tuned to a null. These are the three
+highest minima over the three corners in the table (67.11, 66.97 and
+66.20 dB; next is `xmp34-w6` at 64.20). `xmp34-l1p5` has not run on the grid.
 
 ## 45-point grids
 
@@ -263,29 +267,32 @@ The grids' worst corner is `bcs`/125 °C/2.97 V for `xmp34-w5` and
 prepared and criterion-4-checked for those corners (`results/` gets a TSV
 per list when each has run):
 
-- **Changed size, stepped** (`pert`, 246 decks): the finalist's one changed
+- **Changed size, stepped** (`pert`, 369 decks): the finalist's one changed
   size over ±20 % of its nominal in 1 % steps (41 points) — `xmp34-w5`'s
   w on `XMP3`/`XMP4` 4.0–6.0 µm, `xtail-w20`'s w on `XMTAIL` 16–24 µm,
-  `xmp34-l2`'s l on `XMP3`/`XMP4` 1.6–2.4 µm — at `bcs`/125 °C/2.97 V and
-  at `bcs`/125 °C/3.63 V, where the first two sit on their null.
+  `xmp34-l2`'s l on `XMP3`/`XMP4` 1.6–2.4 µm — each at `bcs`/125 °C/2.97 V
+  (worst for the first two), `bcs`/125 °C/3.30 V (worst for `xmp34-l2`) and
+  `bcs`/125 °C/3.63 V (where the first two sit on their null).
 - **Seeded mismatch draws** (`mc`, 1,272 decks): 200 draws per finalist at
   `bcs`/125 °C/2.97 V and at `bcs`/125 °C/3.30 V against the SG13G2
   `*_mismatch` sections (`hbt_bcs_mismatch` / `mos_ff_mismatch` /
   `res_bcs_mismatch`), `.options rndseed = 20261225 + i` at netlist level
   ahead of the `.lib` cards — the `sim/closed-loop-vref-mc` method — each
-  corner with a parity duplicate of draw 0 (must be byte-identical) and a
+  corner with a parity duplicate of draw 0 (must read the same) and a
   negative control of 10 seeds plus one unseeded deck against the plain
   sections, which carry no `agauss()` (all 11 must read the same).
 
-**Status: not run in this session.** Both lists, with the 8 grid re-run
-points, went to the fleet as one 1,526-deck request
-(`requests/request-combined.json`, job `klt-sim-b477cc5b96a3`) and were
+**Status: not run.** An earlier version of both lists (246 `pert` decks,
+without the 3.30 V sweep), with the 8 grid re-run points, went to the fleet as
+one 1,526-deck request (job `klt-sim-b477cc5b96a3`) and was
 still waiting for capacity when this was committed: the fleet's shared vCPU
 budget was oversubscribed for the whole session (every launch refused
 `batch_no_capacity` for 10–40 minutes at a time; 22-hour-old launch
 reservations held most of it). **Acceptance criterion 3 is open.** The
 commands that finish it are in *Reproduce*; `collect` writes the two TSVs
-and `summary` prints the tables.
+and `summary` prints the tables. The committed
+`requests/request-combined.json` now holds 1,649 decks (8 + 369 + 1,272) and
+has not been submitted.
 
 The size sensitivity measured so far is stage 1's coarse sweeps. At
 `bcs`/125 °C/3.63 V one µm (20 %) either side of `xmp34-w5`'s null costs
@@ -329,8 +336,8 @@ the seeded mismatch draws at the worst corner — has not run (see above).
 #638 should treat `xmp34-w5` as the selected *shape* of change and gate
 its application on those two deck lists: if the worst corner's draws do
 not stay above 60 dB, neither null-tuned candidate is robust enough and
-the screen needs a different knob (the step-1 table says no single-knob
-candidate is both flat and above 60 dB except the length change). #970
+the screen needs a different knob (in the stage-1 table the length changes,
+`xmp34-l2` and `xmp34-l1p5`, are candidates to revisit). #970
 owns the stability qualification.
 
 
@@ -354,7 +361,7 @@ owns the stability qualification.
 |---|---|
 | [`gen_screen.py`](gen_screen.py) | renders the decks, writes the requests, grades the returned runs into the TSVs, prints the tables, checks criterion 4 |
 | [`test_gen_screen.py`](test_gen_screen.py) | self-test (stdlib, no PDK): candidates, deck grammar and ids, stage layouts, the grading, and that the committed decks, requests and results are the generator's own |
-| [`requests/`](requests/) | the four deck-list requests as submitted |
+| [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` not yet run |
 | [`results/<stage>.tsv`](results/) | one row per deck: candidate, corner, sections, seed, unit status, verdict, `psrr_dc_db` and the other record-path columns, `fb_seed_v`/`fb_ref_v`/`fb_delta_v`, `amp_cards_ok`, deck and stdout sha256 |
 | [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp) |
 | [`decks/`](decks/) | representative decks in `${PDK_ROOT}` token form (the fleet copies differ only in that path) |
@@ -367,15 +374,34 @@ W=$(mktemp -d)
 S=sim/closed-loop-psrr/screen/gen_screen.py
 python3 $S prepare screen --work "$W"
 python3 $S prepare grid   --work "$W"
-python3 $S prepare pert   --work "$W" --corner bcs:125:2.97 --corner bcs:125:3.63 --step-pct 1 --span-pct 20
+python3 $S prepare pert   --work "$W" --corner bcs:125:2.97 --corner bcs:125:3.30 --corner bcs:125:3.63 --step-pct 1 --span-pct 20
 python3 $S prepare mc     --work "$W" --corner bcs:125:2.97 --corner bcs:125:3.30 --n 200
 python3 $S check-decks "$W"
+run() {
+  ( cd "$W" && klt sim request-$1.json --backend batch --wait-for-capacity 600 \
+      --resume --format json -o artifacts/$1 > report-$1.json 2> klt-$1.log )
+}
+# from scratch: one request per stage
 for stage in screen grid pert mc; do
-  ( cd "$W" && klt sim request-$stage.json --backend batch --wait-for-capacity 600 \
-      --resume --format json -o artifacts/$stage > report-$stage.json 2> klt-$stage.log )
+  run $stage
   python3 $S collect $stage --work "$W"        # writes results/$stage.tsv
 done
 python3 $S summary                              # the tables above
+```
+
+To finish the committed results, run one combined request instead of the loop:
+the grid's 8 errored units plus both sensitivity lists. `--retry` replaces only
+the errored rows of `results/grid.tsv`, keeps the other 172, and records the
+replaced units with their run under `retries` in
+`results/grid.environment.json` (the `request` column also reads `combined`).
+
+```sh
+python3 $S combine --work "$W"                  # writes $W/request-combined.json
+run combined
+python3 $S collect grid --work "$W" --run combined --retry
+python3 $S collect pert --work "$W" --run combined
+python3 $S collect mc   --work "$W" --run combined
+python3 $S summary
 ```
 
 On 2026-12-25 the fleet's shared vCPU budget was oversubscribed for most of

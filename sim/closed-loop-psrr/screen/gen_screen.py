@@ -13,7 +13,7 @@ module writes, each run on the batch fleet (never a local `ngspice -b` loop):
   mc      each finalist at a named corner, --n seeded mismatch draws against
           SG13G2's `*_mismatch` sections (`.options rndseed=SEED+i` at netlist
           level, the sim/closed-loop-vref-mc method), a parity duplicate
-          (draw 0 twice: must be byte-identical) and a negative control (the
+          (draw 0 twice: must read the same) and a negative control (the
           first 10 seeds plus one unseeded deck against the plain sections,
           which carry no agauss(): all eleven must read the same).
 
@@ -39,7 +39,13 @@ re-derived here.
 
 `collect` writes results/<stage>.tsv beside this file (one row per deck, the
 fleet report's deck/stdout sha256 per unit included) and writes nothing when a
-unit never came back. A deck whose engine run failed is an `error` row.
+unit never came back or is not the deck prepared here (manifest, local bytes
+and the report's deck hash must agree, as must a reported stdout hash and the
+bytes graded). A deck whose engine run failed is an `error` row. `combine`
+writes one request out of the grid's errored units and the pert and mc lists;
+`collect --run combined` reads pert and mc from its report, and
+`collect grid --retry --run combined` overlays the re-run units on the errored
+rows of the existing results/grid.tsv, keeping every other row.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
 acceptance criterion 4 (each rendered deck's amp cards differ from
 design/netlist/bandgap_amp.spice only in the named sizes) over a prepared work
@@ -125,8 +131,8 @@ CANDIDATES = {
     "xmp34-w5-xtail-w20": "XMP3.w=5,XMP4.w=5,XMTAIL.w=20",
 }
 #: The finalists, each one size on one device group: the two the partial
-#: screen named (both sit on a sharp null at bcs/125C/3.63V) and the one
-#: stage-1 candidate that lifts all three binding corners together instead.
+#: screen named (both sit on a sharp null at bcs/125C/3.63V) and the length
+#: change with them: the three highest minima over the three stage-1 corners.
 #: name -> (changed parameter, devices).
 FINALISTS = ("xmp34-w5", "xtail-w20", "xmp34-l2")
 CHANGED = {"xmp34-w5": ("w", ("XMP3", "XMP4")), "xtail-w20": ("w", ("XMTAIL",)),
@@ -466,16 +472,49 @@ def fmt(v) -> str:
     return f"{v:.7g}" if isinstance(v, float) else str(v)
 
 
+def binding_problems(spec: dict, unit: dict, deck: Path, log_bytes: bytes) -> list[str]:
+    """Why a returned unit is not evidence for the prepared deck. A unit id does
+    not change with --seed, so the id alone binds nothing."""
+    local = hashlib.sha256(deck.read_bytes()).hexdigest() if deck.is_file() else None
+    problems = []
+    if local != spec["deck_sha256"]:
+        problems.append("the local deck differs from the manifest")
+    if unit.get("deck_sha256") != spec["deck_sha256"]:
+        problems.append("the report ran a different deck than the one prepared")
+    if unit.get("stdout_sha256") not in (None, hashlib.sha256(log_bytes).hexdigest()):
+        problems.append("the reported stdout hash is not that of the bytes graded")
+    return problems
+
+
+def retry_base(path: Path, manifest: list) -> list[dict]:
+    """The rows a retry overlays: the same decks as the prepared stage."""
+    if not path.is_file():
+        raise SystemExit(f"gen_screen.py: --retry needs the original results at {path}")
+    base = read(path)
+    prepared = {u["id"]: u["deck_sha256"] for e in manifest for u in e["units"]}
+    if {r["unit"]: r["deck_sha256"] for r in base} != prepared or len(base) != len(prepared):
+        raise SystemExit(f"gen_screen.py: {path} does not hold the prepared decks -- nothing written")
+    return base
+
+
 def collect(a: argparse.Namespace) -> None:
     work = Path(a.work).resolve()
     manifest = json.loads((work / f"manifest-{a.stage}.json").read_text())
+    out = Path(a.out) if a.out else HERE / "results" / f"{a.stage}.tsv"
+    base = retry_base(out, manifest) if a.retry else []
+    wanted = {r["unit"] for r in base if r["unit_status"] != "pass"}
+    if a.retry and not wanted:
+        raise SystemExit(f"gen_screen.py: {out} has no errored row to retry")
     seed_rows = load_seeds(str(newest_seed_csv(SIM)))
-    rows, missing, env = [], [], None
+    rows, missing, refused, env = [], [], [], None
     for entry in manifest:
-        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), entry["stem"])
+        specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
+        if not specs:
+            continue
+        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), a.run or entry["stem"])
         env = env or rep.get("environment")
         by_id = {u["id"]: u for u in rep.get("units", [])}
-        for spec in entry["units"]:
+        for spec in specs:
             u = by_id.get(spec["id"])
             log = rep_dir / u["stdout"] if u and u.get("stdout") else None
             if u is None or log is None or not log.is_file():
@@ -483,16 +522,21 @@ def collect(a: argparse.Namespace) -> None:
                 continue
             deck = work / spec["deck"]
             log_bytes = log.read_bytes()
+            problems = binding_problems(spec, u, deck, log_bytes)
+            if problems:
+                refused.append(f"{spec['id']}: {'; '.join(problems)}")
+                continue
             # the runner's report carries no stream digest (null on this image);
             # hash the collected stream here so the row names the bytes graded
-            stdout_sha = u.get("stdout_sha256") or hashlib.sha256(log_bytes).hexdigest()
+            stdout_sha = hashlib.sha256(log_bytes).hexdigest()
             g = grade(log_bytes.decode("utf-8", errors="replace"), log, deck, spec, seed_rows)
             if u.get("status") != "pass":
                 g.update(verdict="error",
                          verdict_problems=";".join(d.get("code", "") for d in u.get("diagnostics", [])))
             hbt, mos, res = sections(spec["corner"], spec["mismatch"])
             rows.append({
-                "stage": a.stage, "unit": spec["id"], "request": entry["stem"], "candidate": spec["cand"],
+                "stage": a.stage, "unit": spec["id"], "request": a.run or entry["stem"],
+                "candidate": spec["cand"],
                 "edits": spec["spec"], "corner": spec["corner"], "temp_c": spec["temp"],
                 "vdd_v": f"{spec['vdd']:.2f}", "hbt_section": hbt, "mos_section": mos, "res_section": res,
                 "mismatch": int(spec["mismatch"]), "seed": spec["rndseed"] if spec["rndseed"] is not None else "",
@@ -500,20 +544,44 @@ def collect(a: argparse.Namespace) -> None:
                 "deck_sha256": u.get("deck_sha256"), "stdout_sha256": stdout_sha,
                 "amp_cards_ok": int(not amp_card_problems(deck.read_text(), parse_edits(spec["spec"]))),
                 **g})
+    if refused:
+        raise SystemExit(f"gen_screen.py: {len(refused)} {a.stage} units are not the prepared decks "
+                         f"(first: {refused[:3]}) -- nothing written")
     if missing:
-        total = sum(len(e["units"]) for e in manifest)
+        total = len(wanted) if a.retry else sum(len(e["units"]) for e in manifest)
         raise SystemExit(f"gen_screen.py: {len(missing)} of {total} {a.stage} units never came back "
                          f"(first: {missing[:3]}) -- nothing written; re-submit with --resume")
-    out = Path(a.out) if a.out else HERE / "results" / f"{a.stage}.tsv"
     out.parent.mkdir(parents=True, exist_ok=True)
+    cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
+    table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
     with out.open("w", newline="") as fh:
         fh.write(",".join(ROWS) + "\n")
-        csv.writer(fh, lineterminator="\n").writerows([[fmt(r.get(k)) for k in ROWS] for r in rows])
-    out.with_suffix(".environment.json").write_text(
-        json.dumps({"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
-                    "remote": (env or {}).get("remote")}, indent=2, sort_keys=True) + "\n")
+        csv.writer(fh, lineterminator="\n").writerows(table)
+    env_path = out.with_suffix(".environment.json")
+    stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
+             "remote": (env or {}).get("remote")}
+    if a.retry:  # the original run's stamp stays; say which run replaced which rows
+        original = json.loads(env_path.read_text()) if env_path.is_file() else {}
+        original.setdefault("retries", []).append({**stamp, "units": [r["unit"] for r in rows]})
+        stamp = original
+    env_path.write_text(json.dumps(stamp, indent=2, sort_keys=True) + "\n")
     bad = [r for r in rows if r["unit_status"] != "pass"]
-    print(f"wrote {len(rows)} rows -> {out} ({len(bad)} engine failures)")
+    what = f"replaced {len(rows)} of {len(table)} rows in" if a.retry else f"wrote {len(rows)} rows ->"
+    print(f"{what} {out} ({len(bad)} engine failures)")
+
+
+def combine(a: argparse.Namespace) -> None:
+    """One fleet request: the grid's errored units, then the pert and mc lists."""
+    work = Path(a.work).resolve()
+    errored = {r["unit"] for r in read(Path(a.grid_results)) if r["unit_status"] != "pass"}
+    reqs = {s: json.loads((work / f"request-{s}.json").read_text()) for s in ("grid", "pert", "mc")}
+    retry = [d for d in reqs["grid"]["decks"] if d["id"] in errored]
+    if len(retry) != len(errored):
+        raise SystemExit("gen_screen.py: an errored grid unit is not in the prepared grid")
+    req = {**reqs["grid"], "decks": retry + reqs["pert"]["decks"] + reqs["mc"]["decks"]}
+    (work / "request-combined.json").write_text(json.dumps(req, indent=2) + "\n")
+    print(f"combined {len(retry)} grid retries, {len(reqs['pert']['decks'])} pert and "
+          f"{len(reqs['mc']['decks'])} mc decks -> {work / 'request-combined.json'}")
 
 
 # -------------------------------------------------------------------- summary
@@ -551,8 +619,16 @@ WINDOWS = (1, 2, 5, 10, 20)
 
 
 def pert_step(rows: list[dict]) -> float:
-    """The perturbation step in % of the nominal, read off one sweep."""
-    return 100 * (width_of(rows[1]["edits"]) / width_of(rows[0]["edits"]) - 1)
+    """The perturbation step in % of the nominal: the closest spacing of the
+    distinct sizes within one candidate's sweep at one corner."""
+    sweeps: dict[tuple, set] = {}
+    for r in rows:
+        sweeps.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), set()).add(width_of(r["edits"]))
+    steps = []
+    for (cand, *_), sizes in sweeps.items():
+        ordered = sorted(sizes)
+        steps += [100 * (hi - lo) / pert_nominal(cand) for lo, hi in zip(ordered, ordered[1:])]
+    return min(steps) if steps else math_nan()
 
 
 def pert_nominal(cand: str) -> float:
@@ -638,8 +714,6 @@ def summary(a: argparse.Namespace) -> None:
         for cand in dict.fromkeys(r["candidate"] for r in rows):
             nominal = pert_nominal(cand)
             for corner in dict.fromkeys((r["corner"], r["temp_c"], r["vdd_v"]) for r in rows if r["candidate"] == cand):
-                mine = {(r["corner"], r["temp_c"], r["vdd_v"]): r for r in rows if r["candidate"] == cand}
-                r0 = mine[corner]
                 cells = [f"{pert_at(rows, cand, corner, nominal * (1 + k / 100)):.2f}" for k in OFFSETS]
                 ch = CHANGED[cand]
                 print(f"| `{cand}` | {ch[0]} of {', '.join(ch[1])} | {nominal:g} | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | "
@@ -657,42 +731,51 @@ def summary(a: argparse.Namespace) -> None:
                     print(f"| `{cand}` | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | ±{window:g} % | {len(inside)} | "
                           f"{min(vals):.2f}–{max(vals):.2f} | {sum(v <= SPEC_LIMIT_DB for v in vals)} | {tally(inside)} |")
     if (res / "mc.tsv").is_file():
-        rows = read(res / "mc.tsv")
-        errored = sum(r["verdict"] == "error" for r in rows)
-        rows = [r for r in rows if r["verdict"] != "error"]
         print("\n## Seeded mismatch draws\n")
-        if errored:
-            print(f"{errored} decks errored (engine failure or timeout) and are excluded from every count below.\n")
-        for cand in dict.fromkeys(r["candidate"] for r in rows):
-            mine = [r for r in rows if r["candidate"] == cand]
-            draws = [r for r in mine if re.search(r"_d\d{3}$", r["unit"])]
-            vals = [fnum(r, "psrr_dc_db") for r in draws]
+        mc_summary(read(res / "mc.tsv"))
+
+
+def mc_summary(rows: list[dict]) -> None:
+    """One block per candidate and PVT point: draws, completeness and controls
+    are never pooled across points."""
+    groups: dict[tuple, list[dict]] = {}
+    for r in rows:
+        groups.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), []).append(r)
+    for (cand, corner, temp, vdd), mine in groups.items():
+        draws = [r for r in mine if re.search(r"_d\d{3}$", r["unit"])]
+        graded = [r for r in draws if r["verdict"] != "error"]
+        vals = [fnum(r, "psrr_dc_db") for r in graded]
+        print(f"### `{cand}` at `{corner}`/{temp} °C/{vdd} V\n")
+        if draws:
             first = draws[0]
-            print(f"### `{cand}` at `{first['corner']}`/{first['temp_c']} °C/{first['vdd_v']} V\n")
-            print(f"- draws: N = {len(vals)}, seeds {first['seed']}–{draws[-1]['seed']} "
-                  f"(`.options rndseed={first['seed']} + i`), sections `{first['hbt_section']}` / "
-                  f"`{first['mos_section']}` / `{first['res_section']}`")
+            print(f"- draws: N = {len(vals)} graded of {len(draws)} ({len(draws) - len(vals)} errored), "
+                  f"seeds {first['seed']}–{draws[-1]['seed']} (`.options rndseed={first['seed']} + i`), "
+                  f"sections `{first['hbt_section']}` / `{first['mos_section']}` / `{first['res_section']}`")
+        if vals:
             q = statistics.quantiles(vals, n=100) if len(vals) > 1 else [vals[0]] * 99
-            print(f"- PSRR @ DC over the draws: mean {statistics.fmean(vals):.2f} dB, sd {statistics.stdev(vals):.2f} dB, "
+            sd = f"{statistics.stdev(vals):.2f} dB" if len(vals) > 1 else "n/a"
+            print(f"- PSRR @ DC over the draws: mean {statistics.fmean(vals):.2f} dB, sd {sd}, "
                   f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB, max {max(vals):.2f} dB, "
                   f"5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
             print(f"- draws at or below 60 dB: {sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}; "
-                  f"verdicts {tally(draws)}; max |fb_op − fb_ref| "
-                  f"{max(fnum(r, 'fb_delta_v') for r in draws):.4f} V")
-            # Parity and the negative control compare the graded readings, not
-            # the streams: ngspice stamps each analysis with the wall clock.
-            rep = [r for r in mine if r["unit"].endswith("_d000-rep")]
-            d0 = [r for r in mine if r["unit"].endswith("_d000")]
-            same = bool(rep and d0 and fingerprint(rep[0]) == fingerprint(d0[0]))
-            print(f"- parity: draw 0 under a second unit id reads {'identically' if same else 'DIFFERENTLY'} "
-                  f"(`.options rndseed` pins the draw on this image)" if d0 else "- parity: no draw 0")
-            neg = [r for r in mine if re.search(r"_neg\d{3}$|_plain$", r["unit"])]
-            plain = [r for r in mine if r["unit"].endswith("_plain")]
-            prints = {fingerprint(r) for r in neg}
-            print(f"- negative control: {len(neg)} decks against the plain sections (10 seeds, one unseeded), "
-                  f"{len(prints)} distinct readings (must be 1); deterministic value here "
-                  f"{fnum(plain[0], 'psrr_dc_db'):.5f} dB" if plain else "- negative control: no plain deck")
-            print()
+                  f"verdicts {tally(graded)}; max |fb_op − fb_ref| "
+                  f"{max(fnum(r, 'fb_delta_v') for r in graded):.4f} V")
+        # Parity and the negative control compare the graded readings, not
+        # the streams: ngspice stamps each analysis with the wall clock.
+        pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
+        if len(pair) == 2 and all(r["verdict"] != "error" for r in pair):
+            same = fingerprint(pair[0]) == fingerprint(pair[1])
+            print(f"- parity: draw 0 under a second unit id reads {'identically' if same else 'DIFFERENTLY'}")
+        else:
+            print("- parity: not established (draw 0 or its duplicate is missing or errored)")
+        neg = [r for r in mine if re.search(r"_neg\d{3}$|_plain$", r["unit"])]
+        ran = [r for r in neg if r["verdict"] != "error"]
+        plain = [r for r in ran if r["unit"].endswith("_plain")]
+        line = (f"- negative control: {len(ran)} graded of {len(neg)} decks against the plain sections, "
+                f"{len({fingerprint(r) for r in ran})} distinct readings (must be 1)")
+        if plain:
+            line += f"; deterministic value here {fnum(plain[0], 'psrr_dc_db'):.5f} dB"
+        print(line + "\n")
 
 
 # ----------------------------------------------------------------------- main
@@ -731,8 +814,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--candidates", default=None, help="default: every candidate (screen), "
                     "as-built control + the finalists (grid), the finalists (pert, mc)")
     p.add_argument("--corner", action="append", help="<process>:<temp C>:<vdd V>; repeatable (pert, mc)")
-    p.add_argument("--step-pct", type=float, default=1.0, help="pert: size step, % of the finalist's nominal")
-    p.add_argument("--span-pct", type=float, default=20.0, help="pert: half-range, % of the nominal")
+    p.add_argument("--step-pct", type=float, default=1.0, help="pert: size step, %% of the finalist's nominal")
+    p.add_argument("--span-pct", type=float, default=20.0, help="pert: half-range, %% of the nominal")
     p.add_argument("--n", type=int, default=200, help="mc: mismatch draws per corner")
     p.add_argument("--seed", type=int, default=20261225, help="mc: first `.options rndseed`")
     p.add_argument("--batch-pdk-root", default=os.environ.get("KLT_SIM_BATCH_PDK_ROOT", "/opt/pdk"))
@@ -746,7 +829,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", required=True)
     p.add_argument("--artifacts", default=None, help="default: <work>/artifacts")
     p.add_argument("--out", default=None)
+    p.add_argument("--run", default=None, help="read <artifacts>/<run>/report.json (e.g. combined) "
+                   "instead of the stage's own")
+    p.add_argument("--retry", action="store_true", help="replace only the errored rows of the existing results")
     p.set_defaults(fn=collect)
+
+    p = sub.add_parser("combine", help="one request: the grid's errored units plus the pert and mc lists")
+    p.add_argument("--work", required=True)
+    p.add_argument("--grid-results", default=str(HERE / "results" / "grid.tsv"))
+    p.set_defaults(fn=combine)
 
     p = sub.add_parser("summary", help="print the README tables from results/*.tsv")
     p.add_argument("--results", default=str(HERE / "results"))
