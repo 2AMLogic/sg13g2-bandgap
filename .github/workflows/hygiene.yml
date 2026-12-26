@@ -153,6 +153,11 @@ jobs:
         # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
         run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
 
+      - name: closed-loop-vref-mc seed-parity read-out generator self-test
+        # Issue #967: guards gen_readout_deck.py and binds the committed per-device
+        # read-outs under seed-parity/results/ to their frozen templates and records.
+        run: python3 sim/closed-loop-vref-mc/seed-parity/test_gen_readout_deck.py
+
       - name: closed-loop-psrr sizing-screen generator self-test
         # Issue #971: guards gen_screen.py -- amp cards off the netlist only in
         # their named sizes, deck grammar and ids, the committed decks,
