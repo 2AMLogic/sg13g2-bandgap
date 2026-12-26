@@ -7,7 +7,9 @@
 # check-batch-set), N,
 # CAPACITY_WAIT_S, SUBMIT_KLT and SEED_CSV (sim/closed-loop-startup's newest
 # committed record) and reads XMSENSE's width -- so DUT_SHA, which names
-# SEED_CSV, is built after the source. Then mc_prepare PY [extra prepare
+# SEED_CSV, is built after the source. KLT_SIM_MC_MAX_IN_FLIGHT (default 4)
+# is how many of a stage's requests mc_submit_stage keeps on the fleet at
+# once. Then mc_prepare PY [extra prepare
 # args...], mc_submit_stage STAGE and mc_record PY, PY being the campaign's
 # harness module. The campaign-specific parts (sanity/probe gate, assemble
 # call, per-draw digest) stay in each runner. Deliberately outside the
@@ -62,7 +64,8 @@ mc_submit_stage() {
     echo "run_klt_sim.sh: ${stage} stage: the manifest lists no requests; nothing to submit"
     return 0
   fi
-  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set "${requests[@]}" --max-in-flight 4 \
+  ( cd "${WORK}" && "${SUBMIT_KLT}" sim --batch-set "${requests[@]}" \
+      --max-in-flight "${KLT_SIM_MC_MAX_IN_FLIGHT:-4}" \
       --resume --format json -o "artifacts-${stage}" > "report-${stage}.json" \
       2> >(tee -a klt-stderr.log >&2) ) || rc=$?
   # Unit-level failures (timeouts, engine errors) are FAIL rows (klt exit 4); a

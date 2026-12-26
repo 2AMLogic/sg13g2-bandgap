@@ -2,6 +2,36 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-25
+
+- **PR #400**: refactor(sim): remove uncalled helpers from enrich_ac_report
+- **Issue #399** (closed): Remove dead helpers _interp_log and _fmt_vdd from enrich_ac_report.py
+- **PR #398**: feat(sim): convert closed-loop-vref-pvt-boxtc to the klt sim fleet harness
+
+### 2026-10-24
+
+- **Issue #385** (closed): Remove dead riser 'bridge' machinery in sg13cmos5l-bandgap_top generate.py
+
+### 2026-10-23
+
+- **PR #393**: docs(sim): list all 18 experiments without run_klt_sim.sh as unconverted
+- **Issue #389** (closed): sim/README: list the 6 other manifest-less experiments with non-run_pvt_sweep runners
+- **PR #388**: ci(sim): fail manifest-less evidence records dated on/after DR-0015
+- **Issue #386** (closed): Follow-on from PR #382: convert legacy corners/-writing sim runners to the artifact store
+- **PR #391**: fix(sim): make PEX klt-sim record step work cold; add partial item-9 audit log
+- **Issue #310** (closed): signoff: execute the deferred cold-start testbench audit for T1 item 9
+- **PR #382**: feat(sim): store new klt-sim evidence in the artifact store, commit manifests
+
+### 2026-10-21
+
+- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
+- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
+- **PR #375**: docs: condense resolved-blocker history in layout/README.md
+- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
+- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
+- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
+- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
+
 ### 2026-10-18
 
 - **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards

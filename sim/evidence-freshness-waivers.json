@@ -98,6 +98,62 @@
       "recorded_hash": "sha256:3832f6acd7d8d3ce401c505dc9d79272efab71610220dc880b2cda6f9318b8bb",
       "issue": "#916",
       "reason": "Issue #914 restated RPU (rhigh w=1u l=1411.3u b=0 -> l=42.657u b=31 ps=0.412u) in the PDK serpentine convention so LVS can pair the cards with the drawn serpentines; model-effective length (b+1)*l + (2/1.85*w + ps)*b is unchanged. This record's netlist snapshots still carry the straight-bar b=0 cards, i.e. the pre-restatement DUT. sim/ is append-only, so the record stays as the audited bytes. The re-run is deferred to #916 because no authorized CMOS5L execution path exists yet (the batch image bakes ihp-sg13g2 only; sim/pdk-sg13cmos5l.json deferred_requirements.provisioning, #322). Delete this entry when #916 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-offset/records/20261001-085731-e5507b2.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946. Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-psrr-pex/records/20261004-030337-5553d523.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946; this PEX record also predates the fresh bandgap_top.pex.spice of #436 (sha256:189b137c... -> sha256:ce9c7bb2...). Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-vref-boxtc-trim/records/20261001-043806-729d889.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946. Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-vref-pvt-pex/records/20260905-114438-8abe2aa.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946; this PEX record also predates the fresh bandgap_top.pex.spice of #436 (sha256:189b137c... -> sha256:ce9c7bb2...). Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-vref-pvt-pex-boxtc/records/20260921-195122-77820fc.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946; this PEX record also predates the fresh bandgap_top.pex.spice of #436 (sha256:189b137c... -> sha256:ce9c7bb2...). Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/closed-loop-zout-pex/records/20261004-030338-5553d523.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946; this PEX record also predates the fresh bandgap_top.pex.spice of #436 (sha256:189b137c... -> sha256:ce9c7bb2...). Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/loop-gain-phase-margin/records/20261003-180919-2addad0.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946. Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
+    },
+    {
+      "report": "sim/trim-knob-jacobian/records/20261002-131827-d770c09a.md",
+      "check": "design/netlist/bandgap_amp.spice",
+      "recorded_hash": "sha256:1dd8198e274367ee54a9f2d1b29de467230c8823e4a196fc856b1eefd4487f6c",
+      "issue": "#946",
+      "reason": "Issue #303 resized the amp NMOS mirror XMN1-XM4 from w=10u l=1u to w=40u l=4u; design/netlist/bandgap_amp.spice on this branch (the 2026-12-21 sequencing ruling carried PR #435's design files onto #436's branch so the layout re-extraction and the self-test agree) now reads the resized cards, while this record's netlist snapshots simulated the pre-resize w=10u l=1u devices. sim/ is append-only, so the record stays as the audited bytes. The re-run is tracked in #946. Delete this entry when #946 appends a fresh record; appending any newer record to the experiment also expires it."
     }
   ]
 }

@@ -105,7 +105,6 @@ experiment keeps its own argument.
 
 ```bash
 sim/harness/probe/run_probe.sh        # ~15 s, one corner, local
-sim/harness/probe/run_probe.sh --batch  # one fleet job on the runner image (#277)
 ```
 
 It runs one corner (typ / 27 °C / 3.30 V) of `sim/core-open-loop-bias`'s own
@@ -178,8 +177,9 @@ records are **already at 6 s.f. today**: `closed-loop-vref-pvt`,
 `closed-loop-vref-pvt-pex-boxtc`, `closed-loop-iq` and `closed-loop-startup`
 among them (e.g. `closed-loop-vref-pvt/records/20261001-085908-e5507b2.csv`
 carries `2.13713e+00`). Some benches mix the two per column —
-`closed-loop-vref-boxtc-trim` scrapes its `.op` voltages and `.meas`-es its
-settled `vref` — so precision is a property of each column, not of a bench.
+`closed-loop-vref-boxtc-trim` reads its `.op` voltages as `expr` figures at
+the same 7 figures and `.meas`-es its settled `vref` — so precision is a
+property of each column, not of a bench.
 For every `.meas`-extracted column, moving to `klt sim` changes nothing; the
 one-digit loss applies only to columns that were `.op`-scraped.
 
@@ -232,7 +232,7 @@ on a difference of two. Against every live claim:
 |---|---|---|
 | `vref` PVT spread vs DR-0011's **±0.5 %** trimmed budget | ±5.25 mV on a 1.05 V reference | 0.2 % of the budget |
 | Box-method TC (`*-boxtc`, DR-0010, against the ratified < 50 ppm/°C row) | measured box drift **1.5–3.5 mV** over the 165 °C span (`closed-loop-vref-pvt-boxtc` 2026-09-21: 8.90 ppm/°C at the best corner, `fs`/2.97 V; 19.77 ppm/°C worst at `wcs`/3.30 V) | ≤ 0.06 ppm/°C of an 8.9–19.8 ppm/°C result, i.e. ≤ 0.7 % |
-| The ±1-code box-TC **delta cap**, ~18.75 ppm/°C (DR-0011's ~0.175 % budget headroom, via `closed-loop-vref-boxtc-trim`) | a difference of two box TCs | ≤ 0.12 ppm/°C, 0.6 % of the cap |
+| The ±1-code box-TC **delta cap**, 17.86 ppm/°C (DR-0011's ~0.175 % budget headroom over the 98 °C span, via `closed-loop-vref-boxtc-trim`) | a difference of two box TCs | ≤ 0.12 ppm/°C, 0.7 % of the cap |
 | Untrimmed core TC, 349–376 ppm/°C (DR-0011) | — | three orders of magnitude below |
 | PSRR / Zout in dB | `psrr_dc_db` 61.3862, `zout_dc_db` 96.9533 | **already 6 s.f. in the committed records** — no change at all |
 
@@ -288,12 +288,10 @@ request.
 merged (one pinned artifact: ngspice 46 + `ihp-sg13g2` 0.3.0 + compiled
 PSP103/`r3_cmc`/`mosvar` OSDI), the rebaked AMI
 `ami-0e40e3245f1923ac8` (`eda-batch-runner-20261002-9be0e73ca350`) is the
-batch launch template's default (v4), and the one-corner probe now runs the
-whole chain on the fleet itself:
-
-```
-sim/harness/probe/run_probe.sh --batch     # one fleet job, ~2 min wall
-```
+batch launch template's default (v4), and the one-corner probe then ran the
+whole chain on the fleet itself, through a `run_probe.sh --batch` mode. That
+mode was retired in #959: the experiment runners submit to the fleet
+themselves, and the probe is local-only.
 
 First green run (kept here as the acceptance record for #277): job
 `klt-sim-de1e381c615c` on `i-030b9a8c0e4d2e98c` (c7i.8xlarge spot,
@@ -301,11 +299,10 @@ us-east-1b, that AMI, ngspice 46, job exit 0) reproduced
 `sim/core-open-loop-bias`'s committed typ/27C/3.30V point to **3 µV** on
 `vref` and **0.06 Ω** on `r1` — the same deltas the local engine gives — so
 `ihp-sg13g2` resolves on a batch instance with loadable OSDI models and the
-harness moves no number there either. The `--batch` mode's header comment
-records the mechanism: the runner image pins klt 0.5.0, whose request schema
-cannot carry a multi-file corner bundle, so the batch request selects the
-HBT corner PDK-relatively through `models` and adds the other two families
-as body-level `.lib` selection cards against the baked root. That bridge is
+harness moves no number there either. The retired mode's mechanism was this:
+the runner image pins klt 0.5.0, whose request schema cannot carry a multi-file corner bundle, so the batch request selected the
+HBT corner PDK-relatively through `models` and added the other two families
+as body-level `.lib` selection cards against the baked root. That bridge was
 **single-corner-shaped by construction** (body cards cannot vary per
 corner): the five-corner grids are expressed as the per-process /
 per-process-per-supply sharded request sets the experiment runners own —
@@ -392,7 +389,7 @@ of ONE `models.lib`, and SG13G2's corner set spans three per-device-family
 *files*, which remains inexpressible on the runner (klayout-tools#2668:
 `models` resolves on the executing host; a generated bundle cannot ride as
 a job input). The grids therefore do NOT wait on the pin bump: each
-experiment's `run_klt_sim.sh` widens the probe's single-corner bridge
+experiment's `run_klt_sim.sh` widens that single-corner bridge
 into a **per-process** (core bench) or **per-process-per-supply**
 (closed-loop benches) set of `klt sim --backend batch` requests, sweeping
 the temperature axis (and, where the fixture allows `alter`, the supply
@@ -552,11 +549,13 @@ only the duplicated bodies were collapsed. Since #807 the two modules also
 share what is not a derivation -- the grid constants, the CSV writer and the
 loud two-path command line -- through `boxtc_companion.py`, which
 `tc_companion.py` imports, so only the formulas and headers stay per-method.
-One third copy of the box derivation is known and stays:
-`closed-loop-vref-boxtc-trim` carries its own awk body in its
-`run_pvt_sweep.sh` (that bench does not source `pex_vref_runner.sh`, so the
-seam cannot reach it); `TcCompanionSeamTests` cross-checks its span, PASS
-filter and rounding against the module instead.
+One third *derivation* of the box method is known and stays:
+`closed-loop-vref-boxtc-trim` buckets by `(corner x code, supply)` over
+`.op` vref, which the `(corner, vdd)` companion above cannot express. Since
+#973 it is `sim/harness/boxtc_trim_klt.py`, which imports this module's
+`SPAN_C`, CSV writer and loud-empty refusal rather than restating them (the
+bench's legacy awk body went with its `run_pvt_sweep.sh`), and
+`TcCompanionSeamTests` checks it against the module on the same numbers.
 
 It was previously implemented twice -- byte-identical 40-line
 `python3 - <<'PY'` heredocs, one per bench, the second pasted in *after* the
@@ -640,12 +639,10 @@ resume-safety scaffold that `pex_runner.sh` and `cmos5l_runner.sh` had
 retyped; #702 added the `klt_sim_require_provision` batch-provision guard
 and the `klt_sim_read_msense_width` XMSENSE-width read/cache to it as well,
 and the batch defaults + resume scaffold keep their --batch-only
-timing on the CMOS5L side. Since #503 the two standalone batch submitters
-source it as well: `probe/run_probe.sh` and
-`sim/loop-gain-phase-margin/run_klt_trim_axis.sh` call only
-`klt_sim_batch_defaults`, passing their documented per-script PDK-root
-override name (`KLT_SIM_PROBE_BATCH_PDK_ROOT`,
-`KLT_TRIM_AXIS_BATCH_PDK_ROOT`) as the function's optional argument.
+timing on the CMOS5L side. Since #503 the standalone batch submitter
+`sim/loop-gain-phase-margin/run_klt_trim_axis.sh` sources it as well, passing
+its documented per-script PDK-root override name
+(`KLT_TRIM_AXIS_BATCH_PDK_ROOT`) to `klt_sim_batch_defaults`.
 Every SG13CMOS5L-specific block stayed at its
 call site. Two small shared-code changes:
 `klt_corner_bundle.render_bundle` takes optional `libs`/`sections` for other
@@ -673,7 +670,7 @@ or missing a capability for this work is filed generically at
 |---|---|---|
 | No request field for an **engine preload command**. A PDK whose compact models are OSDI/Verilog-A must execute `pre_osdi` *before* the netlist is parsed; `klt sim`'s generated `.control` block emits only `alter`, the analysis, `write`, `quit`, with no extension point. | A `.control pre_osdi …` block in the netlist **body** — which the netlist-body contract documents as unsupported. Verified to work on ngspice 46; `run_probe.sh` asserts it keeps working. | klayout-tools#2666 |
 | `models.lib` is a **single file**. A PDK that splits corner definitions across several per-device-family `.lib` files cannot be expressed; `corners.process[].sections` multiplexes sections *within* one file. | `klt_corner_bundle.py` synthesizes a bundle `.lib` whose sections are this repo's corner labels. | klayout-tools#2667 |
-| The **batch backend ships only** the netlist's include closure and the request, so a grid can only run against a PDK pre-baked into the fleet image — there is no way to declare the model library (or preloadable model binaries) as job inputs. | Since 2026-10-02 the image bakes `ihp-sg13g2`+OSDI (2am#1885), and `run_probe.sh --batch` selects real PDK files through `models`/body `.lib` cards, so no generated file needs shipping. The generated-bundle case remains inexpressible: the runner's klt 0.5.0 has no per-section corner libraries, so the five-corner grids wait on a pin bump past klayout-tools#2522. | klayout-tools#2668 |
+| The **batch backend ships only** the netlist's include closure and the request, so a grid can only run against a PDK pre-baked into the fleet image — there is no way to declare the model library (or preloadable model binaries) as job inputs. | Since 2026-10-02 the image bakes `ihp-sg13g2`+OSDI (2am#1885), and batch requests select real PDK files through `models`/body `.lib` cards, so no generated file needs shipping. The generated-bundle case remains inexpressible: the runner's klt 0.5.0 has no per-section corner libraries, so the five-corner grids wait on a pin bump past klayout-tools#2522. | klayout-tools#2668 |
 | **Measurements are expressible only as `.meas` cards**, and ngspice prints `.meas` results at a fixed 6 significant figures that `.options numdgt=N` does not widen. There is no `print`/`wrdata`/rawfile extraction form, so reported precision is capped one digit below an `.op`-print scrape (the same ceiling this repo's `extract_measure`-based benches already sit at). | Nothing — the digit is unrecoverable through the request schema. Disclosed and dispositioned above ([Reported precision](#reported-precision-6-sf-through-meas-7-through-an-op-print)): 6 s.f. accepted, immaterial to every live claim. | klayout-tools#2681 |
 
 A smaller one, noted but not filed because the body absorbs it cleanly: the

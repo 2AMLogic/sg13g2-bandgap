@@ -97,9 +97,9 @@ klt_sim_require_osdi() {  # OVERRIDE_VAR [MISSING_HINT]
 klt_sim_batch_defaults() {  # [PDK_ROOT_OVERRIDE_VAR]
   # PDK_ROOT_OVERRIDE_VAR (optional) names the caller's own PDK-root override
   # variable, consulted ahead of the generic KLT_SIM_BATCH_PDK_ROOT: the
-  # standalone submitters (probe/run_probe.sh, run_klt_trim_axis.sh, issue
-  # #503) each document a per-script override name and pass it here instead of
-  # being silently retired by the shared function.
+  # standalone submitter (run_klt_trim_axis.sh, issue #503) documents a
+  # per-script override name and passes it here instead of being silently
+  # retired by the shared function.
   BATCH_PDK_ROOT="${!1:-${KLT_SIM_BATCH_PDK_ROOT:-/opt/pdk}}"
   BATCH_PROVISION_SCRIPT="${KLT_BATCH_PROVISION_SCRIPT:-${HOME}/GitHub/2am/infra/aws/batch-fleet-provision.sh}"
 }
@@ -111,8 +111,8 @@ klt_sim_batch_defaults() {  # [PDK_ROOT_OVERRIDE_VAR]
 # it, issue #707). Returns 3 -- this preamble's return-not-exit contract --
 # so cmos5l_runner.sh keeps its `return 3` and the top-level runners keep
 # their `|| exit $?`. CALLER_NAME (optional) replaces the diagnostic's
-# run_klt_sim.sh prefix, so a standalone caller (sim/harness/probe/run_probe.sh,
-# sim/loop-gain-phase-margin/run_klt_trim_axis.sh) names itself.
+# run_klt_sim.sh prefix, so a standalone caller
+# (sim/loop-gain-phase-margin/run_klt_trim_axis.sh) names itself.
 klt_sim_require_provision() {  # [CALLER_NAME]
   local caller="${1:-run_klt_sim.sh}"
   if [[ ! -x "${BATCH_PROVISION_SCRIPT}" ]]; then

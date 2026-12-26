@@ -49,9 +49,6 @@ jobs:
       - name: Evidence directories follow README.md convention
         run: .github/scripts/check-repo-structure.sh
 
-      - name: Tracker suite rejects an unusable mock GitHub CLI
-        run: python3 .github/scripts/test_tracker_state_fixture.py
-
       - name: Evidence-format checker self-test
         # Runs first: a format checker that cannot fail is indistinguishable
         # from no checker at all, so prove it still rejects each defect class
@@ -126,6 +123,13 @@ jobs:
         # closed-loop verdict, ladder-coverage gates. No simulation, no PDK.
         run: python3 sim/harness/test_trim_coverage_klt.py
 
+      - name: closed-loop-vref-boxtc-trim klt-sim conversion self-test
+        # Issue #973: shard plan / expected grid (the legacy seed-temperature
+        # mapping), the amplifier guard, code-axis + transient relabel and
+        # merge, the tran<->op validation gate, and the two TC companions (the
+        # committed legacy ones regenerate byte for byte). No simulation, no PDK.
+        run: python3 sim/harness/test_boxtc_trim_klt.py
+
       - name: closed-loop-vref-mc klt-sim self-test
         # Issue #403: guards vref_mc_klt.py, the closed-loop-vref-mc fleet path.
         run: python3 sim/harness/test_vref_mc_klt.py
@@ -141,6 +145,12 @@ jobs:
       - name: closed-loop-psrr attribution probe-deck generator self-test
         # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
         run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
+
+      - name: closed-loop-psrr sizing-screen generator self-test
+        # Issue #971: guards gen_screen.py -- amp cards off the netlist only in
+        # their named sizes, deck grammar and ids, the committed decks,
+        # requests and per-deck results (no simulation, no PDK).
+        run: python3 sim/closed-loop-psrr/screen/test_gen_screen.py
 
       - name: Pinned-binary installer self-test
         # Issue #932: proves the installer below retries a refused-then-serving

@@ -15,11 +15,9 @@ that produced it.
   exact output of `klt signoff --manifest manifests/sg13g2-bandgap.json
   --format json`.
   The pinned grader reports **tier none, 5/11 T1 items met** (1, 2, 3, 8
-  and 10). In item 6, the N=1,200 yield report passes the untrimmed row.
-  The trimmed row remains a declared gap (#303), so the item grades
-  `unmet`/`partial_coverage`. Item 5 grades `unmet`/`check_failed`.
-  Its PSRR grid measures 59.685 dB against the > 60 dB bound at
-  bcs/125 °C/3.63 V.
+  and 10). Item 6 grades `unmet`/`undersized_sample` (the yield report is
+  `insufficient_evidence`). Item 5 grades `unmet`/`check_failed`: its PSRR
+  grid reads 52.65 dB against the > 60 dB bound at bcs/125 °C/3.63 V.
 - `artifacts/` — **stored-run manifests** (issue #379, DR-0015): one
   `<bench>-<run-id>.manifest.json` per new `klt sim` run, naming the run's raw
   logs and netlist snapshots in the fleet artifact store by sha256. See
@@ -135,39 +133,18 @@ The binding used here:
 - **Item 5 (PVT corners) — cited as four `klt sim` grid envelopes, one per
   expressible spec row** (issue #629): the committed run reports
   `records/<id>-report.json` of `sim/closed-loop-vref-pvt`
-  (`20261122-181757-c5b84561`), `sim/closed-loop-psrr`
-  (`20261122-182058-1d0308ad`), `sim/closed-loop-iq`
-  (`20261127-000000-b092b294`) and `sim/startup-time-to-release`
-  (`20261122-183926-90e8e4dd`), each carrying its row's ratified bound as a
-  request-level `limits` on the measurement that measures it (with a
-  `spec_row` tag), so the run's own report grades the row — the envelope's
-  `measurements[]` rollup records status, limits and the binding
-  `worst_case` corner, and `spec_rows["5"]` declares the full row set.
-  Grades `unmet` / `check_failed`, honestly: the PSRR envelope **fails** at
-  its binding corner — `psrr_dc_lin` 0.00103694 V (59.685 dB) against
-  `max` 1e-3 (> 60 dB) at bcs / 125 °C / 3.63 V, matching the 2026-11-13
-  grid to the digit; the failing row names design issue **#631**. The other
-  three rows pass with machine-**derived** coverage (`row_sources`):
-  `output-reference-nominal` (settled `vref_3ms_v` ∈ [0.882, 1.218] V at
-  every corner — the ±16 % window of the 1.050 V nominal, DR-0011's
-  *deterministic PVT-extent half*; the 3σ mismatch half is item 6's), `iq`
-  (`iq_avg_a ≥ −50 µA` on the signed average: the binding value is
-  −41.7771 µA at bcs/125 °C/3.63 V and its margin 8.2229 µA is that value
-  minus `limits.min`, so the envelope's value, limit and margin re-derive
-  each other — the 27 November re-run on the #648 generator, #653; the
-  superseded `20261122-181711-c5b84561` envelope paired the same margin with
-  a +41.7771 µA magnitude) and `startup`
-  (`i_mkfb_1000u_a` within ±50 nA at the spec's own 1 ms checkpoint, worst
-  0.183 nA; the ladder bench — not `closed-loop-startup` — is the Startup
-  citation precisely because its request can carry the 1 ms bound, and its
-  enrichment records the full per-checkpoint release-criteria verdicts).
-  Four rows are **declared gaps** in `spec_rows["5"]`: the box-method
-  temp-coefficient and the trim range/resolution are deterministic figures
-  derived *across* corners of one swept axis, which `klt sim` cannot grade
-  (klayout-tools#7184) — their committed measurements (20.20–38.62 ppm/°C;
-  +29.22/−29.63 %; 0.2347 %/step) are quoted in the gap reasons but are
-  not envelope-graded — and the Supply row is a rating argument
-  (DR-0002), not a simulation: every cited envelope sweeps 2.97/3.30/3.63 V.
+  (`20261224-200936-2cdf67d1`), `sim/closed-loop-psrr`
+  (`20261224-193044-632df2cd`), `sim/closed-loop-iq`
+  (`20261224-205122-10ba387a`) and `sim/startup-time-to-release`
+  (`20261224-210055-d339b3e1`), all run on the resized amplifier (#957), each
+  carrying its row's ratified bound as a request-level `limits`.
+  Grades `unmet` / `check_failed`: the PSRR envelope **fails** 8 of 45
+  corners, worst `psrr_dc_lin` 0.00232949 (52.65 dB) against `max` 1e-3 at
+  bcs / 125 °C / 3.63 V. The other three rows pass.
+  Four rows are **declared gaps** in `spec_rows["5"]`: box-method TC and trim
+  range/resolution are derived across corners, which `klt sim` cannot grade
+  (klayout-tools#7184), and have no evidence on the resized amplifier; Supply
+  is a rating argument (DR-0002).
   The citations carry no `content_hash` pin (a `klt sim` report's
   `provenance.input` names the run's scratch netlist, which is not
   committed) — the same unpinned-citation convention as items 4 and 6;
@@ -187,44 +164,15 @@ The binding used here:
   would mean: every cited envelope passing and every declared row covered —
   nothing here relaxes the PSRR miss to get there.
 - **Item 6 (Statistical claims carry Monte Carlo evidence) — cited unpinned:
-  `sim/closed-loop-vref-mc/records/20261121-195500-b03b10b7-yield-report.json`**:
-  a `klt yield` JSON report minted (producer `klayout-tools[yield]==0.9.2`,
-  graded under the CI pin `0.8.0` — both versions re-pinned in #635) from the
-  **committed N=1200 campaign** `20261121-194338-b03b10b7-draws.csv` (the
-  #635 follow-up: 6 points x 1,200 draws, 7,200/7,200 PASS on the batch
-  fleet, 72 job ids in the run record's `environment.remote`; its first 300
-  draw indices reproduce the 2026-11-04 N=300 record draw-for-draw at
-  recorded precision — 1,797/1,800 `vref` byte-identical, 3 draws differing
-  by 1 in the last digit, 0 status mismatches) via `klt yield-csv` (same CSV
-  sha256 in the sample set's `derivation` block). Five measurements (the
-  mismatch points `nominal`, `bcs_n40`, `bcs_125`, `wcs_n40`, `wcs_125`,
-  N=1,200 each, seed rule `20260909 + draw_index` readable from the draws'
-  own seed column; the zero-spread `negctrl` rows are excluded — 1,200
-  draws, one distinct `vref`) carry the ±16 % bounds 0.882–1.218 V,
-  `target_sigma: 3`, `min_converged_samples: 1200`,
-  `spec_row: output-reference-untrimmed`; `spec_rows["6"]` declares that
-  row covered and the trimmed ±0.5 % line as a **gap** (#303, PR #435
-  pending — re-campaign and re-mint when it lands).
-  **What the citation does and does not prove.** It proves the statistical
-  machinery ran on real seeded draws and that the ratified 3σ claim, in the
-  form `klt yield` grades it (sigma-to-spec lower bound at two-sided 95 %
-  confidence), now **holds at every point**: lower bounds 3.5307 /
-  3.7195 / **3.0782** / 3.7613 / **3.2389** (nominal / bcs_n40 / bcs_125 /
-  wcs_n40 / wcs_125) against point estimates 3.6889 / 3.8849 / 3.2189 /
-  3.9284 / 3.3857 — the N=300 mint's hot-corner misses (2.8845 / 2.8632)
-  were confidence-bound width, not observed spread, exactly what #635's
-  1/√N sizing projected. Every sample-size verdict is `sufficient`
-  (±1-point half-width), all 6,000 requested mismatch draws converged, and
-  6 of 6,000 draws fall outside the bounds (empirical yield 0.99917 at
-  four points, 0.99833 at `wcs_125`, each with its Clopper-Pearson
-  interval). It does **not** settle item 6: the trimmed ±0.5 % line stays
-  a declared gap, so the item grades `unmet`/`partial_coverage` with the
-  untrimmed row `met` — reported as graded. The **negative control is not
-  declared** (`not_declared`): the report carries klt's own null + warning
-  because `klt yield-csv` 0.9.2 cannot attach a control (klayout-tools#6974,
-  re-checked at re-mint: still no released CSV-control producer); the
-  campaign's zero-spread `negctrl` point stays the harness's own
-  determinism check, not klt's negative control. The citation carries no
+  `sim/closed-loop-vref-mc/records/20261224-210638-ba3631ae-yield-report.json`**:
+  a `klt yield` report (producer `klayout-tools[yield]==0.9.2`) from the N=1200
+  campaign `20261224-210624-ba3631ae` on the resized amplifier. It reads
+  `insufficient_evidence`: 6 of 7,200 draws timed out at 300 s, so `bcs_125`
+  (1195) and `wcs_125` (1199) are short of `min_converged_samples: 1200`.
+  Item 6 grades `unmet` / `undersized_sample`. The trimmed ±0.5 % line is also
+  a declared gap, last measured on the pre-resize amplifier. The negative
+  control is not declared (klayout-tools#6974).
+  The citation carries no
   `content_hash` pin because `klt yield` envelopes record no
   `provenance.input` block (upstream JSON contract, like `klt lvs`); its
   freshness is three separate checks, none of which hashes the sample
@@ -235,7 +183,7 @@ The binding used here:
   `sim/*/records/`) protects the committed N=1,200 samples document and
   report once they are on `main`; (3) regenerating the samples and report
   (`klt yield-csv`, `klt yield`) from the committed
-  `20261121-194338-b03b10b7-draws.csv` and comparing byte for byte
+  `20261224-210624-ba3631ae-draws.csv` and comparing byte for byte
   verifies their contents against the source CSV and limits. An edit to
   the samples or report that leaves the grade unchanged is **not** caught
   by (1) — it was measured under the pinned grader: perturbing a sample
@@ -274,45 +222,30 @@ The binding used here:
   `vss` (needs klayout-tools#2354). That residue is *not* resolved by #240's
   closure; either reopen that work or fix it when the port is next touched.
 
-- **Item 8 (Characterization report) — cited: `measurements/2026-11-27-characterization-report/envelope.json`**
+- **Item 8 (Characterization report) — cited: `measurements/2026-12-25-characterization-report/envelope.json`**
   (#300; `generic` envelope, `t1_item: 8`, `provenance.input.path` =
   `README.md` beside it, pinned to that report's sha256). The report is
-  [`measurements/2026-11-27-characterization-report/README.md`](../measurements/2026-11-27-characterization-report/README.md),
-  stamped at audited commit `a1a3a3ef`. It uses the N=1,200 untrimmed
-  campaign (#635) and the four limit-graded corner grids (#629), with
-  one entry per row of
-  the `README.md` target-spec table (the Output-reference row as its
-  nominal, untrimmed and trimmed lines), each with bound, verdict, binding
-  corner, whether the verdict is statistical, the newest committed `sim/`
-  record behind it, and a current-or-stale mark; every quoted number is
-  re-derived from its CSV by the report's `spotcheck.py`.
+  [`measurements/2026-12-25-characterization-report/README.md`](../measurements/2026-12-25-characterization-report/README.md),
+  stamped at audited commit `43b14a2d`, after the #303 amplifier resize. It
+  uses the five re-run records of #957 and marks every other bench stale.
   **What an item 8 `met` means here — and what it does not.** It means the
   report exists, is current at the stamped commit and cites its evidence. It
-  is **not** a statement that every spec row passes: the report itself
-  records the trimmed ±0.5% line as measured unmet (3σ ≈ 2.4%), the PSRR
-  row as not met on current evidence — and, since #629, machine-graded: the
-  schematic grid's own report reads 44/45 PASS, its bcs/125 °C/3.63 V
-  corner at 59.685 dB below the > 60 dB bound (design issue #631), while
-  the post-layout grid that cleared it by 0.0013 dB predates the current
-  extraction — and six stale records: two pre-trim-DUT PEX records waived
-  under #275 in `sim/evidence-freshness-waivers.json`, three post-layout
-  benches disclosed against the pre-#557 extraction (the PSRR-PEX and
-  Zout-PEX grids, the startup trip-point sweep), and the pre-trim
-  solver-aids A/B record, disclosed as run on the pre-trim core (2
-  corners). Whether the block conforms to its spec is item 5's question,
-  and item 5 stays unmet.
+  is **not** a statement that every spec row passes: PSRR @ DC fails at 8 of
+  45 points (worst 52.65 dB), the untrimmed yield is
+  `insufficient_evidence`, and the box-method TC, trim and trimmed ±0.5% rows
+  have no evidence on the resized amplifier. Items 5 and 6 are unmet.
   **The pin binds the report, not the envelope**: the grader re-hashes the
   report file, so editing the report without regenerating the envelope and
   this manifest's pin fails `check_signoff_manifest.py` (the exact-bytes
   freshness is tested, not assumed). The pin alone would not notice the
   report's *dependencies* moving while its bytes stay put, so since #315 the
   report also carries a machine-readable dependency inventory,
-  [`dependencies.json`](../measurements/2026-11-27-characterization-report/dependencies.json),
+  [`dependencies.json`](../measurements/2026-12-25-characterization-report/dependencies.json),
   checked by `.github/scripts/check_report_dependencies.py` (see "Item-8
   dependency drift" below): a change to an audited DUT netlist, a spec-table
   bound, a quoted decision-record status, or a newer record in a summarized
-  experiment now fails CI even though the pin still matches (#303 is the
-  change expected to trigger it). The nine earlier reports
+  experiment now fails CI even though the pin still matches. The ten earlier
+  reports
   (`2026-09-characterization-report/`, `2026-10-characterization-report/`,
   `2026-11-characterization-report/`, `2026-11-04-characterization-report/`,
   `2026-11-13-characterization-report/`,
@@ -320,7 +253,8 @@ The binding used here:
   `2026-11-18-characterization-report/`,
   `2026-11-18-klu-retime-characterization-report/`,
   `2026-11-22-item5-limits-characterization-report/`,
-  `2026-11-23-characterization-report/`)
+  `2026-11-23-characterization-report/`,
+  `2026-11-27-characterization-report/`)
   are superseded and kept as history; none is required to track newer
   inputs. The list is self-maintaining by rule — every
   `measurements/*characterization-report/` directory except the one

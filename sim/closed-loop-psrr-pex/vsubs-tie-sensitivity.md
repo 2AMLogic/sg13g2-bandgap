@@ -20,13 +20,27 @@ net carries, and the net every extracted device bulk terminal lands on
 (`layout/bandgap_top/pex_extract_report.json`). So `vsubs` is shorted to `vss`
 through a 0 V source (a DC and AC short that injects nothing).
 
-**How this was measured.** `tools/vsubs_tie_sensitivity.sh` re-runs committed
-per-point netlist snapshots both ways — as committed, and with that single
-line swapped back to the 1 TΩ form — and summarises each AC curve with the
-same `sim/closed-loop-psrr/tools/psrr_summary.awk` the sweep itself uses. It
-writes nothing into the append-only evidence tree; reproduce with:
+**How this was measured.** Committed per-point netlist snapshots were re-run
+both ways — as committed, and with that single line swapped back to the 1 TΩ
+form — and each AC curve was summarised with the same
+`sim/closed-loop-psrr/tools/psrr_summary.awk` the sweep used at the time.
+Nothing was written into the append-only evidence tree.
+
+The script that did this, `tools/vsubs_tie_sensitivity.sh`, and the summariser
+it calls, `sim/lib/db_summary_common.awk` (successor to `psrr_summary.awk`),
+were retired in #961. It only handles the netlist form of records that predate
+the `klt sim` harness. Both files are recoverable from commit
+`aa45c9988f9710cf778fc84a128e1ef1d0a7fa68`; with ngspice and the OSDI models
+(`sim/tools/build-osdi.sh`) available, run it from a checkout of that commit,
+naming the record. That record's snapshots carry the absolute PDK path of the
+host that generated them (`/Users/rwalters/share/pdk`), so on any other host
+repoint it in the scratch checkout first:
 
 ```bash
+git worktree add --detach ../vsubs-tie-repro aa45c9988f9710cf778fc84a128e1ef1d0a7fa68
+cd ../vsubs-tie-repro
+sed -i.bak "s|/Users/rwalters/share/pdk|${PDK_ROOT:?}|g" \
+  sim/closed-loop-psrr-pex/netlist-snapshots/20260905-233826-f6f3efc/*.spice
 sim/closed-loop-psrr-pex/tools/vsubs_tie_sensitivity.sh 20260905-233826-f6f3efc
 ```
 

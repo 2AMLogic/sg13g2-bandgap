@@ -51,7 +51,7 @@ def repoint_staged_include(text: str, body: Path | str) -> str:
     nowhere on the submitting host. Both spellings klt has written are
     handled: double-quoted, and bare. Only the include target is substituted
     -- where the deck lands, its PDK paths and everything else stay the
-    caller's. Shared with `probe/run_probe.sh` (issue #844).
+    caller's.
     """
     def replace_target(match: re.Match[str]) -> str:
         directive, target = match.groups()

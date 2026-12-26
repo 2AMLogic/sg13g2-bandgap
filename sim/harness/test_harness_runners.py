@@ -26,6 +26,7 @@ import fixup_batch_report as fbr
 import klt_corner_bundle as bundle
 import submission_identity as si
 import trim_mc_klt as tm
+from seed_deck import fill_deck
 from test_trim_mc_klt import TEMPLATE as TRIM_TEMPLATE
 from test_trim_mc_klt import bash_request_glob, write_seed_csv
 from _test_support import TempDirCase
@@ -258,16 +259,114 @@ class ResumeIdentityTests(TempDirCase):
 
 
 class PexSanityRequestTests(TempDirCase):
+    """The local sanity path's two renders -- body, then request -- through the
+    real pex_runner.sh and a mock klt (issues #830 and #944): the shared
+    renderer's bytes, and an unfilled token stopping before the engine."""
+
+    #: The body stand-in: pex_instantiate_body with BODY_TEMPLATE and the
+    #: KEY=VALUE arguments, then the request -- every --sanity arm's order.
+    BODY_STANDIN = """\
+set -euo pipefail
+EXP=bench
+STEM=bench
+source "$1" --sanity
+shift
+BODY_TEMPLATE="${TEMPLATE}"
+pex_instantiate_body "${OSDI_DIR}" "${WORK}/pex_body.inc" "$@" > "${WORK}/body.spice" || exit $?
+pex_sanity_local || exit $?
+"""
+
+    #: The family stand-in: each --sanity arm's own call into
+    #: pex_instantiate_body, exactly as the runners make it -- the AC, Vref
+    #: and supply family runners' shared mains over a fixture PEX include,
+    #: the core bench's native-supply call, and the schematic benches'
+    #: pex_schematic_dut_setup width render ahead of it. The enricher is a
+    #: stub and the anchor gate a no-op: neither is under test here.
+    FAMILY_STANDIN = """\
+set -euo pipefail
+EXP=bench
+STEM=bench
+source "$1" --sanity
+BODY_TEMPLATE="${TEMPLATE}"
+case "${FAMILY}" in
+  ac)
+    source "${HARNESS_DIR}/pex_ac_runner.sh"
+    KIND=fixture
+    check_anchors() { :; }
+    _ac_main "${WORK}/pex_body.inc" pex_record_mint
+    ;;
+  ac-schematic)
+    pex_schematic_dut_setup --dut-template "${TEMPLATE}"
+    source "${HARNESS_DIR}/pex_ac_runner.sh"
+    KIND=fixture
+    check_anchors() { :; }
+    _ac_main unused schematic_record_mint MSENSE_W="${MSENSE_W}"
+    ;;
+  vref)
+    source "${HARNESS_DIR}/pex_vref_runner.sh"
+    check_anchors() { :; }
+    _vref_main "${WORK}/pex_body.inc" pex_record_mint
+    ;;
+  vref-schematic)
+    pex_schematic_dut_setup --dut-template "${TEMPLATE}"
+    source "${HARNESS_DIR}/pex_vref_runner.sh"
+    check_anchors() { :; }
+    _vref_main unused schematic_record_mint MSENSE_W="${MSENSE_W}"
+    ;;
+  supply)
+    pex_schematic_dut_setup --dut-template "${TEMPLATE}"
+    source "${HARNESS_DIR}/supply_bench_runner.sh"
+    check_anchors() { :; }
+    supply_bench_main
+    ;;
+  core)
+    pex_instantiate_body "${OSDI_DIR}" "${WORK}/pex_body.inc" > "${WORK}/body.spice" || exit $?
+    pex_sanity_local '{"supply_v": {"Vvdd": [3.30]}}' || exit $?
+    ;;
+esac
+"""
+
+    #: The fixture's body template: every token a --sanity arm fills.
+    BODY = ("* bench body\n"
+            "pre_osdi @@OSDI_DIR@@/psp103.osdi\n"
+            ".include @@PEX_BODY@@\n"
+            "Vvdd vdd 0 DC @@VDD@@ AC 1 0\n"
+            "XMSENSE det sns1 vss vss sg13_hv_nmos w=@@MSENSE_W@@ l=0.5u\n"
+            ".options @@OPTS@@\n")
+
+    #: family -> the committed body templates its --sanity renders: the nine
+    #: distinct templates of the ten PEX/schematic runners (the PEX box-TC
+    #: runner shares the endpoint PEX template) plus the PSRR proposal variant
+    FAMILY_TEMPLATES = {
+        "ac": ("closed-loop-psrr-pex/testbench/closed_loop_psrr_pex.body.spice.tmpl",
+               "closed-loop-zout-pex/testbench/closed_loop_zout_pex.body.spice.tmpl"),
+        "ac-schematic": ("closed-loop-psrr/testbench/closed_loop_psrr.body.spice.tmpl",
+                         "closed-loop-psrr/variants/p12-w2.body.spice.tmpl"),
+        "vref": ("closed-loop-vref-pvt-pex/testbench/closed_loop_vref_pvt_pex.body.spice.tmpl",),
+        "vref-schematic": (
+            "closed-loop-vref-pvt/testbench/closed_loop_vref_pvt.body.spice.tmpl",
+            "closed-loop-vref-pvt-boxtc/testbench/closed_loop_vref_pvt_boxtc.body.spice.tmpl"),
+        "supply": ("closed-loop-iq/testbench/closed_loop_iq.body.spice.tmpl",
+                   "closed-loop-startup/testbench/closed_loop_startup.body.spice.tmpl"),
+        "core": ("core-open-loop-bias-pex/testbench/core_open_loop_bias_pex.body.spice.tmpl",),
+    }
+
+    #: the families whose DUT rides the width-rendered template, body ref "unused"
+    SCHEMATIC = ("ac-schematic", "vref-schematic", "supply")
+
     def setUp(self) -> None:
         super().setUp()
         self.work = self.tmp / "work"
         self.write("work/body.spice", "* sanity body\n")
         self.write("harness/klt_corner_bundle.py",
                    "import pathlib, sys\npathlib.Path(sys.argv[2]).touch()\n")
-        for name in ("pex_merge_call.sh", "submission_identity.sh", "seed_deck.py"):
+        self.write("harness/enrich_ac_report.py", "import sys\nsys.exit(0)\n")
+        self.write("lib/msense_width.sh", 'read_msense_width() { MSENSE_W="10u"; }\n')
+        for name in ("pex_merge_call.sh", "submission_identity.sh", "seed_deck.py",
+                     "pex_ac_runner.sh", "pex_vref_runner.sh", "supply_bench_runner.sh"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
         self.write("env.sh", "PDK=fixture\n")
-        self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "")
+        self.osdi = self.write("fixture/libs.tech/ngspice/osdi/psp103.osdi", "").parent
         self.klt = self.write("klt", MOCK_KLT)
         self.klt.chmod(0o755)
         self.runner = self.write("bench/run.sh", """\
@@ -277,18 +376,32 @@ STEM=bench
 source "$1" --sanity
 pex_sanity_local "$2" || exit $?
 """)
+        self.body_runner = self.write("bench/body.sh", self.BODY_STANDIN)
+        self.family_runner = self.write("bench/family.sh", self.FAMILY_STANDIN)
         self.template = self.write("bench/testbench/bench.request.json.tmpl", json.dumps({
             "netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"},
             "corners": {"process": ["typ", "fs"], "temperature_c": [-40, 125]},
         }))
+        self.body_template = self.write("bench/testbench/bench.body.spice.tmpl", self.BODY)
         self.count = self.tmp / "submissions"
 
-    def run_sanity(self, extra: dict) -> subprocess.CompletedProcess:
+    def run_bench(self, runner: Path, *args: str, **env: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["bash", str(self.runner), str(HARNESS / "pex_runner.sh"), json.dumps(extra)],
+            ["bash", str(runner), str(HARNESS / "pex_runner.sh"), *args],
             env={"PATH": os.environ["PATH"], "HOME": str(self.tmp), "PDK_ROOT": str(self.tmp),
                  "KLT_SIM_KLT": str(self.klt), "KLT_SIM_WORK": str(self.work),
-                 "MOCK_COUNT": str(self.count)}, capture_output=True, text=True)
+                 "MOCK_COUNT": str(self.count), **env}, capture_output=True, text=True)
+
+    def run_sanity(self, extra: dict) -> subprocess.CompletedProcess:
+        return self.run_bench(self.runner, json.dumps(extra))
+
+    def run_body(self, *kv: str, **env: str) -> subprocess.CompletedProcess:
+        return self.run_bench(self.body_runner, *kv, TEMPLATE=str(self.body_template), **env)
+
+    def expected_body(self, template: Path, body_ref: str, kv: dict[str, str]) -> bytes:
+        return fill_deck(template.read_text(), {
+            "@@OSDI_DIR@@": str(self.osdi), "@@PEX_BODY@@": body_ref,
+            **{f"@@{key}@@": value for key, value in kv.items()}}, "body").encode()
 
     def test_valid_request_bytes(self):
         supply = {"Vvdd": [3.3]}
@@ -320,6 +433,76 @@ pex_sanity_local "$2" || exit $?
     def test_unknown_token_in_overridden_temperature_stops_dispatch(self):
         self.assert_refused({"temperature_c": ["@@EXTRA_TYPO@@"]}, "@@EXTRA_TYPO@@")
 
+    def test_body_bytes_are_the_shared_renderers_and_reach_the_request(self):
+        run = self.run_body("VDD=3.30", "MSENSE_W=10u", "OPTS=reltol=5e-3")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual((self.work / "body.spice").read_bytes(), (
+            "* bench body\n"
+            f"pre_osdi {self.osdi}/psp103.osdi\n"
+            f".include {self.work}/pex_body.inc\n"
+            "Vvdd vdd 0 DC 3.30 AC 1 0\n"
+            "XMSENSE det sns1 vss vss sg13_hv_nmos w=10u l=0.5u\n"
+            ".options reltol=5e-3\n").encode())
+        self.assertEqual((self.work / "body.spice").read_bytes(), self.expected_body(
+            self.body_template, f"{self.work}/pex_body.inc",
+            {"VDD": "3.30", "MSENSE_W": "10u", "OPTS": "reltol=5e-3"}))
+        request = json.loads((self.work / "request.json").read_text())
+        self.assertEqual(request["netlist"], str(self.work / "body.spice"))
+        self.assertEqual(self.count.read_text().splitlines(), ["request.json"])
+
+    def test_body_substitution_is_literal(self):
+        osdi = self.write("a&b/osdi/psp103.osdi", "").parent
+        run = self.run_body("VDD=3.30", "MSENSE_W=10u", "OPTS=reltol=5e-3",
+                            SG13G2_OSDI_DIR=str(osdi))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        body = (self.work / "body.spice").read_text()
+        self.assertIn(f"pre_osdi {osdi}/psp103.osdi\n", body)
+        self.assertNotIn("@@", body)
+        self.assertEqual(self.count.read_text().splitlines(), ["request.json"])
+
+    def test_body_typo_is_named_before_klt(self):
+        committed = (SIM_DIR / "closed-loop-vref-pvt-pex" / "testbench"
+                     / "closed_loop_vref_pvt_pex.body.spice.tmpl")
+        typo = self.write("typo.body.spice.tmpl",
+                          committed.read_text().replace("@@VDD@@", "@@VDD_TYPO@@"))
+        run = self.run_bench(self.family_runner, FAMILY="vref", TEMPLATE=str(typo))
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertIn("@@VDD_TYPO@@", run.stderr)
+        self.assertEqual((self.work / "body.spice").read_bytes(), b"")
+        self.assertFalse((self.work / "request.json").exists())
+        self.assertFalse(self.count.exists())
+
+    def test_every_family_argument_map_fills_its_committed_template(self):
+        seeds = dict(zip(("FB_SEED", "SNS1_SEED", "SNS2_SEED", "VREF_SEED"), seed_values("5")))
+        width = {"MSENSE_W": "10u"}
+        kv_of = {"ac": {"VDD": "3.30", **seeds},
+                 "ac-schematic": {"VDD": "3.30", **seeds, **width},
+                 "vref": {"VDD": "3.30"},
+                 "vref-schematic": {"VDD": "3.30", **width},
+                 "supply": {"VDD": "3.30", **width},
+                 "core": {}}
+        self.write("closed-loop-startup/records/20261118-082945-3e600d97.csv",
+                   seed_csv(SEED_HEADER_SANS_MSENSE, seed_rows("5")))
+        for family, templates in self.FAMILY_TEMPLATES.items():
+            schematic = family in self.SCHEMATIC
+            for i, rel in enumerate(templates):
+                with self.subTest(family=family, template=rel):
+                    work = self.tmp / "work" / f"{family}-{i}"
+                    work.mkdir(parents=True)
+                    count = self.tmp / f"count-{family}-{i}"
+                    run = self.run_bench(self.family_runner, FAMILY=family,
+                                         TEMPLATE=str(SIM_DIR / rel),
+                                         KLT_SIM_WORK=str(work), MOCK_COUNT=str(count))
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    source = work / "body.spice.tmpl" if schematic else SIM_DIR / rel
+                    if schematic:
+                        self.assertNotIn("@@MSENSE_W@@", source.read_text())
+                        self.assertIn("@@VDD@@", source.read_text())
+                    body_ref = "unused" if schematic else f"{work}/pex_body.inc"
+                    self.assertEqual((work / "body.spice").read_bytes(),
+                                     self.expected_body(source, body_ref, kv_of[family]))
+                    self.assertEqual(count.read_text().splitlines(), ["request.json"])
+
 
 # --------------------------------------------------------------------------
 # PWL-ramp PEX runners' merge call (issue #331): the real shell helper both
@@ -341,6 +524,16 @@ def supply_vid(vdd: str) -> str:
     own f"{vdd:.2f}" rule, carried to every shell stage through manifest.tsv
     (#924)."""
     return f"{float(vdd):.2f}".replace(".", "p")
+
+
+def display_names(vdds) -> list[str]:
+    """What a PEX --batch calls each request in its messages, in dispatch
+    order: the manifest row's process, plus its physical supply for a
+    per-supply request (VDDS set) -- and no description of the request's
+    size, which is the request's to state (#951)."""
+    if vdds is None:
+        return list(LABELS)
+    return [f"{label}/{float(vdd)}V" for label in LABELS for vdd in vdds]
 
 
 class PexMergeCallTests(TempDirCase):
@@ -675,11 +868,13 @@ class PexShardNamingTests(TempDirCase):
                      "gen_pex_batch_requests.py", "klt_corner_bundle.py", "seed_deck.py"):
             (self.tmp / "harness" / name).symlink_to(HARNESS / name)
 
-    def bench(self, vdds=None, in_flight: int | None = None) -> Path:
+    def bench(self, vdds=None, in_flight: int | None = None, *,
+              templates: tuple[Path, Path] | None = None) -> Path:
         """A PEX runner carrying only the driver's own config -- VDDS as
         spelled (None: the supply swept natively), the concurrent-set opt-in
         -- over templates for that layout, with the two fleet-content stages
-        recorded instead of run."""
+        recorded instead of run. TEMPLATES (request, body) stands a committed
+        experiment's own pair in for the synthetic one."""
         corners = {"process": list(LABELS), "temperature_c": [-40, 27, 125]}
         body = "* bench body\n.include @@PEX_BODY@@\n"
         if vdds is None:
@@ -687,8 +882,11 @@ class PexShardNamingTests(TempDirCase):
             body += "Vdd vdd 0 3.30\n"
         else:
             body += "Vdd vdd 0 @@VDD@@\n"
-        self.write("bench/testbench/bench.request.json.tmpl", json.dumps(
-            {"netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"}, "corners": corners}))
+        request = json.dumps(
+            {"netlist": "@@BODY@@", "models": {"lib": "@@CORNER_BUNDLE@@"}, "corners": corners})
+        if templates is not None:
+            request, body = (path.read_text() for path in templates)
+        self.write("bench/testbench/bench.request.json.tmpl", request)
         self.write("bench/testbench/bench.body.spice.tmpl", body)
         lines = ["#!/usr/bin/env bash", "set -euo pipefail",
                  "enable -n mapfile 2>/dev/null || :", "EXP=bench", "STEM=bench"]
@@ -848,6 +1046,86 @@ class PexShardNamingTests(TempDirCase):
             with self.subTest(dispatch=name):
                 work = self.batch(self.bench(None, in_flight), name, klt)
                 self.assert_filed_under(work, None, "3.3")
+
+    def test_messages_name_each_request_by_process_and_physical_supply(self) -> None:
+        # Issue #951: the sequential path appended its own description of the
+        # request ("(3 points, one fleet job)") to the name, which no request
+        # is bound to match. Both dispatch modes say the manifest row's
+        # process, plus its physical supply for a per-supply request, and
+        # nothing else: when dispatching, when a resume skips the shard, and
+        # when a submission goes wrong.
+        for layout, vdds in (("native", None), ("supply", ("2.97",))):
+            names = display_names(vdds)
+            for mode, in_flight, klt in (("seq", None, MOCK_KLT), ("set", 2, MOCK_KLT_SET)):
+                with self.subTest(layout=layout, dispatch=mode):
+                    runner = self.bench(vdds, in_flight=in_flight)
+                    run, work = self.run_batch(runner, f"{mode}-{layout}", klt)
+                    self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                    out = run.stdout.splitlines()
+                    if in_flight is None:
+                        self.assertEqual(
+                            [ln for ln in out if ln.startswith("run_klt_sim.sh: dispatching")],
+                            [f"run_klt_sim.sh: dispatching {name}" for name in names])
+                    else:
+                        self.assertEqual([ln for ln in out if ln.startswith("  - ")],
+                                         [f"  - {name}" for name in names])
+                    resumed, _ = self.run_batch(runner, f"{mode}-{layout}-resume", klt, work=work)
+                    self.assertEqual(resumed.returncode, 0, resumed.stdout + resumed.stderr)
+                    self.assertEqual(
+                        [ln for ln in resumed.stdout.splitlines() if ln.endswith(", skipping")],
+                        [f"run_klt_sim.sh: {name} already complete (identity verified), skipping"
+                         for name in names])
+            # A sequential submission that exits non-zero after writing its
+            # report, and a set member that wrote none.
+            with self.subTest(layout=layout, error="graded non-pass"):
+                run, _ = self.run_batch(self.bench(vdds), f"nonpass-{layout}", MOCK_KLT + "exit 1\n")
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertEqual(
+                    [ln for ln in run.stdout.splitlines() if "graded non-pass" in ln],
+                    [f"run_klt_sim.sh: {name} graded non-pass -- recorded, continuing"
+                     for name in names])
+            with self.subTest(layout=layout, error="no member report"):
+                stem = "request-wcs" if vdds is None else f"request-wcs-{supply_vid(vdds[0])}"
+                run, _ = self.run_batch(self.bench(vdds, in_flight=2), f"skipped-{layout}",
+                                        MOCK_KLT_SET, extra_env={"MOCK_SKIP": stem})
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(
+                    [ln.split(": the set returned no report")[0]
+                     for ln in run.stderr.splitlines() if "the set returned no report" in ln],
+                    [f"run_klt_sim.sh: {names[LABELS.index('wcs')]}"])
+
+    def test_boxtc_grid_is_named_without_a_fixed_count(self) -> None:
+        # Issue #951 reproduction: the committed box-TC request -- eight
+        # temperatures, `remote.hosts: 2` -- over the Vref body it shares and
+        # the supplies its runner declares. The sequential log said "typ/2.97V
+        # (3 points, one fleet job)" for a request of eight points in two
+        # fleet jobs; it names the request and leaves the size to the request.
+        exp = SIM_DIR / "closed-loop-vref-pvt-pex-boxtc"
+        declared = re.search(r"^VDDS=\((.+)\)$", (exp / "run_klt_sim.sh").read_text(), re.M)
+        self.assertIsNotNone(declared)
+        vdds = tuple(declared.group(1).split())
+        runner = self.bench(vdds, templates=(
+            exp / "testbench" / "closed_loop_vref_pvt_pex_boxtc.request.json.tmpl",
+            SIM_DIR / "closed-loop-vref-pvt-pex" / "testbench"
+            / "closed_loop_vref_pvt_pex.body.spice.tmpl",
+        ))
+        run, work = self.run_batch(runner, "boxtc")
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        announced = [ln for ln in run.stdout.splitlines()
+                     if ln.startswith("run_klt_sim.sh: dispatching")]
+        self.assertEqual(announced[0], "run_klt_sim.sh: dispatching typ/2.97V")
+        self.assertEqual(announced,
+                         [f"run_klt_sim.sh: dispatching {name}" for name in display_names(vdds)])
+        # The grid the log no longer describes is unchanged: 15 requests of
+        # eight temperatures, each split across two hosts -- 120 points.
+        requests = [json.loads(p.read_text()) for p in sorted(work.glob("request-*.json"))]
+        self.assertEqual(len(requests), 15)
+        self.assertEqual({r["remote"]["hosts"] for r in requests}, {2})
+        self.assertEqual({len(r["corners"]["temperature_c"]) for r in requests}, {8})
+        self.assertEqual(
+            sum(len(r["corners"]["process"]) * len(r["corners"]["temperature_c"])
+                for r in requests),
+            120)
 
     def test_reused_work_dir_ignores_stale_shard_files(self) -> None:
         # Re-running with a different supply grid in a reused work dir leaves

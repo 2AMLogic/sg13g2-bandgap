@@ -88,12 +88,23 @@ klt_sim_work_dir "${MODE}" || exit $?
 CORNER_LABELS=(typ bcs wcs sf fs)
 
 # pex_instantiate_body OSDI_DIR PEX_BODY_REF [KEY=VALUE ...]
-# The body template with @@OSDI_DIR@@, @@PEX_BODY@@ and each @@KEY@@ filled.
+# The body template with @@OSDI_DIR@@, @@PEX_BODY@@ and each @@KEY@@ (split at
+# the first =) filled, through the shared renderer the batch bodies use
+# (sim/harness/seed_deck.py fill_deck, issue #944): literal replacement, and
+# an unfilled @@TOKEN@@ refuses the body before any engine sees it.
 pex_instantiate_body() {
-  local args=(-e "s|@@OSDI_DIR@@|${1}|g" -e "s|@@PEX_BODY@@|${2}|g") kv
-  shift 2
-  for kv in "$@"; do args+=(-e "s|@@${kv%%=*}@@|${kv#*=}|g"); done
-  sed "${args[@]}" "${BODY_TEMPLATE}"
+  python3 - "${HARNESS_DIR}" "${BODY_TEMPLATE}" "$@" <<'PY' || return $?
+import pathlib, sys
+harness, tmpl, osdi, body_ref, *kv = sys.argv[1:]
+sys.path.insert(0, harness)
+from seed_deck import fill_deck
+
+mapping = {"@@OSDI_DIR@@": osdi, "@@PEX_BODY@@": body_ref}
+for pair in kv:
+    key, _, value = pair.partition("=")
+    mapping[f"@@{key}@@"] = value
+sys.stdout.write(fill_deck(pathlib.Path(tmpl).read_text(), mapping, "body"))
+PY
 }
 
 # pex_sanity_local [CORNERS_JSON]  (needs body.spice in WORK)
@@ -171,21 +182,15 @@ pex_batch_dispatch() {
       echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
       return 1
     fi
-    if [[ "${vdd}" == "-" ]]; then
-      if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-        si_set_add "request-${stem}.json" "report-${stem}.json" "${label}"
-      else
-        si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" \
-          "${label} (one fleet job)"
-      fi
+    # What both paths call the request: its process, plus its physical supply
+    # for a per-supply variant. Its points and fleet jobs are the request's
+    # own (corners, remote.hosts) and are not restated here (#951).
+    desc="${label}"
+    [[ "${vdd}" == "-" ]] || desc="${label}/${vdd}V"
+    if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
+      si_set_add "request-${stem}.json" "report-${stem}.json" "${desc}"
     else
-      desc="${label}/${vdd}V"
-      if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-        si_set_add "request-${stem}.json" "report-${stem}.json" "${desc}"
-      else
-        si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" \
-          "${desc} (3 points, one fleet job)"
-      fi
+      si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" "${desc}"
     fi
   done 3< "${manifest}"
   if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then

@@ -559,7 +559,7 @@ class FixupTests(TempDirCase):
 
 
 class RepointStagedIncludeTests(unittest.TestCase):
-    """The staged-include rewrite `fixup` and `probe/run_probe.sh` share (#844)."""
+    """The staged-include rewrite `fixup` applies (#844)."""
 
     def test_both_spellings_repointed_at_the_body(self) -> None:
         deck = ('.include "/var/tmp/eda-job-42/inputs/netlist.cir"\n'

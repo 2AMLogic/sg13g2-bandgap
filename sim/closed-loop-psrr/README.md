@@ -294,6 +294,34 @@ that agreement matters). Spot values at 1 kHz/100 kHz/1 MHz (
 `psrr_1khz_db`/`psrr_100khz_db`/`psrr_1mhz_db` columns) show the expected
 monotonic-ish rolloff from the DC value toward the crossover-band minimum.
 
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-193044-632df2cd.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the earlier record read `w=10u l=1u`). Same request, corners,
+limits and solve options; 15 fleet jobs through `run_klt_sim.sh --batch`.
+
+**37/45 PASS, 8 FAIL, 0 errored**, against the replaced record's 44/45
+(`records/20261122-182058-1d0308ad.md`). All 8 misses are `psrr_dc_lin`
+above the unchanged 1e-3 limit (60 dB) at 3.63 V:
+
+| corner | 27 °C / 3.63 V (dB, old / new) | 125 °C / 3.63 V (dB, old / new) |
+|---|---|---|
+| `typ` | 100.40 / **59.93** | 60.47 / **53.37** |
+| `bcs` | 87.80 / **59.04** | 59.68 / **52.65** (FAIL in both) |
+| `wcs` | 92.56 / 60.81 | 61.64 / **54.23** |
+| `sf`  | 86.94 / **59.70** | 60.04 / **53.20** |
+| `fs`  | 91.16 / 60.17 | 60.99 / **53.57** |
+
+At 2.97 V the resized amplifier reads 74.7-97.2 dB where the old one read
+60.8-62.2 dB; at 3.30 V it is mixed (`typ`/27 °C 70.78 vs 66.07,
+`typ`/125 °C 62.36 vs 77.19). The near-cancellation "A real feature at
+27°C/3.63V" describes is no longer where it was: those five points now sit
+at the limit. The sweep-wide minimum (`psrr_min_db`) moved from +9.0 to
++10.5 dB near 32-37 MHz to -10.5 to -5.3 dB near 12-14 MHz, and 1 MHz reads
+46.3-52.5 dB against 50.6-55.0 dB. `vref_op_v` moved +0.7 to +2.6 mV.
+Reported as graded; no limit, target or design value changed here.
+
 ## Running
 
 ```bash
@@ -314,8 +342,11 @@ PSRR_VARIANT=p12-w2 sim/closed-loop-psrr/run_klt_sim.sh --batch  # same bench on
 `run_klt_sim.sh` is the cold-start path (issue #415, on the harness described in
 `sim/harness/README.md`; it is the schematic twin of
 `../closed-loop-psrr-pex/run_klt_sim.sh`). `--sanity` is a single local corner
-and must land on the newest committed record's `psrr_dc_db` 66.0695 dB (±0.1 dB)
-and `vref_op_v` 1.047278 V (±2 mV); `--batch` runs that gate first, then submits
+and must land on the newest committed record's `psrr_dc_db` 70.7773 dB (±0.1 dB)
+and `vref_op_v` 1.048814 V (±2 mV) -- the typ/27C/3.30V row of
+`records/20261224-193044-632df2cd.csv`, re-stamped on the resized amplifier in
+#957 (through `records/20261122-182058-1d0308ad.csv` they were 66.0695 dB /
+1.047278 V; the tolerances are unchanged); `--batch` runs that gate first, then submits
 the grid as 15 requests (5 processes x 3 supplies, 3 temperatures each) and
 records the batch job ids in the report's `environment.remote`; a partial grid is
 refused by the shard merger and cannot be recorded. The DUT is the schematic,
@@ -373,6 +404,23 @@ fleet record it produced is
 (45/45 points, worst 60.9884 dB at `bcs`/125 °C/3.63 V) with `variant` in
 its Claim and Netlist-provenance fields. Applying it to `design/` is
 tracked in [#638](https://github.com/2AMLogic/sg13g2-bandgap/issues/638).
+
+## Sizing screen on the resized amplifier (issue #971)
+
+[`screen/`](screen/) is the screen that selects the amplifier change #638
+applies: 31 candidates at three binding corners, a 45-point grid for each
+finalist and for the as-built control, and the stepped-size and seeded
+mismatch checks the issue asks for — every deck a `klt sim` deck-list
+request on the batch fleet, rendered from this bench's own body with only
+the named amp cards rewritten and graded with this bench's own enricher.
+The as-built control reproduces `records/20261224-193044-632df2cd` at every
+printed digit, so the screen's grids are this bench's grid. Headline:
+`XMP3`/`XMP4` w 10 µm → 5 µm and `XMTAIL` w 10 µm → 20 µm both clear every
+graded point with about +6.6 dB to spare (worst `bcs`/125 °C/2.97 V);
+the recommendation is provisional until the mismatch check lands. The grids
+live under `screen/`, not `records/`: a proposal record there would become
+the experiment's newest and fail the D2 freshness check against
+`design/netlist/bandgap_amp.spice`. See [`screen/README.md`](screen/README.md).
 
 See `sim/README.md` for the append-only `records/`/`corners/`/
 `netlist-snapshots/` convention every experiment in this tree follows.

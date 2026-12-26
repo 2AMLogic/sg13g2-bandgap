@@ -20,8 +20,9 @@ f"{vdd:.2f}" at its call site). gen_pex_batch_requests deliberately keeps its
 own `seed_row` variant: it bakes the 125 C row with a 27 C fallback -- see its
 recorded fs/125 singular-matrix rationale. cmos5l_klt, gen_pex_batch_requests
 and trim_coverage_klt use `fill_deck` for both body and request templates.
-pex_runner.sh uses it for local sanity requests. These request renderers check
-for unresolved placeholders again after applying their request overrides.
+pex_runner.sh uses it for local sanity bodies and requests. These request
+renderers check for unresolved placeholders again after applying their
+request overrides.
 """
 from __future__ import annotations
 

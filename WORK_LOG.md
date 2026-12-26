@@ -13,6 +13,43 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-25
+
+- **PR #962**: sim: re-run the five T1 item 5/6 benches on the resized amplifier (issue #957)
+- **Issue #957** (closed): sim: re-run the five T1 item 5 and 6 benches on the resized amplifier for PR #948
+
+### 2026-12-24
+
+- **PR #958**: chore(loom): resync installed Loom to v0.20.176
+
+### 2026-12-23
+
+- **PR #945**: Bump Repo Skills 0.29.20 -> 0.29.29
+
+### 2026-12-22
+
+- **PR #953**: fix: drop hard-coded point and job counts from PEX dispatch messages
+- **Issue #951** (closed): Simplify PEX dispatch messages by dropping hard-coded point and job counts
+- **PR #950**: fix: render PEX local sanity bodies through the shared deck renderer
+- **PR #949**: chore(loom): resync installed Loom to v0.20.165
+- **PR #943**: chore(loom): resync installed Loom to v0.20.164
+- **Issue #944** (closed): Use the shared template renderer for PEX local sanity bodies
+
+### 2026-12-21
+
+- **PR #940**: docs: refresh the roadmap to 2026-12-21
+- **PR #939**: fix(layout): name CMOS5L top ports on Metal1.text for the PDK runset
+- **Issue #937** (closed): SG13CMOS5L bandgap_top: name the top ports on Metal1.text (8/25) beside Metal1.pin (8/2) so the PDK LVS runset's strict-port compare can match
+
+### 2026-12-20
+
+- **Issue #653** (closed): Re-run closed-loop-iq for a re-derivable item-5 citation and update the record spec's magnitude Claim (post-#648)
+
+### 2026-12-19
+
+- **PR #935**: chore(sim): remove five retired hand-transcribed PEX templates
+- **Issue #727** (closed): Remove the five retired hand-transcribed legacy PEX templates (1,427 LOC)
+
 ### 2026-12-16
 
 - **PR #930**: Bump Repo Skills 0.27.3 -> 0.29.20
@@ -532,34 +569,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #408** (closed): Bump klayout-tools pin 7ee09483b748 → 0.8.0
 - **PR #406**: docs: classify archived-pin mm_ok netlist delta in drift check
 - **Issue #405** (closed): SG13CMOS5L committed netlists drift from schematics at the dev PDK pin
-
-### 2026-10-25
-
-- **PR #400**: refactor(sim): remove uncalled helpers from enrich_ac_report
-- **Issue #399** (closed): Remove dead helpers _interp_log and _fmt_vdd from enrich_ac_report.py
-- **PR #398**: feat(sim): convert closed-loop-vref-pvt-boxtc to the klt sim fleet harness
-
-### 2026-10-24
-
-- **Issue #385** (closed): Remove dead riser 'bridge' machinery in sg13cmos5l-bandgap_top generate.py
-
-### 2026-10-23
-
-- **PR #393**: docs(sim): list all 18 experiments without run_klt_sim.sh as unconverted
-- **Issue #389** (closed): sim/README: list the 6 other manifest-less experiments with non-run_pvt_sweep runners
-- **PR #388**: ci(sim): fail manifest-less evidence records dated on/after DR-0015
-- **Issue #386** (closed): Follow-on from PR #382: convert legacy corners/-writing sim runners to the artifact store
-- **PR #391**: fix(sim): make PEX klt-sim record step work cold; add partial item-9 audit log
-- **Issue #310** (closed): signoff: execute the deferred cold-start testbench audit for T1 item 9
-- **PR #382**: feat(sim): store new klt-sim evidence in the artifact store, commit manifests
-
-### 2026-10-21
-
-- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
-- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
-- **PR #375**: docs: condense resolved-blocker history in layout/README.md
-- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
-- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
-- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
-- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
 

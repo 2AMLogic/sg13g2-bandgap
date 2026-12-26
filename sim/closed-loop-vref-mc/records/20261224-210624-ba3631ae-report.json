@@ -1,0 +1,422 @@
+{
+  "status": "fail",
+  "passed": 4,
+  "failed": 2,
+  "errored": 0,
+  "corner_count": 6,
+  "corners": [
+    {
+      "corner_id": "typ_mismatch/3.30V/27C",
+      "process": "typ_mismatch",
+      "temperature_c": 27,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "pass",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1200.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.0503
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.030835
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 8.8075
+        },
+        {
+          "name": "min_vref_v",
+          "value": 0.95223
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.162433
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 0.2617
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 0.1375
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/typ_mismatch_27c_3.30v.log",
+        "deck": "<work>/rep/typ_mismatch_27c_3.30v.spice"
+      }
+    },
+    {
+      "corner_id": "typ_negctrl/3.30V/27C",
+      "process": "typ_negctrl",
+      "temperature_c": 27,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "pass",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1200.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.048814
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.0
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 0.0
+        },
+        {
+          "name": "min_vref_v",
+          "value": 1.048814
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.048814
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 1.0
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 1.0
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/typ_negctrl_27c_3.30v.log",
+        "deck": "<work>/rep/typ_negctrl_27c_3.30v.spice"
+      }
+    },
+    {
+      "corner_id": "bcs_mismatch/3.30V/-40C",
+      "process": "bcs_mismatch",
+      "temperature_c": -40,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "pass",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1200.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.049064
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.026773
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 7.6563
+        },
+        {
+          "name": "min_vref_v",
+          "value": 0.962833
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.145905
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 0.2942
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 0.1442
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/bcs_mismatch_-40c_3.30v.log",
+        "deck": "<work>/rep/bcs_mismatch_-40c_3.30v.spice"
+      }
+    },
+    {
+      "corner_id": "bcs_mismatch/3.30V/125C",
+      "process": "bcs_mismatch",
+      "temperature_c": 125,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "fail",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1195.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.045097
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.037984
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 10.9035
+        },
+        {
+          "name": "min_vref_v",
+          "value": 0.928989
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.185361
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 0.2192
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 0.1105
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/bcs_mismatch_125c_3.30v.log",
+        "deck": "<work>/rep/bcs_mismatch_125c_3.30v.spice"
+      }
+    },
+    {
+      "corner_id": "wcs_mismatch/3.30V/-40C",
+      "process": "wcs_mismatch",
+      "temperature_c": -40,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "pass",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1200.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.051606
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.026406
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 7.533
+        },
+        {
+          "name": "min_vref_v",
+          "value": 0.965922
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.147056
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 0.295
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 0.145
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/wcs_mismatch_-40c_3.30v.log",
+        "deck": "<work>/rep/wcs_mismatch_-40c_3.30v.spice"
+      }
+    },
+    {
+      "corner_id": "wcs_mismatch/3.30V/125C",
+      "process": "wcs_mismatch",
+      "temperature_c": 125,
+      "supply_v": {
+        "Vvdd": 3.3
+      },
+      "status": "fail",
+      "measurements": [
+        {
+          "name": "n_draws",
+          "value": 1200.0
+        },
+        {
+          "name": "n_pass",
+          "value": 1199.0
+        },
+        {
+          "name": "mean_vref_v",
+          "value": 1.051089
+        },
+        {
+          "name": "sigma_vref_v",
+          "value": 0.037516
+        },
+        {
+          "name": "three_sigma_over_mean_pct",
+          "value": 10.7077
+        },
+        {
+          "name": "min_vref_v",
+          "value": 0.940608
+        },
+        {
+          "name": "max_vref_v",
+          "value": 1.18927
+        },
+        {
+          "name": "frac_within_1pct",
+          "value": 0.2235
+        },
+        {
+          "name": "frac_within_0p5pct",
+          "value": 0.1143
+        }
+      ],
+      "artifacts": {
+        "log": "<work>/rep/wcs_mismatch_125c_3.30v.log",
+        "deck": "<work>/rep/wcs_mismatch_125c_3.30v.spice"
+      }
+    }
+  ],
+  "environment": {
+    "engine_version": "47",
+    "remote": {
+      "job_ids": [
+        "klt-sim-4c7ad1434bfa",
+        "klt-sim-df96b7d7cfe8",
+        "klt-sim-cecef481e542",
+        "klt-sim-07a50d78a85f",
+        "klt-sim-7905e157c32e",
+        "klt-sim-9b35f97c839e",
+        "klt-sim-74bba970dbdc",
+        "klt-sim-640c288f6a7b",
+        "klt-sim-4f2674d2ecbc",
+        "klt-sim-7277682c77f9",
+        "klt-sim-083c0fa07bf7",
+        "klt-sim-34e221110d40",
+        "klt-sim-da8dd037e705",
+        "klt-sim-686d3332446a",
+        "klt-sim-aed1c32e6ffa",
+        "klt-sim-21387ab61a92",
+        "klt-sim-e488d554ce36",
+        "klt-sim-db62575c88ab",
+        "klt-sim-c2bb86ced569",
+        "klt-sim-b73e1c71d0ac",
+        "klt-sim-5ac7aeba8122",
+        "klt-sim-7d9abfb6e03c",
+        "klt-sim-cc306be88379",
+        "klt-sim-2d4fa1a3c828",
+        "klt-sim-adc3cb23ebf6",
+        "klt-sim-d715accfce99",
+        "klt-sim-42da312e6c18",
+        "klt-sim-ccc26b8c213c",
+        "klt-sim-dbfe688106ba",
+        "klt-sim-4e60afbf9b98",
+        "klt-sim-dbaf20eb4b94",
+        "klt-sim-b7267b325b47",
+        "klt-sim-b6c2d46b2692",
+        "klt-sim-88456306f75f",
+        "klt-sim-d020f23ad4b2",
+        "klt-sim-a3a4b6e49802",
+        "klt-sim-202f436d3fe0",
+        "klt-sim-4d4a3f9fc9c2",
+        "klt-sim-03803609c42f",
+        "klt-sim-4f9b2b3355c1",
+        "klt-sim-57f31e409623",
+        "klt-sim-7dde9cb4c496",
+        "klt-sim-76bf6862021e",
+        "klt-sim-50ffcc648cfc",
+        "klt-sim-740b096ea44a",
+        "klt-sim-a3d880b5eab3",
+        "klt-sim-40fc556c119d",
+        "klt-sim-e09d17431ea7",
+        "klt-sim-7c9c37fdf0e7",
+        "klt-sim-ed75472cb9a0",
+        "klt-sim-fb2640f7aa97",
+        "klt-sim-7adb9ef95b1c",
+        "klt-sim-6206ed9301e7",
+        "klt-sim-89e902d0fc11",
+        "klt-sim-3f4e350a3f2f",
+        "klt-sim-9ee594c16316",
+        "klt-sim-c073f49e4d56",
+        "klt-sim-d8de319398ee",
+        "klt-sim-76fedbf86c28",
+        "klt-sim-eca76431726c",
+        "klt-sim-b8aef0c1a26d",
+        "klt-sim-03c59aa898ac",
+        "klt-sim-e966efddd06e",
+        "klt-sim-e73f466099a5",
+        "klt-sim-b03072449712",
+        "klt-sim-07ccba19e089",
+        "klt-sim-52137f6071f9",
+        "klt-sim-accabf75c6c1",
+        "klt-sim-ee2389ab0316",
+        "klt-sim-312e74a6e4f6",
+        "klt-sim-bb7693fc9049",
+        "klt-sim-5132f50e14fa",
+        "klt-sim-25d32771f483",
+        "klt-sim-79c9a92444fd",
+        "klt-sim-3bdf761cc594",
+        "klt-sim-dba4eef3ee21",
+        "klt-sim-312aee0f40a0",
+        "klt-sim-047d79347055",
+        "klt-sim-46501e8993b1",
+        "klt-sim-7d7c8e0ec2cc",
+        "klt-sim-3a3875c17202",
+        "klt-sim-f5dad8a7342b",
+        "klt-sim-2b078df7e07a",
+        "klt-sim-f28fa197e66d",
+        "klt-sim-746ba53c141e",
+        "klt-sim-4bec10f59489",
+        "klt-sim-f74a7ee2553e",
+        "klt-sim-35a5af2d5b3e",
+        "klt-sim-fa32d9597e3c",
+        "klt-sim-d5a2e14d7fd1",
+        "klt-sim-dc2ace4f9d8e",
+        "klt-sim-2a6230ea58e4",
+        "klt-sim-354d0414d637",
+        "klt-sim-6fda8c392282",
+        "klt-sim-d21f9c41b7fc",
+        "klt-sim-7f7d90b19497"
+      ],
+      "n_decks": 7200
+    }
+  },
+  "provenance": {
+    "klt_version": "klt 0.10.12.dev27+g50462e3adec3"
+  }
+}
