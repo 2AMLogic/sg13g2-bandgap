@@ -101,10 +101,11 @@ Every substantive open item is parked or held. These are the ones in motion.
   [`0013`](../spec/decision-records/0013-second-trim-degree-of-freedom.md) and
   [`0014`](../spec/decision-records/0014-trim-row-keep-1-point.md) hold the
   analysis. What follows PR #435 is undecided; see the open questions.
-- **Convert the benches on `sim/README.md`'s "Still unconverted" list**
-  (`closed-loop-vref-boxtc-trim` first: it carries the TC row). Question
-  first: which back a spec row and need a mintable record, and which are
-  supporting evidence that can stay as dated history?
+- **Convert the benches on `sim/README.md`'s "Still unconverted" list.**
+  `closed-loop-vref-boxtc-trim`, which carries the TC row, was converted in
+  #973; the rest follow. Question first: which back a spec row and need a
+  mintable record, and which are supporting evidence that can stay as dated
+  history?
 - **Artifact store for all sim evidence (#379).** The code has merged; the
   issue closes on its first recorded campaign passing `klt artifact verify`.
 - **`bandgap_amp` reuse.** [`reuse.lock.json`](../reuse.lock.json) marks the
