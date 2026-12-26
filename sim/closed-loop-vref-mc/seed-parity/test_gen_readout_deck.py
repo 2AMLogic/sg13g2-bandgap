@@ -296,6 +296,26 @@ class RenderParse(unittest.TestCase):
         self.assertEqual(meta["engine"]["banner"], banner("47").strip())
         self.assertIn("\nversion\n", self.deck.read_text())
 
+    def test_records_the_installed_revision_from_either_marker_location(self):
+        root = self.td / "pdk"
+        (root / "ihp-sg13g2").mkdir(parents=True)
+        real_lib_chain = g.lib_chain
+        g.lib_chain = lambda *_: {}
+        self.addCleanup(setattr, g, "lib_chain", real_lib_chain)
+
+        def recorded():
+            self.assertEqual(self.render(pdk_root=str(root)), 0)
+            return json.loads(self.prov.read_text())["pdk"]
+
+        self.assertIsNone(recorded()["fetched_version"])
+        # Neither version is the repository pin, so the pin cannot stand in.
+        (root / ".fetched-version").write_text("9.8.7\n")
+        pdk = recorded()
+        self.assertEqual(pdk["fetched_version"], "9.8.7")
+        self.assertNotEqual(pdk["pinned_release_tag"], "v9.8.7")
+        (root / "ihp-sg13g2" / ".fetched-version").write_text("6.5.4\n")
+        self.assertEqual(recorded()["fetched_version"], "6.5.4")
+
     def test_parse_refuses_a_deck_from_another_draw(self):
         self.render()
         other = self.td / "other.spice"

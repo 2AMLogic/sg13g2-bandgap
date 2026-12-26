@@ -123,7 +123,7 @@ draw, deck and time.
 |---|---|
 | platform | Linux x86_64 (kernel 7.0.0-1018-aws) |
 | ngspice | `ngspice-47`, "Compiled with KLU Direct Linear Solver", built 2026-11-13 |
-| PDK | IHP-Open-PDK `ihp-sg13g2` 0.3.0 (`.fetched-version`; the repo pin in [`../../pdk.json`](../../pdk.json) is `v0.3.0`); sha256 of the 16 model libraries the deck's `.lib` cards reach are in the JSON |
+| PDK | IHP-Open-PDK `ihp-sg13g2` 0.3.0 (`.fetched-version`, read from `$PDK_ROOT/$PDK`, else from `$PDK_ROOT`, where the fetch script writes it; the repo pin in [`../../pdk.json`](../../pdk.json) is `v0.3.0`); sha256 of the 16 model libraries the deck's `.lib` cards reach are in the JSON |
 | OSDI | `psp103`, `psp103_nqs`, `mosvar`, `r3_cmc`, x86-64 ELF objects from the worker's PDK store, each exporting OSDI 0.4; sha256 in the JSON. How they were compiled is not recorded on this host |
 | seed record | `sim/closed-loop-startup/records/20261118-082945-3e600d97.csv` (sha256 `93be81cd…`), `XMSENSE w=10u` |
 | deck tree `b03b10b7` | the template of the #440 table, before the amplifier resize: [`tb_closed_loop_vref_mc.b03b10b7.spice.tmpl`](tb_closed_loop_vref_mc.b03b10b7.spice.tmpl), byte-identical to `git show b03b10b7:sim/closed-loop-vref-mc/testbench/tb_closed_loop_vref_mc.spice.tmpl` (sha256 `03a4d401…`) |

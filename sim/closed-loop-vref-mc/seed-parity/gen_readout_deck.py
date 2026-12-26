@@ -260,6 +260,15 @@ def lib_chain(models_dir: Path, deck: str) -> dict[str, str]:
     return dict(sorted(seen.items()))
 
 
+def fetched_version(pdk_root: Path, variant: str) -> str | None:
+    """The installed revision from the fetch script's .fetched-version marker:
+    the variant's own, else the install root's, else None."""
+    for marker in (pdk_root / variant / ".fetched-version", pdk_root / ".fetched-version"):
+        if marker.is_file():
+            return marker.read_text().strip()
+    return None
+
+
 def osdi_version(path: Path) -> str | None:
     """The OSDI interface version a compiled model exports, or None if it cannot be read."""
     import ctypes
@@ -325,7 +334,6 @@ def cmd_render(a: argparse.Namespace) -> None:
     libs_sha256 = lib_chain(Path(pdk_root) / a.pdk / "libs.tech/ngspice/models", deck)
     Path(a.output).write_text(readout_deck)
 
-    fetched = Path(pdk_root) / a.pdk / ".fetched-version"
     pinned = json.loads((REPO_ROOT / "sim/pdk.json").read_text()).get("release_tag")
     meta = {
         "schema": SCHEMA,
@@ -352,7 +360,7 @@ def cmd_render(a: argparse.Namespace) -> None:
             "n_values": sum(len(p) for _, _, p in devices),
         },
         "pdk": {"root": pdk_root, "variant": a.pdk,
-                "fetched_version": fetched.read_text().strip() if fetched.is_file() else None,
+                "fetched_version": fetched_version(Path(pdk_root), a.pdk),
                 "pinned_release_tag": pinned,
                 "libs_sha256": libs_sha256},
         "osdi": {"dir": osdi_dir, "models": osdi_models(deck)},
