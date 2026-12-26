@@ -1,0 +1,48 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- record spec for closed-loop-offset on the `klt sim` harness (issue #972, split from #946). Mechanics: sim/harness/klt_sim_evidence.py; argument: this file. `extra_columns` is written per process label here and expanded over the three Vos labels (`<label>_vos<0|pos|neg>`) by `sim/harness/offset_klt.py spec`, which also names the seed record the .nodeset values came from.",
+    "This record replaces 20261001-085731-e5507b2, which (like every earlier record of this experiment) simulated the pre-resize amplifier: design/netlist/bandgap_amp.spice's XMN1-XMN4 went from w=10u l=1u to w=40u l=4u in 1a13e216. The two are compared at matching conditions in sim/closed-loop-offset/README.md (`offset_klt.py compare`)."
+  ],
+  "Experiment": "closed-loop-offset",
+  "Claim": "NOT a Monte Carlo / statistical mismatch claim. Through the SAME co-simulated closed-loop topology sim/closed-loop-vref-pvt uses (bandgap_core at trim_code=128 + bandgap_amp + bandgap_startup, wired as design/bandgap_top.sch, loop NOT broken), a deterministic DC source Vos is inserted in series between the shared sns1 node and bandgap_amp's inverting input (in_n / XMP2's gate only), modeling an amplifier input-referred offset. Sweeping Vos in {0, +5mV, -5mV} at three representative PVT points (NOT the full 45-point grid -- see README \"Scope\") and comparing the resulting vref measures this design's vref SENSITIVITY to an amplifier input offset (dVref/dVos), not this amplifier's actual offset (unknown without mismatch data; that is sim/closed-loop-vref-mc). PASS criteria are the bench's legacy three, unchanged, graded by `klt sim` itself: the .op converges, the loop is genuinely closed around its own (Vos-shifted) equilibrium (|v(sns2) - v(sns1_amp)| <= 0.02 V), and vref lands in a plausible band (0.3 V <= vref <= vdd); deliberately NOT \"op landed near its Vos=0 seed\". No spec row is claimed: spec/porting-plan.md has no offset line item. This is the re-run on the RESIZED amplifier (issue #972).",
+  "Devices": "All real PDK compact models; all three DUTs copied device-for-device from design/netlist/bandgap_core.spice, design/netlist/bandgap_amp.spice and design/netlist/bandgap_startup.spice, loop NOT broken, plus the Vos offset-probe fixture documented in testbench/ and README.md. No fixture stands in for any real device -- only the offset probe is added, same discipline as every closed-loop experiment in this tree. The two deviations from the legacy bench are the ones every `klt sim` body carries: the `.control pre_osdi` block that loads the OSDI models, and the probe's value on a top-level `.param vos` that the request's corners.params axis alters.",
+  "Netlist provenance": "schematic -- design/netlist/bandgap_core.spice (trim-bearing, trim_code=128), design/netlist/bandgap_amp.spice and design/netlist/bandgap_startup.spice, carried verbatim into sim/closed-loop-offset/testbench/closed_loop_offset.body.spice.tmpl (XMSENSE w= read from the live startup netlist; XMP2's gate on the amp-only sns1_amp node behind the Vos source, the deliberate offset probe), wired exactly as design/bandgap_top.sch specifies. The amplifier is the RESIZED one: XMN1-XMN4 are w=40u l=4u (1a13e216), where record 20261001-085731-e5507b2 and every earlier record of this experiment simulated w=10u l=1u.",
+  "Nodeset seed provenance": "`@@SEED_RECORD@@` (sim/closed-loop-startup's newest committed record; its typ/27C/3.30V, wcs/-40C/2.97V and bcs/125C/3.63V PASS rows) -- used as a Newton-Raphson initial-guess hint only, not an acceptance criterion here (see README \"Pass/fail criteria\"). That record simulated the PRE-RESIZE amplifier: it was minted at 3e600d97 (2026-11-18), when its body template and design/netlist/bandgap_amp.spice both carried XMN1-XMN4 w=10u l=1u, and 1a13e216 resized them on 2026-12-21. The seeds are therefore a pre-resize operating point; every landed op is judged by the bench's own loop-closure and vref-band criteria, never by its distance from the seed.",
+  "PDK": "`ihp-sg13g2` -- pinned release in sim/pdk.json; OSDI models built by sim/tools/build-osdi.sh (local) / baked into the batch runner image (#277).",
+  "Corner matrix run": "3 representative PVT points (typ/27C/3.30V, wcs/-40C/2.97V, bcs/125C/3.63V -- NOT the full 45-point grid, deliberately -- see README \"Scope: three points, not a PVT sweep\") x 3 deterministic Vos probe values (0, +5mV, -5mV)",
+  "request": "sim/closed-loop-offset/testbench/closed_loop_offset.request.json.tmpl",
+  "author": "Loom Builder (agent), issue #972 (re-run on the resized amplifier XMN1-XMN4 w=40u l=4u; the issue #88 bench moved onto the `klt sim` harness)",
+  "pass_requires": [
+    "fb_op_v",
+    "sns1_op_v",
+    "sns1_amp_op_v",
+    "sns2_op_v",
+    "vref_op_v",
+    "loop_err_v",
+    "vos_op_v"
+  ],
+  "extra_columns": {
+    "hbt_section": {
+      "typ": "hbt_typ",
+      "wcs": "hbt_wcs",
+      "bcs": "hbt_bcs"
+    },
+    "mos_section": {
+      "typ": "mos_tt",
+      "wcs": "mos_ss",
+      "bcs": "mos_ff"
+    },
+    "res_section": {
+      "typ": "res_typ",
+      "wcs": "res_wcs",
+      "bcs": "res_bcs"
+    }
+  },
+  "extra_links": [
+    "Harness decision + batch-fleet status: sim/harness/README.md",
+    "Runner: sim/closed-loop-offset/run_klt_sim.sh",
+    "Vos-axis relabel, applied-offset check, record spec and drift table: sim/harness/offset_klt.py",
+    "Drift against the superseded record 20261001-085731-e5507b2: sim/closed-loop-offset/README.md",
+    "Legacy point definitions: sim/closed-loop-offset/run_offset_check.sh and testbench/tb_closed_loop_offset.spice.tmpl (removed in #972; see git history)"
+  ]
+}
