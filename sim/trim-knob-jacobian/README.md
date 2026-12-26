@@ -261,7 +261,8 @@ Each point's knob is read back from the request family and the `params`
 echo `klt sim` reports per corner (a corner whose echo names no knob point
 is refused), the merge requires every shard's committed submission identity
 (a verified submitted body; `KLT_SIM_ALLOW_UNBOUND_REPORTS` does not apply to
-this bench), binds the one seed record they were submitted with into the merged
+this bench), requires each shard report's `netlist_sha256` to be that body's
+digest and every returned corner to sit on a requested `Vvdd` and temperature, binds the one seed record they were submitted with into the merged
 report (which `--record` reads back), relabels it `<process>_<knob>` — the `corner_label`
 grammar the committed records and `../tools/project_trim_strategies.py`
 read — and the enrichment forms `dvsns_v` and re-grades the closed-loop
@@ -302,6 +303,24 @@ python3 sim/harness/trim_knob_jacobian_klt.py verify-stored trim-knob-jacobian <
     --manifest manifests/artifacts/trim-knob-jacobian-<record-id>.manifest.json --repo-root .
 klt artifact verify manifests/artifacts/trim-knob-jacobian-<record-id>.manifest.json
 ```
+
+To replay a snapshot of record `20261226-063030-9d6a83d5`, restore the
+snapshots and repoint a **working copy**. That record was minted before the
+runner relocated OSDI paths, so its `pre_osdi` cards name the fleet image's
+`/opt/pdk` (checked on `bcs_a_hi_-40c_2.97v.spice`; the same runner step
+produced the others). With `PDK_ROOT` set (`source sim/env.sh`):
+
+```bash
+klt artifact get manifests/artifacts/trim-knob-jacobian-20261226-063030-9d6a83d5.manifest.json \
+    --all --prefix sim/trim-knob-jacobian/netlist-snapshots/ -o <restore-dir>
+cp -r <restore-dir> <replay-dir>
+find <replay-dir> -name '*.spice' -exec sed -i \
+    "s|^\([[:space:]]*pre_osdi[[:space:]]\+[\"']\?\)/opt/pdk/|\1${PDK_ROOT}/|" {} +
+```
+
+Edit only the copy: the restored files are the evidence, and an edited one no
+longer matches its manifest digest. Any `${PDK_ROOT}` left in a snapshot must
+also resolve to the reader's PDK.
 
 ```bash
 python3 sim/harness/trim_knob_jacobian_klt.py compare \

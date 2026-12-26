@@ -339,6 +339,35 @@ def submitted_seed(report_path: Path) -> dict[str, str]:
     return {"name": seeds[0][0], "sha256": seeds[0][1]}
 
 
+def require_submitted_body(report: dict, report_path: Path, source: str) -> None:
+    """The report's own netlist digest must be the body its shard was submitted
+    with. `typ`, `fs` and `sf` share one HBT section, so the process check alone
+    cannot tell their responses apart; fixup then repoints the decks at the
+    slot's local body, which would label another shard's measurements with it.
+    `klt` stamps the digest on the submitting side: it says which submission a
+    report answers, not what the worker executed. Call after `submitted_seed`,
+    which verifies the identity's snapshot."""
+    ident = json.loads(si.sidecar_path(report_path).read_text(encoding="utf-8"))
+    want = ident["closure"][ident["body"]]
+    got = (report.get("environment") or {}).get("netlist_sha256")
+    if got != want:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {source} reports netlist_sha256 {got!r}, but "
+                         f"{report_path.name} was submitted with body {want} -- these are not this "
+                         "shard's measurements")
+
+
+def require_grid_axes(corner: dict, source: str) -> None:
+    """The returned rail name and numeric axes, compared exactly against the
+    requested grid. Point ids drop the rail name and round the voltage, so this
+    runs before one is formatted."""
+    supplies = corner.get("supply_v") or {}
+    temp = corner.get("temperature_c")
+    if sorted(supplies) != ["Vvdd"] or supplies["Vvdd"] not in VDDS or temp not in TEMPS:
+        raise SystemExit(f"trim_knob_jacobian_klt.py: {source}: corner {corner.get('corner_id')!r} "
+                         f"ran at supply {supplies}, {temp!r} C, not a requested point "
+                         f"(Vvdd in {VDDS}, temperature in {TEMPS})")
+
+
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
     paths: list[str] = []
@@ -348,8 +377,10 @@ def merge(a: argparse.Namespace) -> None:
         seed = submitted_seed(work / rep)
         seeds.add((seed["name"], seed["sha256"]))
         report = json.loads((work / fixed).read_text())
+        require_submitted_body(report, work / rep, fixed)
         for corner in report.get("corners", []):
             bundle.require_dispatched_process(corner, label, fixed)
+            require_grid_axes(corner, fixed)
             knob = knob_of(family, corner.get("params") or {})
             new = f"{label}_{knob}"
             # the supply axis is the corner's own (corners.supply_v): only the
@@ -402,6 +433,7 @@ def grade_closed_loop(report: dict) -> None:
     solve cannot publish as PASS."""
     for corner in report["corners"]:
         split_label(corner["process"])   # refuses a label that is not <process>_<knob>
+        require_grid_axes(corner, "report")
         if corner.get("status") != "pass":
             continue
         got = _meas_map(corner)

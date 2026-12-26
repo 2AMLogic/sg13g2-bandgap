@@ -11,6 +11,7 @@ import contextlib
 import csv
 import fcntl
 import io
+import hashlib
 import json
 import os
 import shutil
@@ -80,6 +81,13 @@ def bind(work: Path, sid: str, seed_csv: Path = SEED_CSV) -> str:
     rep.write_text("{}")
     si.commit(rep)
     return rep.name
+
+
+def shard_report(sid: str, corners: list[dict]) -> dict:
+    """One shard's report, stamped with the digest of the body `bind` submits."""
+    data = report(corners)
+    data["environment"] = {"netlist_sha256": hashlib.sha256(f"* {sid}\n".encode()).hexdigest()}
+    return data
 
 
 def bound_report(work: Path, seed_csv: Path = SEED_CSV) -> Path:
@@ -366,7 +374,7 @@ class MergeTests(unittest.TestCase):
                 if mutate:
                     mutate(label, family, corners)
                 (self.work / f"report-{sid}-fixed.json").write_text(
-                    json.dumps(report(corners)) + "\n")
+                    json.dumps(shard_report(sid, corners)) + "\n")
                 rows.append("\t".join([sid, label, family, "r", bind(self.work, sid), "a",
                                        "b", f"report-{sid}-fixed.json", "d", "k"]))
         manifest = self.work / "manifest.tsv"
@@ -407,6 +415,34 @@ class MergeTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "not the dispatched hbt_wcs"):
             self.merge(self.write_shards(mutate=mutate))
         self.assertFalse((self.work / "merged.json").exists())
+
+    def test_a_typ_response_in_the_fs_slot_is_refused(self):
+        # typ, fs and sf share hbt_typ: only the submitted body tells them apart
+        manifest = self.write_shards()
+        shutil.copy(self.work / "report-typ-main-fixed.json", self.work / "report-fs-main-fixed.json")
+        with self.assertRaisesRegex(SystemExit, "not this shard's measurements"):
+            self.merge(manifest)
+        self.assertFalse((self.work / "merged.json").exists())
+
+    def test_a_report_without_a_body_digest_is_refused(self):
+        manifest = self.write_shards()
+        path = self.work / "report-typ-main-fixed.json"
+        data = json.loads(path.read_text())
+        del data["environment"]
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(SystemExit, "netlist_sha256 None"):
+            self.merge(manifest)
+
+    def test_a_rail_or_axis_off_the_requested_grid_is_refused(self):
+        for key, value in (("supply_v", {"Vvdd": 3.304}), ("supply_v", {"Vmkfb": 2.97}),
+                           ("supply_v", {}), ("temperature_c", 27.4)):
+            def mutate(label, family, corners):
+                if label == "bcs" and family == "main":
+                    corners[0][key] = value
+            with self.subTest(key=key, value=value):
+                with self.assertRaisesRegex(SystemExit, "not a requested point"):
+                    self.merge(self.write_shards(mutate=mutate))
+                self.assertFalse((self.work / "merged.json").exists())
 
     def test_echo_naming_no_knob_is_refused(self):
         def mutate(label, family, corners):
@@ -832,7 +868,7 @@ class RecordTests(unittest.TestCase):
                             c["artifacts"] = {"log": "corner.log", "deck": "deck.cir"}
                             corners.append(c)
                 fixed = f"report-{sid}-fixed.json"
-                (self.work / fixed).write_text(json.dumps(report(corners)) + "\n")
+                (self.work / fixed).write_text(json.dumps(shard_report(sid, corners)) + "\n")
                 rows.append("\t".join([sid, label, family, "r", bind(self.work, sid),
                                        "a", "b", fixed, "d", "k"]))
         (self.work / "manifest.tsv").write_text("\n".join(rows) + "\n")
@@ -1005,6 +1041,17 @@ class RecordTests(unittest.TestCase):
         self.assertIn("XMN1 10u/1u", str(ctx.exception))
         self.assertFalse(self.records.exists(), "a campaign of a superseded DUT publishes nothing")
         self.assertFalse((self.root / "manifests").exists())
+        self.assertEqual(store.put_names, [])
+
+    def test_a_report_off_the_requested_rail_publishes_nothing(self):
+        rep = self.enriched()
+        data = json.loads(rep.read_text())
+        data["corners"][0]["supply_v"] = {"Vmkfb": 2.97}
+        rep.write_text(json.dumps(data))
+        store = FakeStore()
+        with self.assertRaisesRegex(SystemExit, "not a requested point"):
+            self.record(rep, store)
+        self.assertFalse(self.records.exists())
         self.assertEqual(store.put_names, [])
 
     def test_an_incomplete_grid_publishes_nothing(self):
