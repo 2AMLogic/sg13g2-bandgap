@@ -45,24 +45,29 @@ from here):
   enrich_pvt_report.py), and grades each transient point on the legacy
   validation gate: settled (|vref(3ms) - vref(2ms)| <= 1 mV) AND within
   0.1 mV of its own `.op` row, whose value rides the record as `vref_op_v`;
-* `spec` -- expands the record spec's per-label columns and states the
-  run's provenance: the seed record the `.nodeset` values came from, the
-  amplifier that record simulated, and the amplifier this record simulated;
 * `companions` -- the box-method TC per (corner x code, supply) group
   (`-boxtc.csv`) and the +/-1-code trim-induced TC gate against the code-128
   baseline (`-trimdtc.csv`), ports of the legacy runner's awk blocks that
   share the box derivation's span, CSV writer and loud-empty refusal with
   sim/harness/boxtc_companion.py;
-* `validate` -- the record gate's transient half: the anchor corner's
-  transient point must have settled onto its `.op` (the 0.1 mV tran<->op
-  gate) before an enriched report becomes a record.
+* `validate` -- the record gate: all expected identities, and the anchor
+  corner's transient point settled onto its matching `.op` point (the 0.1 mV
+  tran<->op gate), checked on the measurements themselves;
+* `record` -- `validate`, verify the report against the submission binding
+  `prepare` wrote (seed record, amplifier cards, MSENSE width), expand the
+  record spec from that binding, and publish the record together with both
+  companions under one record id.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
+import io
 import json
+import math
+import os
 import re
 import subprocess
 import sys
@@ -73,6 +78,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boxtc_companion as bxc  # noqa: E402
 import klt_corner_bundle as bundle  # noqa: E402
+import klt_sim_evidence as kse  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
 from enrich_pvt_report import (  # noqa: E402
     SETTLE_TOL_V,
@@ -81,6 +87,7 @@ from enrich_pvt_report import (  # noqa: E402
     recount_report,
     write_enriched_report,
 )
+from submission_identity import sidecar_path  # noqa: E402
 from seed_deck import SEED_FIELDS, fill_deck, load_seeds  # noqa: E402
 
 KIND_OP = "op"
@@ -116,6 +123,12 @@ GATE_DELTA_PPM_CAP = f"{TRIM_TC_HEADROOM_PCT * 1e4 / TRIM_TC_SPAN_C:.2f}"
 
 #: The bench's tran<->op equivalence gate (README "Method"), in V.
 VALIDATE_TOL_V = 0.0001
+
+#: What a `--batch` preparation bound its requests to (`prepare` -> `merge` ->
+#: `record`). Only batch mode writes it: a sanity run in the same work
+#: directory cannot change what a submitted campaign is attributed to.
+BINDING_FILE = "binding.json"
+BINDING_KEY = "boxtc_binding"
 
 #: The seed experiment's committed body template: where a startup record's
 #: amplifier is read, at that record's own commit.
@@ -393,7 +406,6 @@ def prepare(a: argparse.Namespace) -> None:
     amp_netlist = Path(a.amp_netlist)
     for kind, path in ((KIND_OP, a.body_template), (KIND_TRAN, a.tran_body_template)):
         require_amp_matches_design(kind, Path(path).read_text(encoding="utf-8"), amp_netlist)
-    (work / "seed-record.txt").write_text(f"{Path(a.seed_csv).resolve()}\n", encoding="utf-8")
 
     if a.mode == "sanity":
         batch = a.sanity_backend == "batch"
@@ -414,7 +426,83 @@ def prepare(a: argparse.Namespace) -> None:
     points = expected_points()
     (work / "expected-grid.json").write_text(json.dumps({"points": points}, indent=2) + "\n",
                                              encoding="utf-8")
+    write_binding(work, a)
     print(f"prepared {len(rows)} requests / {len(points)} points")
+
+
+# --- submission binding ---------------------------------------------------------
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def amp_cards(text: str) -> dict[str, list]:
+    """`device_cards` of the amplifier in its JSON shape."""
+    return {name: [model, params] for name, (model, params) in device_cards(text, AMP_DEVICES).items()}
+
+
+def write_binding(work: Path, a: argparse.Namespace) -> None:
+    """Fix, at preparation time, the identity of everything the record will claim."""
+    seed_csv = Path(a.seed_csv)
+    seed_path, seed_record, seed_amp = seed_provenance(seed_csv, Path(a.repo_root), a.startup_body)
+    binding = {
+        "seed_path": seed_path,
+        "seed_name": seed_csv.name,
+        "seed_record": seed_record,
+        "seed_sha256": _sha256(seed_csv),
+        "seed_amp": seed_amp,
+        "amp": amp_cards(Path(a.amp_netlist).read_text(encoding="utf-8")),
+        "msense_w": a.msense_w,
+        "shards": {
+            shard.sid: {"request_sha256": _sha256(work / shard.request),
+                        "body_sha256": _sha256(work / shard.body)}
+            for shard in shard_plan()
+        },
+    }
+    (work / BINDING_FILE).write_text(json.dumps(binding, indent=2) + "\n", encoding="utf-8")
+
+
+def load_binding(work: Path) -> dict:
+    path = work / BINDING_FILE
+    if not path.is_file():
+        raise SystemExit(f"boxtc_trim_klt.py: {path} is missing -- not a prepared --batch work directory")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def require_submitted_as_bound(work: Path, shard: Shard, binding: dict) -> None:
+    """The shard's submission identity (#332) must name the bound request, body
+    and seed record."""
+    want = binding["shards"].get(shard.sid)
+    side = sidecar_path(work / shard.report)
+    if want is None or not side.is_file():
+        raise SystemExit(f"boxtc_trim_klt.py: {shard.sid}: no bound submission identity ({side.name})")
+    ident = json.loads(side.read_text(encoding="utf-8"))
+    got = (ident.get("request_sha256"), (ident.get("closure") or {}).get(shard.body),
+           (ident.get("extras") or {}).get(binding["seed_name"]))
+    if got != (want["request_sha256"], want["body_sha256"], binding["seed_sha256"]):
+        raise SystemExit(
+            f"boxtc_trim_klt.py: {shard.sid}: the submitted request/body/seed are not the ones "
+            f"{BINDING_FILE} binds -- the work directory was re-prepared after submission"
+        )
+
+
+def require_report_matches_binding(report: dict, work: Path, pdk_root: str | None) -> dict:
+    """The report must carry this work directory's binding, and every corner's
+    simulated deck must carry the bound amplifier."""
+    binding = load_binding(work)
+    if report.get(BINDING_KEY) != binding:
+        raise SystemExit(f"boxtc_trim_klt.py: the report was not merged under this {BINDING_FILE}")
+    for corner in report.get("corners", []):
+        deck = (corner.get("artifacts") or {}).get("deck")
+        if not deck or not (work / deck).is_file():
+            raise SystemExit(f"boxtc_trim_klt.py: {corner.get('corner_id')}: no readable simulated deck")
+        if amp_cards("\n".join(kse.inline_deck(work / deck, pdk_root))) != binding["amp"]:
+            raise SystemExit(
+                f"boxtc_trim_klt.py: {corner.get('corner_id')}: the simulated deck's amplifier is "
+                f"not the one {BINDING_FILE} binds"
+            )
+    return binding
 
 
 # --- merge + enrich -----------------------------------------------------------
@@ -457,17 +545,49 @@ def relabel(report: dict, shard: Shard) -> None:
         corner["supply_v"] = {"Vvdd": shard.vdd}
 
 
+def union_declarations(by_kind: dict[str, list[dict]]) -> list[dict] | None:
+    """The `measurements[]` declarations of a two-analysis grid.
+
+    Shards of ONE analysis must declare identically (merge_batch_shards' rule);
+    the `.op` and transient requests legitimately differ (`vref_v` against
+    `vref_2ms_v`/`vref_3ms_v`), but a name they share must mean the same.
+    """
+    declared = {kind: mbs.declared_measurements(reports) for kind, reports in by_kind.items()}
+    if all(specs is None for specs in declared.values()):
+        return None
+    if any(specs is None for specs in declared.values()):
+        raise mbs.ShardError(["one analysis declares measurements[] and another does not"])
+    union: dict[str, dict] = {}
+    for specs in declared.values():
+        for entry in specs:
+            first = union.setdefault(entry["name"], entry)
+            if any(first.get(k) != entry.get(k) for k in mbs._ROLLUP_META_KEYS):
+                raise mbs.ShardError([f"the analyses declare {entry['name']!r} differently"])
+    return list(union.values())
+
+
 def merge(a: argparse.Namespace) -> None:
     work = Path(a.work)
-    paths: list[str] = []
+    binding = load_binding(work)
+    reports: list[tuple[Shard, dict]] = []
+    by_kind: dict[str, list[dict]] = {}
     for shard in read_manifest(Path(a.manifest)):
+        require_submitted_as_bound(work, shard, binding)
         report = json.loads((work / shard.fixed_report).read_text(encoding="utf-8"))
         relabel(report, shard)
+        reports.append((shard, report))
+        by_kind.setdefault(shard.kind, []).append(report)
+    declared = union_declarations(by_kind)
+    paths: list[str] = []
+    for shard, report in reports:
+        if declared is not None:
+            report["measurements"] = declared
         out = work / f"relabelled-{shard.sid}.json"
         out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         paths.append(str(out))
     expected = mbs.load_expected(a.expect_grid)
     merged = mbs.merge(paths, expected)
+    merged[BINDING_KEY] = binding
     Path(a.output).write_text(json.dumps(merged, indent=2) + "\n", encoding="utf-8")
     print(f"merged {len(merged['corners'])} points: {merged['status']}")
 
@@ -501,9 +621,9 @@ def enrich(a: argparse.Namespace) -> None:
                 if tran else
                 ("sns1_v", "sns2_v", "fb_v", "det_v", "i_mkfb_a", "vref_v"))
         code = TRAN_CODE if tran else (corner.get("params") or {}).get("trim_code")
-        if code is None or any(k not in got for k in need):
+        if code is None or any(k not in got or not math.isfinite(got[k]) for k in need):
             corner["status"] = "fail"
-            corner["diagnostics"] = [{"code": "derived_columns_missing", "message": "operands absent"}]
+            corner["diagnostics"] = [{"code": "derived_columns_missing", "message": "operands absent or non-finite"}]
             continue
         dvsns = abs(got["sns1_v"] - got["sns2_v"])
         derived = [
@@ -585,8 +705,9 @@ def seed_provenance(seed_csv: Path, repo_root: Path, startup_body: str) -> tuple
         return path, record_id, "not readable from git history"
 
 
-def spec(a: argparse.Namespace) -> None:
-    data = json.loads(Path(a.spec).read_text(encoding="utf-8"))
+def expand_spec(data: dict, binding: dict) -> dict:
+    """The record spec with its per-label columns expanded and its provenance
+    filled from the submission binding (never from today's checkout)."""
     extra = data.get("extra_columns") or {}
     out: dict[str, dict[str, str]] = {}
     for col, per_label in extra.items():
@@ -594,25 +715,33 @@ def spec(a: argparse.Namespace) -> None:
         out[col].update({f"{label}_{TRAN_LABEL}": v for label, v in per_label.items()})
     labels = sorted({key.rsplit("_code", 1)[0].replace(f"_{TRAN_LABEL}", "")
                      for key in out[next(iter(out))]}, key=bxc.CORNERS.index)
-    out["msense_w"] = {key: a.msense_w for label in labels for key in
+    out["msense_w"] = {key: binding["msense_w"] for label in labels for key in
                        (f"{label}_{TRAN_LABEL}", *(f"{label}_code{c}" for c in ALL_CODES))}
-    data["extra_columns"] = out
+    data = dict(data, extra_columns=out)
 
-    amp = device_cards(Path(a.amp_netlist).read_text(encoding="utf-8"), AMP_DEVICES)
+    amp = {name: (model, params) for name, (model, params) in binding["amp"].items()}
     if set(amp) != set(AMP_DEVICES):
-        raise SystemExit(f"boxtc_trim_klt.py: {a.amp_netlist} does not carry every amplifier card")
-    seed_csv = Path(a.seed_csv or (Path(a.work) / "seed-record.txt").read_text(encoding="utf-8").strip())
-    seed_path, seed_record, seed_amp = seed_provenance(seed_csv, Path(a.repo_root), a.startup_body)
+        raise SystemExit("boxtc_trim_klt.py: the binding does not carry every amplifier card")
+    nmos = [amp[name] for name in ("XMN1", "XMN2", "XMN3", "XMN4")]
+    simulated = {f"XMN1-XMN4 {model} " + " ".join(f"{k}={v}" for k, v in sorted(params.items()))
+                 for model, params in nmos}
+    if binding["seed_amp"].startswith("not readable"):
+        note = "so whether it matches the amplifier of this record is not established"
+    elif simulated == {binding["seed_amp"]}:
+        note = "the same XMN1-XMN4 cards this record simulated"
+    else:
+        note = "NOT the XMN1-XMN4 cards this record simulated"
     mapping = {
-        "@@SEED_CSV@@": seed_path,
-        "@@SEED_RECORD@@": seed_record,
-        "@@SEED_AMP@@": seed_amp,
+        "@@SEED_CSV@@": binding["seed_path"],
+        "@@SEED_RECORD@@": binding["seed_record"],
+        "@@SEED_AMP@@": binding["seed_amp"],
+        "@@SEED_AMP_NOTE@@": note,
         "@@AMP@@": render_cards(amp),
     }
     for field, value in list(data.items()):
         if isinstance(value, str) and field != "_comment":
             data[field] = fill_deck(value, mapping, f"record spec field {field!r}")
-    Path(a.output).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return data
 
 
 # --- companions ---------------------------------------------------------------
@@ -696,15 +825,14 @@ def trim_dtc_rows(box: list[dict]) -> list[list]:
     return out
 
 
-def companions(a: argparse.Namespace) -> int:
-    record = Path(a.record)
-    rows = read_rows(record)
+def derive_companions(rows: list[dict], name: str) -> tuple[list[dict], list[list]]:
+    """(box TC groups, trim-delta rows) of a record's rows; refuses an empty one."""
     if not rows:
-        raise SystemExit(f"box-TC trim companions: {record} carries no rows")
+        raise SystemExit(f"box-TC trim companions: {name} carries no rows")
     box = box_tc_groups(rows)
     if not box:
         raise SystemExit(
-            f"box-TC trim companions: {record.with_name(record.stem + '-boxtc.csv').name} "
+            f"box-TC trim companions: {name}-boxtc.csv "
             "is header-only: "
             f"every (corner x code, vdd) group missed the grid; keys the record carried: "
             f"{bxc.key_summary(rows, ('corner_label', 'vdd_v'))}"
@@ -712,16 +840,17 @@ def companions(a: argparse.Namespace) -> int:
     trim = trim_dtc_rows(box)
     if not trim:
         raise SystemExit("box-TC trim companions: no group carries both code 128 and a neighbour")
-    bxc.write_rows(record.with_name(record.stem + "-boxtc.csv"), BOX_HEADER,
-                   [format_box(g) for g in box])
-    bxc.write_rows(record.with_name(record.stem + "-trimdtc.csv"), TRIMDT_HEADER, trim)
+    return box, trim
+
+
+def report_companions(name: str, box: list[dict], trim: list[list]) -> None:
     near = [r for r in trim if r[2] == "near"]
     fails = [r for r in near if r[9] == "FAIL"]
-    worst = max(near, key=lambda r: r[6]) if near else None
+    worst = max(near, key=lambda r: float(r[6])) if near else None
     complete = [g for g in box if g["n_pass"] == g["n_grid"]]
     worst_box = max(complete, key=lambda g: g["box_tc_ppm_per_c"]) if complete else None
-    print(f"box-TC trim companions: {record.stem}-boxtc.csv ({len(box)} groups), "
-          f"{record.stem}-trimdtc.csv ({len(trim)} rows)")
+    print(f"box-TC trim companions: {name}-boxtc.csv ({len(box)} groups), "
+          f"{name}-trimdtc.csv ({len(trim)} rows)")
     if worst_box:
         print(f"  worst box TC across complete groups: {worst_box['corner_label']}/"
               f"{worst_box['vdd_v']}V = {worst_box['box_tc_ppm_per_c']:.1f} ppm/C")
@@ -729,36 +858,101 @@ def companions(a: argparse.Namespace) -> int:
         print(f"  worst +/-1-code delta: {worst[0]}/{worst[1]}V @code{worst[4]} vs 128: "
               f"+{worst[6]} ppm/C ({worst[7]}% over {TRIM_TC_SPAN_C}C, cap {GATE_DELTA_PPM_CAP}); "
               f"{len(fails)} near-band row(s) FAIL the gate")
+
+
+def companions(a: argparse.Namespace) -> int:
+    """Re-derive the companions beside an already written record CSV."""
+    record = Path(a.record)
+    box, trim = derive_companions(read_rows(record), record.stem)
+    bxc.write_rows(record.with_name(record.stem + "-boxtc.csv"), BOX_HEADER,
+                   [format_box(g) for g in box])
+    bxc.write_rows(record.with_name(record.stem + "-trimdtc.csv"), TRIMDT_HEADER, trim)
+    report_companions(record.stem, box, trim)
     return 0
 
 
 # --- the record gate ----------------------------------------------------------
 
 
-def validate(a: argparse.Namespace) -> int:
-    """Refuse a record whose anchor corner's transient point missed its `.op`.
+def require_record_grade(report: dict) -> float:
+    """Refuse a report that is not the full grid with a sound anchor; return
+    the anchor's |tran - op| delta.
 
-    `enrich` grades every `*_tranval` point on the legacy validation gate
-    (settled, and within VALIDATE_TOL_V of its own `.op` row); a FAIL there is
-    evidence like any other FAIL. The typ point is different: it is the
-    sanity anchor's own transient twin, so if IT misses, the transient
-    fixture itself is wrong and nothing from this campaign is a measurement
-    of the tran<->op cross-check the bench's method rests on.
+    Other transient points that miss are graded FAIL by `enrich` and are
+    evidence like any other FAIL. The typ point is the sanity anchor's own
+    transient twin, so if IT misses, the transient fixture itself is wrong.
+    A passing status is not enough: the identities and the measurements are
+    checked here.
     """
-    report = json.loads(Path(a.report).read_text(encoding="utf-8"))
-    corner = next((c for c in report.get("corners", []) if c.get("process") == f"typ_{TRAN_LABEL}"), None)
-    if corner is None:
-        raise SystemExit(f"validate: the report holds no typ_{TRAN_LABEL} point")
-    if corner.get("status") != "pass":
-        diag = "; ".join(d.get("message", "") for d in corner.get("diagnostics") or [])
-        raise SystemExit(
-            f"validate: the typ transient validation point is {corner.get('status')!r} ({diag}) -- "
-            "the transient fixture does not land on its .op inside the 0.1 mV gate; refusing "
-            "to mint a record from this campaign"
-        )
-    got = _meas_map(corner)
-    print(f"validate: typ transient point settled onto its .op (|delta| {got.get('vref_op_delta_v', float('nan')):g} V,"
+    def refuse(why: str) -> None:
+        raise SystemExit(f"validate: {why}; refusing to mint a record from this campaign")
+
+    corners = report.get("corners") or []
+    by_id: dict[str, dict] = {}
+    ids: list[str] = []
+    for corner in corners:
+        ids.append(kse.corner_id(corner)[0])
+        by_id[ids[-1]] = corner
+    problems = mbs.check_grid(ids, expected_points(), "record grid")[0]
+    if (report.get("grid") or {}).get("complete") is False or problems:
+        refuse("not the complete grid: " + ("; ".join(problems)[:600] or "marked incomplete"))
+
+    def anchor(label: str, names: tuple[str, ...]) -> list[float]:
+        corner = by_id[point_id(label, TRAN_TEMP_C, TRAN_VDD)]
+        if corner.get("status") != "pass":
+            diag = "; ".join(d.get("message", "") for d in corner.get("diagnostics") or [])
+            refuse(f"the {label} anchor point is {corner.get('status')!r} ({diag})")
+        got = _meas_map(corner)
+        values = [got.get(n, float("nan")) for n in names]
+        if not all(math.isfinite(v) for v in values):
+            refuse(f"the {label} anchor point lacks finite {', '.join(names)}")
+        return values
+
+    (op,) = anchor(f"typ_code{TRAN_CODE}", ("vref_v",))
+    early, late = anchor(f"typ_{TRAN_LABEL}", ("vref_2ms_v", "vref_3ms_v"))
+    if abs(late - early) > SETTLE_TOL_V:
+        refuse(f"the typ transient point is not settled (|3ms - 2ms| {abs(late - early):g} V)")
+    if abs(late - op) > VALIDATE_TOL_V:
+        refuse(f"the typ transient point misses its .op by {abs(late - op):g} V (gate {VALIDATE_TOL_V} V)")
+    return abs(late - op)
+
+
+def validate(a: argparse.Namespace) -> int:
+    delta = require_record_grade(json.loads(Path(a.report).read_text(encoding="utf-8")))
+    print(f"validate: typ transient point settled onto its .op (|delta| {delta:g} V,"
           f" gate {VALIDATE_TOL_V} V)")
+    return 0
+
+
+def record(a: argparse.Namespace, store=None) -> int:
+    """Publish the record and both companions under one id, or nothing."""
+    report_path = Path(a.report)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    require_record_grade(report)
+    binding = require_report_matches_binding(report, Path(a.work), os.environ.get("PDK_ROOT"))
+    spec = expand_spec(json.loads(Path(a.spec).read_text(encoding="utf-8")), binding)
+    mbs.refresh_rollup(report)
+    repo_root = Path(a.repo_root).resolve()
+    rid = a.record_id or kse.record_id(repo_root)
+    # The companions are derived from the very rows the record CSV will hold
+    # (as strings, the way a reader of that CSV sees them), BEFORE anything is
+    # published: an underivable companion leaves nothing behind.
+    rows, _ = kse.build_csv(report, spec, kse.measurement_names(report))
+    box, trim = derive_companions([{k: str(v) for k, v in row.items()} for row in rows], rid)
+    files: dict[str, bytes] = {}
+    for suffix, header, body in (("boxtc", BOX_HEADER, [format_box(g) for g in box]),
+                                 ("trimdtc", TRIMDT_HEADER, trim)):
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(body)
+        files[suffix] = buf.getvalue().encode("utf-8")
+    passed, total = kse.emit(
+        report, spec, Path(a.experiment).resolve(), repo_root, rid,
+        expected_grid=expected_points(), report_path=report_path, companions=files, store=store,
+    )
+    print(f"boxtc_trim_klt.py: {passed}/{total} PASS -> record {rid}")
+    report_companions(rid, box, trim)
     return 0
 
 
@@ -777,6 +971,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--tran-request-template", required=True)
     p.add_argument("--tran-body-template", required=True)
     p.add_argument("--amp-netlist", required=True)
+    p.add_argument("--repo-root", required=True)
+    p.add_argument("--startup-body", default=DEFAULT_STARTUP_BODY)
     p.add_argument("--work", required=True)
     p.add_argument("--seed-csv", required=True)
     p.add_argument("--msense-w", required=True)
@@ -800,17 +996,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output", required=True)
     p.set_defaults(fn=enrich)
 
-    p = sub.add_parser("spec")
-    p.add_argument("spec")
-    p.add_argument("--msense-w", required=True)
-    p.add_argument("--seed-csv")
-    p.add_argument("--work", required=True)
-    p.add_argument("--repo-root", required=True)
-    p.add_argument("--amp-netlist", required=True)
-    p.add_argument("--startup-body", default=DEFAULT_STARTUP_BODY)
-    p.add_argument("-o", "--output", required=True)
-    p.set_defaults(fn=spec)
-
     p = sub.add_parser("companions")
     p.add_argument("record")
     p.set_defaults(fn=companions)
@@ -818,6 +1003,15 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("validate")
     p.add_argument("report")
     p.set_defaults(fn=validate)
+
+    p = sub.add_parser("record")
+    p.add_argument("report")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--work", required=True)
+    p.add_argument("--experiment", required=True)
+    p.add_argument("--repo-root", required=True)
+    p.add_argument("--record-id")
+    p.set_defaults(fn=record)
 
     a = ap.parse_args(argv)
     result = a.fn(a)

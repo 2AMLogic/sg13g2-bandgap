@@ -164,7 +164,9 @@ the decision record is [`../harness/README.md`](../harness/README.md).
   (startup released, loop closed, fb not railed — the one copy in
   `sim/harness/enrich_pvt_report.py`); every `*_tranval_*` point by the
   tran↔op gate above. A non-converged solve stays a FAIL row with its
-  diagnostic. The companions are ports of the legacy awk blocks: the
+  diagnostic. `--record` derives the companions before publishing and
+  installs them with the primary record under one id, or publishes nothing.
+  The companions are ports of the legacy awk blocks: the
   committed `-boxtc.csv` / `-trimdtc.csv` of record `20261001-043806-729d889`
   regenerate byte for byte from the module (`test_boxtc_trim_klt.py`), and
   the box span is shared with `sim/harness/boxtc_companion.py` rather than
@@ -188,9 +190,10 @@ OSDI models sets `KLT_SIM_SANITY_BACKEND=batch` (still one point).
 
 The transient path is gated **after** the campaign rather than before it:
 the anchor's own transient twin is grid request `tran-typ-3p30-s27`, and
-`boxtc_trim_klt.py validate` (run at the end of `--batch` and again by
-`--record`) refuses to mint a record unless that point settled onto its
-`.op` inside the 0.1 mV gate. A broken transient fixture therefore never
+`boxtc_trim_klt.py validate` (run at the end of `--batch`, and repeated by
+`record`) refuses to mint a record unless the report holds all 461 expected
+identities and that point's measurements are finite, settled, and inside the
+0.1 mV gate against the matching `.op` point. A broken transient fixture therefore never
 reaches a record, and costs five fleet jobs, not the grid.
 
 ### Nodeset provenance
@@ -202,6 +205,10 @@ The `.nodeset` values are the `fb_final_v` / `sns1_final_v` /
 filename, companions skipped). Each record states which seed record it
 used and **which amplifier that record simulated** — read from the startup
 experiment's body template at the seed record's own commit, never assumed.
+`--batch` writes this, the amplifier cards, `MSENSE` width and the request
+and body hashes to `binding.json` in the work directory (`--sanity` never
+does). The merge checks each shard's submission identity against it, and
+`--record` checks the report and every simulated deck against it.
 For the #973 re-run that is `20261118-082945-3e600d97`, which simulated
 the **pre-resize** amplifier. Its seeds sit within 0.2 % of the resized
 amplifier's operating point (typ/27 °C/3.30 V, code 128: seed `fb`
@@ -216,7 +223,8 @@ point is re-graded by the closed-loop verdict and the transient points
 template's `XMTAIL`, `XMP1`–`XMP4` or `XMN1`–`XMN4` card differs from
 `design/netlist/bandgap_amp.spice` in model or parameters (node names are
 not compared: the bench rewires the amplifier's ports). The record's
-**Devices** field restates those cards from the netlist on the build base.
+**Devices** field restates those cards as bound at preparation time, and
+`--record` refuses a report whose simulated decks carry anything else.
 For a *stored* record CI's DUT freshness check does not read the snapshots
 (they are in the artifact store), so the check to make on a new record is
 the one the #973 pull request makes: fetch every snapshot the manifest

@@ -20,6 +20,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import boxtc_companion as bxc  # noqa: E402
 import boxtc_trim_klt as bt  # noqa: E402
 import klt_corner_bundle as bundle  # noqa: E402
+import merge_batch_shards as mbs  # noqa: E402
+from test_evidence_store import FakeStore  # noqa: E402
 
 HARNESS_DIR = Path(__file__).resolve().parent
 SIM_DIR = HARNESS_DIR.parent
@@ -202,7 +204,8 @@ class PrepareTests(unittest.TestCase):
                     tran_body_template=str(EXP_DIR / "testbench" / f"{STEM}.tran.body.spice.tmpl"),
                     amp_netlist=str(AMP), work=str(work), seed_csv=str(SEED_CSV), msense_w="10u",
                     bundle=None, pdk="ihp-sg13g2", batch_pdk_root="/submitter/pdk", batch_osdi_root="/opt/pdk",
-                    provision="/bin/true")
+                    provision="/bin/true",
+                    repo_root=str(REPO_ROOT), startup_body=bt.DEFAULT_STARTUP_BODY)
         args.update(overrides)
         with mock.patch("sys.stdout", new_callable=io.StringIO):
             bt.prepare(argparse.Namespace(**args))
@@ -389,6 +392,15 @@ class CompanionTests(unittest.TestCase):
         far = bt.trim_dtc_rows([group(128, 10.0), group(0, 900.0), group(255, 500.0)])
         self.assertEqual([(r[2], r[4], r[9]) for r in far], [("far", 0, "n/a"), ("far", 255, "n/a")])
 
+    def test_the_worst_delta_is_picked_numerically(self):
+        def group(corner, tc):
+            return {"corner_label": corner, "vdd_v": "3.30", "box_tc_ppm_per_c": tc}
+        trim = bt.trim_dtc_rows([group("typ_code128", 10.0), group("typ_code127", 19.0),
+                                 group("typ_code129", 30.0)])
+        with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            bt.report_companions("r", [], trim)
+        self.assertIn("+20.000 ppm/C", out.getvalue())
+
     def test_cli_refuses_a_header_only_companion_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as td:
             record = Path(td) / "20260101-000000-abc1234.csv"
@@ -412,59 +424,83 @@ class CompanionTests(unittest.TestCase):
                               record.name])
 
 
+def full_grid(passing=lambda shard, code: True) -> list[dict]:
+    """An enriched-report corner list over all 461 identities."""
+    corners = []
+    for shard in bt.shard_plan():
+        if shard.kind == bt.KIND_OP:
+            corners += [op_corner(f"{shard.label}_code{c}", c, t, shard.vdd,
+                                  status="pass" if passing(shard, c) else "fail")
+                        for c in shard.codes for t in shard.temps]
+        else:
+            corner = tran_corner(shard.label)
+            corner["status"] = "pass" if passing(shard, 128) else "fail"
+            corners.append(corner)
+    return corners
+
+
+def find(corners: list[dict], process: str, temp=27, vdd=3.30) -> dict:
+    return next(c for c in corners if c["process"] == process and c["temperature_c"] == temp
+                and c["supply_v"] == {"Vvdd": vdd})
+
+
 class ValidateTests(unittest.TestCase):
-    def run_cli(self, tran: dict, status="pass") -> subprocess.CompletedProcess:
-        report = {"corners": [{"process": "typ_code128", "status": "pass",
-                               "measurements": [{"name": "vref_v", "value": 1.048814}]},
-                              dict(tran, status=status)]}
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "enriched.json"
-            path.write_text(json.dumps(report))
-            return subprocess.run([sys.executable, str(HARNESS_DIR / "boxtc_trim_klt.py"), "validate",
-                                   str(path)], capture_output=True, text=True)
+    def refusal(self, corners: list[dict], **report) -> str:
+        with self.assertRaises(SystemExit) as ctx:
+            bt.require_record_grade(dict(report, corners=corners))
+        self.assertIn("refusing to mint a record", str(ctx.exception))
+        return str(ctx.exception)
 
-    def test_a_settled_typ_transient_point_passes(self):
-        run = self.run_cli(dict(tran_corner("typ"), diagnostics=[],
-                                measurements=tran_corner("typ")["measurements"] + [
-                                    {"name": "vref_op_delta_v", "value": 4e-6}]))
-        self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertIn("settled onto its .op", run.stdout)
+    def test_the_full_grid_with_a_sound_anchor_passes(self):
+        self.assertAlmostEqual(bt.require_record_grade({"corners": full_grid()}), 4e-6)
 
-    def test_a_typ_transient_point_that_missed_its_op_refuses_the_record(self):
-        for status, diag, word in (("fail", [{"message": "tran_op_mismatch"}], "tran_op_mismatch"),
-                                   ("fail", [{"message": "op_point_absent; not_settled"}], "not_settled"),
-                                   ("error", [{"message": "timeout"}], "timeout")):
-            with self.subTest(status=status, word=word):
-                run = self.run_cli(dict(tran_corner("typ"), diagnostics=diag), status=status)
-                self.assertNotEqual(run.returncode, 0)
-                self.assertIn("refusing to mint a record", run.stderr)
-                self.assertIn(word, run.stderr)
+    def test_a_lone_passing_transient_point_is_refused(self):
+        self.assertIn("not the complete grid", self.refusal([tran_corner("typ")]))
 
-    def test_a_report_without_the_typ_point_is_refused(self):
-        report = {"corners": [{"process": "bcs_tranval", "status": "pass"}]}
-        with tempfile.TemporaryDirectory() as td:
-            path = Path(td) / "enriched.json"
-            path.write_text(json.dumps(report))
-            run = subprocess.run([sys.executable, str(HARNESS_DIR / "boxtc_trim_klt.py"), "validate",
-                                  str(path)], capture_output=True, text=True)
-        self.assertNotEqual(run.returncode, 0)
-        self.assertIn("holds no typ_tranval", run.stderr)
+    def test_a_missing_point_is_refused(self):
+        self.assertIn("not the complete grid", self.refusal(full_grid()[1:]))
+
+    def test_the_anchor_is_checked_on_its_measurements_not_its_status(self):
+        for process, name, value, word in (
+                (f"typ_{bt.TRAN_LABEL}", "vref_3ms_v", float("nan"), "lacks finite"),
+                (f"typ_{bt.TRAN_LABEL}", "vref_2ms_v", 1.0470, "not settled"),
+                ("typ_code128", "vref_v", 1.0495, "misses its .op"),
+                ("typ_code128", "vref_v", None, "lacks finite")):
+            with self.subTest(word=word, name=name):
+                corners = full_grid()
+                for m in find(corners, process)["measurements"]:
+                    if m["name"] == name:
+                        m["value"] = value
+                self.assertIn(word, self.refusal(corners))
+
+    def test_a_failed_anchor_point_is_refused(self):
+        for process in (f"typ_{bt.TRAN_LABEL}", "typ_code128"):
+            corners = full_grid()
+            find(corners, process).update(status="error", diagnostics=[{"message": "timeout"}])
+            self.assertIn("timeout", self.refusal(corners))
+
+    def test_a_non_finite_transient_operand_fails_in_enrich(self):
+        report = enriched([op_corner("typ_code128", 128, 27, 3.30),
+                           tran_corner("typ", vref_3ms_v=float("nan"))])
+        self.assertEqual(report["corners"][1]["status"], "fail")
+
+
+def binding(**overrides) -> dict:
+    path, record_id, amp = bt.seed_provenance(SEED_CSV, REPO_ROOT, bt.DEFAULT_STARTUP_BODY)
+    base = {"seed_path": path, "seed_record": record_id, "seed_amp": amp, "msense_w": "10u",
+            "amp": bt.amp_cards(AMP.read_text())}
+    base.update(overrides)
+    return base
 
 
 class SpecTests(unittest.TestCase):
-    def spec(self, td: str, **overrides) -> dict:
-        out = Path(td) / "record-spec.json"
-        args = dict(spec=str(EXP_DIR / "testbench" / f"{STEM}.record-spec.json"), msense_w="10u",
-                    seed_csv=str(SEED_CSV), work=td, repo_root=str(REPO_ROOT), amp_netlist=str(AMP),
-                    startup_body=bt.DEFAULT_STARTUP_BODY, output=str(out))
-        args.update(overrides)
-        bt.spec(argparse.Namespace(**args))
-        return json.loads(out.read_text())
+    TEMPLATE = EXP_DIR / "testbench" / f"{STEM}.record-spec.json"
+
+    def spec(self, **overrides) -> dict:
+        return bt.expand_spec(json.loads(self.TEMPLATE.read_text()), binding(**overrides))
 
     def test_columns_expand_over_codes_and_the_transient_label(self):
-        with tempfile.TemporaryDirectory() as td:
-            data = self.spec(td)
-        extra = data["extra_columns"]
+        extra = self.spec()["extra_columns"]
         self.assertEqual(extra["mos_section"]["sf_code127"], "mos_sf")
         self.assertEqual(extra["mos_section"]["fs_tranval"], "mos_fs")
         self.assertEqual(extra["hbt_section"]["wcs_code255"], "hbt_wcs")
@@ -474,28 +510,167 @@ class SpecTests(unittest.TestCase):
                          "a row outside the grid is harmless; the adapter keys by the row's label")
 
     def test_provenance_states_both_amplifiers_and_the_seed_record(self):
-        with tempfile.TemporaryDirectory() as td:
-            data = self.spec(td)
+        data = self.spec()
         provenance = data["Netlist provenance"]
         self.assertIn(str(SEED_CSV.relative_to(REPO_ROOT)), provenance)
         self.assertIn(SEED_CSV.stem, provenance)
-        self.assertIn("XMN1-XMN4 sg13_hv_nmos l=1u m=1 ng=1 w=10u", provenance)
+        self.assertIn("XMN1-XMN4 sg13_hv_nmos l=1u m=1 ng=1 w=10u -- NOT the XMN1-XMN4", provenance)
         self.assertIn("XMN1 sg13_hv_nmos l=4u m=1 ng=1 w=40u", data["Devices"])
         self.assertIn("XMTAIL sg13_hv_pmos l=1u m=1 ng=1 w=10u", data["Devices"])
         self.assertNotIn("@@", json.dumps({k: v for k, v in data.items() if k != "_comment"}))
-        for field in ("Experiment", "Claim", "Devices", "Netlist provenance", "PDK",
-                      "Corner matrix run", "request", "author"):
-            self.assertTrue(data.get(field), field)
 
-    def test_the_seed_record_is_the_one_the_grid_was_prepared_with(self):
-        """`--record` must not re-pick the newest startup record: it names the
-        one `prepare` cached (a newer record landing mid-campaign changes
-        nothing about the seeds that were submitted)."""
+    def test_the_seed_amplifier_is_never_assumed_to_be_stale(self):
+        self.assertNotIn("pre-resize", self.TEMPLATE.read_text().split('"Netlist provenance"')[1]
+                         .split('"PDK"')[0])
+        fresh = self.spec(seed_amp="XMN1-XMN4 sg13_hv_nmos l=4u m=1 ng=1 w=40u")
+        self.assertIn("the same XMN1-XMN4 cards", fresh["Netlist provenance"])
+        lost = self.spec(seed_amp="not readable from git history")
+        self.assertIn("not established", lost["Netlist provenance"])
+
+
+class CampaignCase(unittest.TestCase):
+    """A prepared batch work directory with submission identities and reports
+    shaped like `klt sim`'s: each analysis declares its own measurements."""
+
+    OP_NAMES = ("sns1_v", "sns2_v", "fb_v", "vref_v", "det_v", "vbeq3_v", "i_mkfb_a")
+    TRAN_NAMES = ("sns1_v", "sns2_v", "fb_v", "det_v", "vbeq3_v", "i_mkfb_a",
+                  "vref_2ms_v", "vref_3ms_v")
+    prepare = PrepareTests.prepare
+
+    def campaign(self, work: Path, shards: list) -> None:
+        self.prepare(str(work))
+        (work / "manifest.tsv").write_text("".join(s.manifest_row() + "\n" for s in shards))
+        for shard in shards:
+            report_path = work / shard.report
+            extras = ["--extra", str(SEED_CSV)]
+            for verb in ("begin", "commit"):
+                if verb == "commit":
+                    report_path.write_text('{"status": "pass"}')
+                args = [str(work / shard.request), str(report_path), *extras] if verb == "begin" \
+                    else [str(report_path)]
+                subprocess.run([sys.executable, str(HARNESS_DIR / "submission_identity.py"), verb, *args],
+                               check=True, capture_output=True)
+            names = self.OP_NAMES if shard.kind == bt.KIND_OP else self.TRAN_NAMES
+            corners = []
+            for code in shard.codes:
+                for temp in shard.temps:
+                    make = op_corner("x", code, temp, shard.vdd) if shard.kind == bt.KIND_OP \
+                        else tran_corner("x")
+                    suffix = f"/params:trim_code={code}" if shard.kind == bt.KIND_OP else ""
+                    make.update(corner_id=f"{shard.label}/novdd/{temp}C{suffix}")
+                    make.pop("supply_v")
+                    if shard.kind != bt.KIND_OP:
+                        make.pop("params", None)
+                    corners.append(make)
+            (work / shard.fixed_report).write_text(json.dumps({
+                "status": "pass", "corners": corners,
+                "measurements": [{"name": n, "unit": None, "limits": None} for n in names]}))
+
+    def merge(self, work: Path, shards: list) -> dict:
+        points = work / "points.json"
+        points.write_text(json.dumps({"points": bt.expected_points(shards)}))
+        with mock.patch("sys.stdout", new_callable=io.StringIO):
+            bt.main(["merge", "--manifest", str(work / "manifest.tsv"), "--work", str(work),
+                     "--expect-grid", str(points), "-o", str(work / "merged.json")])
+        return json.loads((work / "merged.json").read_text())
+
+
+class MergeEntryTests(CampaignCase):
+    ANCHORS = bt.sanity_plan()
+
+    def test_the_two_analyses_merge_with_their_own_declarations(self):
         with tempfile.TemporaryDirectory() as td:
-            cached = Path(td) / "seed-record.txt"
-            cached.write_text(f"{SEED_CSV}\n")
-            data = self.spec(td, seed_csv=None)
-        self.assertIn(SEED_CSV.stem, data["Netlist provenance"])
+            work = Path(td)
+            self.campaign(work, self.ANCHORS)
+            merged = self.merge(work, self.ANCHORS)
+        self.assertEqual({m["name"] for m in merged["measurements"]},
+                         set(self.OP_NAMES) | set(self.TRAN_NAMES))
+        self.assertEqual(len(merged["corners"]), 2)
+        self.assertIn("amp", merged[bt.BINDING_KEY])
+
+    def test_shards_of_one_analysis_must_still_agree(self):
+        shards = [bt.shard_plan()[0], bt.shard_plan()[1]]
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self.campaign(work, shards)
+            path = work / shards[1].fixed_report
+            report = json.loads(path.read_text())
+            report["measurements"].pop()
+            path.write_text(json.dumps(report))
+            with self.assertRaises(mbs.ShardError):
+                self.merge(work, shards)
+
+    def test_a_sanity_run_cannot_change_the_batch_binding(self):
+        with tempfile.TemporaryDirectory() as td:
+            work = self.prepare(td)
+            before = (work / bt.BINDING_FILE).read_bytes()
+            other = work / "20260101-000000-00000000.csv"
+            other.write_text(SEED_CSV.read_text())
+            self.prepare(td, mode="sanity", seed_csv=str(other), osdi_dir="/o", bundle="/b")
+            self.assertEqual((work / bt.BINDING_FILE).read_bytes(), before)
+
+    def test_a_work_dir_re_prepared_after_submission_is_refused(self):
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            self.campaign(work, self.ANCHORS)
+            self.prepare(td, msense_w="20u", seed_csv=str(SEED_CSV))
+            (work / "manifest.tsv").write_text("".join(s.manifest_row() + "\n" for s in self.ANCHORS))
+            with self.assertRaises(SystemExit) as ctx:
+                self.merge(work, self.ANCHORS)
+        self.assertIn("re-prepared", str(ctx.exception))
+
+
+class RecordTests(CampaignCase):
+    def publish(self, work: Path, passing=lambda shard, code: True, deck_text=None):
+        self.prepare(str(work))
+        bound = json.loads((work / bt.BINDING_FILE).read_text())
+        (work / "corner.log").write_text("log\n")
+        (work / "corner.cir").write_text(deck_text or AMP.read_text().replace(".end\n", "\n"))
+        corners = full_grid(passing)
+        for corner in corners:
+            corner["artifacts"] = {"log": str(work / "corner.log"), "deck": "corner.cir"}
+        report = {"status": "pass", "corners": corners, bt.BINDING_KEY: bound}
+        for key, value in (("passed", "pass"), ("failed", "fail")):
+            report[key] = sum(c["status"] == value for c in corners)
+        report["status"] = "fail" if report["failed"] else "pass"
+        (work / "report.json").write_text(json.dumps(report))
+        root = work / "repo"
+        args = argparse.Namespace(
+            report=str(work / "report.json"), work=str(work), repo_root=str(root),
+            spec=str(SpecTests.TEMPLATE), experiment=str(root / "sim" / "closed-loop-vref-boxtc-trim"),
+            record_id="20260101-000000-abc1234")
+        store = FakeStore()
+        cwd = os.getcwd()
+        os.chdir(work)
+        try:
+            with mock.patch("sys.stdout", new_callable=io.StringIO):
+                bt.record(args, store=store)
+        finally:
+            os.chdir(cwd)
+        return root, store
+
+    def test_record_and_both_companions_publish_under_one_id(self):
+        with tempfile.TemporaryDirectory() as td:
+            root, _ = self.publish(Path(td).resolve())
+            names = {p.name for p in (root / "sim/closed-loop-vref-boxtc-trim/records").iterdir()}
+        self.assertLessEqual({f"20260101-000000-abc1234{s}" for s in
+                              (".csv", ".md", "-report.json", "-boxtc.csv", "-trimdtc.csv")}, names)
+
+    def test_an_underivable_companion_publishes_nothing(self):
+        anchors_only = lambda shard, code: shard.label == "typ" and code == 128 and shard.vdd == 3.30
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(SystemExit) as ctx:
+                self.publish(Path(td).resolve(), passing=anchors_only)
+            self.assertIn("neighbour", str(ctx.exception))
+            self.assertFalse((Path(td) / "repo").exists())
+
+    def test_a_deck_with_another_amplifier_is_refused(self):
+        stale = AMP.read_text().replace("w=40u l=4u", "w=10u l=1u")
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(SystemExit) as ctx:
+                self.publish(Path(td).resolve(), deck_text=stale)
+            self.assertIn("simulated deck", str(ctx.exception))
+            self.assertFalse((Path(td) / "repo").exists())
 
 
 class RunnerTests(unittest.TestCase):
@@ -509,8 +684,9 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("vref_3ms_v=${ANCHOR_VREF_V}", text,
                          "the pre-dispatch gate is one .op point; the transient path is gated by validate")
         self.assertIn("sanity_anchors.py", text)
-        # the record gate runs after the campaign and again before the mint
-        self.assertEqual(text.count('bt_validate "${WORK}/report-enriched.json"'), 2)
+        # the record gate runs after the campaign; `record` re-runs it itself
+        self.assertEqual(text.count('bt_validate "${WORK}/report-enriched.json"'), 1)
+        self.assertIn('"${BT_PY}" record "${WORK}/report-enriched.json"', text)
         for banned in ("ngspice -b", "xargs -P", "parallel", "nohup", "setsid", "--magnitude"):
             self.assertNotIn(banned, text)
 

@@ -72,6 +72,8 @@ SANITY_OP="op-near-typ-3p30-s27"
 klt_sim_read_msense_width "design/netlist/bandgap_startup.spice"
 IDENT_ARGS+=(--extra "${BT_PY}" --extra "${HARNESS_DIR}/boxtc_companion.py"
   --extra "${HARNESS_DIR}/enrich_pvt_report.py"
+  --extra "${HARNESS_DIR}/klt_sim_evidence.py" --extra "${HARNESS_DIR}/evidence_store.py"
+  --extra "${HARNESS_DIR}/extraction_binding.py" --extra "${HARNESS_DIR}/submission_identity.py"
   --extra "${EXP_DIR}/testbench/${STEM}.tran.body.spice.tmpl"
   --extra "${EXP_DIR}/testbench/${STEM}.tran.request.json.tmpl"
   --extra "${SEED_CSV}" --declare "msense_w=${MSENSE_W}"
@@ -90,6 +92,7 @@ bt_prepare() {
     --tran-request-template "${EXP_DIR}/testbench/${STEM}.tran.request.json.tmpl" \
     --tran-body-template "${EXP_DIR}/testbench/${STEM}.tran.body.spice.tmpl" \
     --amp-netlist "${REPO_ROOT}/design/netlist/bandgap_amp.spice" \
+    --repo-root "${REPO_ROOT}" \
     --work "${WORK}" --seed-csv "${SEED_CSV}" --msense-w "${MSENSE_W}"
 }
 
@@ -158,23 +161,14 @@ bt_batch() {
   echo "                 mint evidence with: KLT_SIM_WORK=${WORK} run_klt_sim.sh --record"
 }
 
+# `record` revalidates the report, checks it against the binding `--batch`
+# prepared, and publishes the record with both companions under one id.
+# Graded FAIL points are published (the legacy record shipped 33); only a
+# refusal or publication error stops the mint.
 bt_record() {
-  bt_validate "${WORK}/report-enriched.json"
-  python3 "${BT_PY}" spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" \
-    --msense-w "${MSENSE_W}" --work "${WORK}" --repo-root "${REPO_ROOT}" \
-    --amp-netlist "${REPO_ROOT}/design/netlist/bandgap_amp.spice" -o "${WORK}/record-spec.json"
-  # --allow-graded-fail: the record is published with whatever verdicts the
-  # unchanged gates grade (the legacy record shipped 33 FAIL points); only a
-  # publication error stops the mint.
-  ( cd "${WORK}" && python3 "${HARNESS_DIR}/klt_sim_evidence.py" \
-      --report "${WORK}/report-enriched.json" \
-      --spec "${WORK}/record-spec.json" \
-      --experiment "${EXP_DIR}" --allow-graded-fail )
-  local csv
-  # ids sort by timestamp: the last primary CSV is the record just minted
-  # (every companion kind is skipped by the shared lookup).
-  klt_sim_newest_record_csv "${EXP_DIR}/records" csv || exit $?
-  python3 "${BT_PY}" companions "${csv}"
+  ( cd "${WORK}" && python3 "${BT_PY}" record "${WORK}/report-enriched.json" \
+      --spec "${EXP_DIR}/testbench/${STEM}.record-spec.json" --work "${WORK}" \
+      --experiment "${EXP_DIR}" --repo-root "${REPO_ROOT}" )
 }
 
 case "${MODE}" in
