@@ -708,6 +708,50 @@ class Collect(unittest.TestCase):
         self.assertEqual(len(covered), len(set(covered)))
         self.assertEqual(set(covered), {i for i in ids["combined"] if i.startswith("mc_")} - passed)
 
+    def test_resumed_units_are_refused(self):
+        units, _, retry, _ = self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "slice-a" / "report.json"
+        rep = json.loads(path.read_text())
+        rep["units"][0]["resumed"] = True  # retry[0]: slice-a's passed unit
+        path.write_text(json.dumps(rep))
+        with self.assertRaisesRegex(SystemExit, "were resumed"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_from_a_resumed_unit_is_refused(self):
+        out, lost = self.errored_grid()
+        units = json.loads((self.td / "manifest-grid.json").read_text())[0]["units"]
+        self.report("combined", [u for u in units if u["id"] in lost])
+        path = self.td / "artifacts" / "combined" / "report.json"
+        rep = json.loads(path.read_text())
+        rep["units"][0]["resumed"] = True
+        path.write_text(json.dumps(rep))
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "were resumed"):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_split_list_collects_whole(self):
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        quiet(g.main, ["split", "mc", "--work", str(self.td), "--size", "6"])
+        by_id = {u["id"]: u for u in units}
+        labels, covered = [], []
+        for path in sorted(self.td.glob("request-mc-*.json")):
+            label = path.stem.removeprefix("request-")
+            ids = [d["id"] for d in json.loads(path.read_text())["decks"]]
+            self.assertLessEqual(len(ids), 6)
+            self.report(label, [by_id[i] for i in ids])
+            labels.append(label)
+            covered += ids
+        self.assertGreater(len(labels), 1)
+        self.assertEqual(covered, [u["id"] for u in units])
+        out = self.collect("mc", "--run", ",".join(labels))
+        self.assertEqual([r["unit"] for r in g.read(out)], covered)
+
     def test_a_slice_that_is_not_its_own_request_s_run_is_refused(self):
         self.sliced_mc()
         (self.td / "request-slice-b.json").write_text(json.dumps({"decks": [{"id": "other"}]}))

@@ -392,7 +392,7 @@ Spread per window around the nominal (all steps inside the window):
 - **`xmp34-l2`'s length is the fragile one at its own worst corner**: at
   `bcs`/125 °C/3.30 V the sweep spans 60.58–78.68 dB, and at
   `bcs`/125 °C/3.63 V seven of the 41 steps read at or below 60 dB (58.18 dB
-  at −20 %). The length change is not tuned to a null, but its margin
+  at +20 %). The length change is not tuned to a null, but its margin
   thins by 4.3 dB over a 20 % length error at its worst corner, against
   2.1–2.2 dB for either width change at theirs.
 
@@ -417,9 +417,7 @@ the fleet's default pool:
 
 So five of the six finalist × corner points have a fleet report for every
 deck — 1,060 decks graded or timed out, of which 1,050 pass and 10 are
-persistent unit timeouts (`xmp34-w5` 2.97 V draws 55, 79, 88; 3.30 V draws
-6, 116; `xtail-w20` 2.97 V draw 46, 3.30 V draw 119; `xmp34-l2` 2.97 V
-draws 4, 55, 98) — and the sixth, `xmp34-l2` at its worst corner, has none.
+outstanding unit timeouts — and the sixth, `xmp34-l2` at its worst corner, has none.
 `collect mc` grades a stage only whole (it writes nothing while any deck
 never came back, and `results/mc.tsv` must hold exactly
 `request-mc.json`), so **no mismatch number is quoted here**: the draws'
@@ -427,8 +425,20 @@ spread, the count at or below 60 dB, the parity duplicate and the negative
 control are all read from the table once it exists. **The mismatch half of
 acceptance criterion 3 is open.** To finish it, restore the four earlier
 reports and re-run `combined-mc2` (*Reproduce*, *Finishing the committed
-run*). The ten persistent timeouts are decks to look at separately:
-a mismatch draw that keeps the AC analysis from finishing in 300 s is an
+run*).
+
+The ten outstanding timeouts are decks to look at separately, and they are not
+equally well established:
+
+- **Four timed out twice** (the first job and a slice): `xmp34-w5` 2.97 V
+  draws 55, 79, 88 and 3.30 V draw 6.
+- **Six have one recorded unit timeout**, in the slice that ran them:
+  `xmp34-w5` 3.30 V draw 116 (`mc3`); `xtail-w20` 2.97 V draw 46 (`mc1`) and
+  3.30 V draw 119 (`mc3`); `xmp34-l2` 2.97 V draws 4, 55, 98 (`mc4`). Each is
+  also in the first job's `unrecovered_ids`, which does not say the draw
+  failed to solve there.
+
+A mismatch draw that keeps the AC analysis from finishing in 300 s is an
 invalid run to count, not a reading.
 
 ## Recommendation
@@ -512,18 +522,24 @@ python3 $S prepare mc     --work "$W" --seed-csv $SEED --corner bcs:125:2.97 --c
 python3 $S check-decks "$W"
 run() {
   ( cd "$W" && klt sim request-$1.json --backend batch --wait-for-capacity 600 \
-      --resume --format json -o artifacts/$1 > report-$1.json 2> klt-$1.log )
+      --format json -o artifacts/$1 > report-$1.json 2> klt-$1.log )
 }
 # from scratch: one request per stage
-for stage in screen grid pert mc; do
+for stage in screen grid pert; do
   run $stage
   python3 $S collect $stage --work "$W"        # writes results/$stage.tsv
 done
+# The 1,272-deck mc list does not finish within the fleet's 3,600 s whole-job
+# ceiling as one job: six requests of 212 decks, one finalist x corner each.
+PARTS=$(python3 $S split mc --work "$W")        # mc-1,...,mc-6
+for part in ${PARTS//,/ }; do run $part; done
+python3 $S collect mc --work "$W" --run "$PARTS"
 python3 $S summary                              # the tables above
 ```
 
-The `mc` list does not finish within the fleet's 3,600 s whole-job ceiling
-as one job, so from scratch it has to be run as several (`collect --run`).
+None of these passes `klt sim --resume`: `collect` refuses the units it
+carries over (*What `collect` requires*). To re-read a job that was submitted
+but whose report was lost, use `--attach` as below.
 
 ### Finishing the committed run
 
@@ -571,6 +587,11 @@ files: the image's own on both, or staged models with equal worker digests,
 with no model comparison reporting a mismatch. Missing evidence refuses like a
 difference. So if the fleet image has changed since the earlier jobs,
 `combined-mc2` cannot be pooled with them.
+
+A unit marked `resumed` (`klt sim --resume` carried it over from an earlier
+run) is refused when it would contribute a row. The report puts it under the
+new run's environment and records neither the job nor the environment that
+produced it. Run that request again without `--resume`.
 
 `--retry` replaces only the errored rows and records the replacing run and
 its units under `retries` in the sidecar; a job the sidecar already names is

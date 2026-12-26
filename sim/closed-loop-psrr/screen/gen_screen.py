@@ -34,7 +34,7 @@ re-derived here.
     W=$(mktemp -d)
     sim/closed-loop-psrr/screen/gen_screen.py prepare screen --work "$W"
     ( cd "$W" && klt sim --batch-set request-screen-*.json --max-in-flight 4 \\
-        --wait-for-capacity 600 --resume --format json -o artifacts ) 2> klt-stderr.log
+        --wait-for-capacity 600 --format json -o artifacts ) 2> klt-stderr.log
     sim/closed-loop-psrr/screen/gen_screen.py collect screen --work "$W"
 
 `collect` writes results/<stage>.tsv beside this file (one row per deck, the
@@ -46,11 +46,12 @@ writes one request out of the grid's errored units and the pert and mc lists;
 `collect --run combined` reads pert and mc from its report, and
 `collect grid --retry --run combined` overlays the re-run units on the errored
 rows of the existing results/grid.tsv, keeping every other row. A list the
-fleet's whole-job ceiling cut short is finished as several single-job requests
-(`--max-units-per-job`, or slices of the request), and `collect --run a,b,c`
-reads the stage from those reports: each must be a run of its own
-request-<label>.json, and a unit several returned is the one that passed, else
-the last run's.
+fleet's whole-job ceiling cannot hold is run as several single-job requests
+(`split` writes them), and `collect --run a,b,c` reads the stage from those
+reports: each must be a run of its own request-<label>.json, and a unit several
+returned is the one that passed, else the last run's. A unit `klt sim --resume`
+carried over from an earlier run is refused: its report does not say which job
+or environment produced it.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
 acceptance criterion 4 (each rendered deck's amplifier differs from the pinned
 inputs/bandgap_amp.spice only in the named sizes) over a prepared work
@@ -787,6 +788,13 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     wanted_ids = [s["id"] for e in manifest for s in e["units"] if not a.retry or s["id"] in wanted]
     supplying = {home[uid][0] for uid in wanted_ids if uid in home}
     contributing = [label for label in labels if label in supplying]
+    # A unit `--resume` carried over sits under this report's environment, not
+    # the one of the job that ran it, and names neither.
+    cached = [uid for uid in wanted_ids if uid in home and home[uid][1].get("resumed")]
+    if cached:
+        raise SystemExit(f"gen_screen.py: {len(cached)} {a.stage} units were resumed from an earlier run, whose "
+                         f"job and environment the report does not record (first: {cached[:3]}) -- nothing "
+                         "written; run their request again without --resume")
     if a.retry:
         used = consumed_jobs(original)
         for label in contributing:
@@ -842,7 +850,7 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     if missing:
         total = len(wanted) if a.retry else sum(len(e["units"]) for e in manifest)
         raise SystemExit(f"gen_screen.py: {len(missing)} of {total} {a.stage} units never came back "
-                         f"(first: {missing[:3]}) -- nothing written; re-submit with --resume")
+                         f"(first: {missing[:3]}) -- nothing written; run their request again")
     cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
     table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
     buf = io.StringIO()
@@ -910,6 +918,21 @@ def slices(a: argparse.Namespace) -> None:
                  and any(d["id"].startswith(f"mc_{point}_") for point in points)]
         (work / f"request-{label}.json").write_text(json.dumps({**req, "decks": decks}, indent=2) + "\n")
         print(f"{label}: {len(decks)} decks")
+
+
+def split(a: argparse.Namespace) -> None:
+    """A prepared stage's request as several, each small enough to be one job."""
+    work = Path(a.work).resolve()
+    req = json.loads((work / f"request-{a.stage}.json").read_text())
+    if a.size < 1:
+        raise SystemExit("gen_screen.py: --size must be at least 1")
+    labels = []
+    for start in range(0, len(req["decks"]), a.size):
+        label = f"{a.stage}-{len(labels) + 1}"
+        decks = req["decks"][start:start + a.size]
+        (work / f"request-{label}.json").write_text(json.dumps({**req, "decks": decks}, indent=2) + "\n")
+        labels.append(label)
+    print(",".join(labels))
 
 
 def combine(a: argparse.Namespace) -> None:
@@ -1220,6 +1243,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", required=True)
     p.add_argument("--grid-results", default=str(HERE / "results" / "grid.tsv"))
     p.set_defaults(fn=combine)
+
+    p = sub.add_parser("split", help="write a prepared stage as single-job requests; prints their labels")
+    p.add_argument("stage", choices=STAGES)
+    p.add_argument("--work", required=True)
+    p.add_argument("--size", type=int, default=212, help="decks per request (212: one mc point at --n 200)")
+    p.set_defaults(fn=split)
 
     p = sub.add_parser("slices", help="rebuild the committed run's combined request and its mc slices")
     p.add_argument("--work", required=True)
