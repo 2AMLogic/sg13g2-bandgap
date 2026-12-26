@@ -10,17 +10,20 @@ finalist the two sensitivity checks the issue asks for — the changed size
 stepped, and seeded mismatch draws — at its worst corner. `design/` is
 untouched; #638 applies the choice.
 
-**Verdict (provisional).** Both finalists the partial screen named clear
-the 45-point grid on every point that has run: `xmp34-w5` (`XMP3`/`XMP4`
-w 10 µm → 5 µm) reads 66.69138 dB at its worst corner
-`bcs`/125 °C/2.97 V (+6.69138 dB over the bound) and `xtail-w20` (`XMTAIL`
-w 10 µm → 20 µm) 66.53744 dB there (+6.53744 dB), against the as-built's
-52.65478 dB (−7.34522 dB). A third candidate added here, `xmp34-l2`, is
-flat but weaker (+4.84624 dB) and carries DR-0017's instability caveat.
-The recommendation is `xmp34-w5`, **provisional**: 8 grid points are still
-to re-run, and the issue's two sensitivity checks (stepped size, seeded
-mismatch draws) are generated but have not run (the job submitted for them
-was cancelled) — acceptance criterion 3 is open.
+**Verdict.** On the completed 45-point grids both finalists the partial
+screen named clear every point: `xmp34-w5` (`XMP3`/`XMP4` w 10 µm → 5 µm)
+reads 66.69138 dB at its worst corner `bcs`/125 °C/2.97 V (+6.69138 dB over
+the bound) and `xtail-w20` (`XMTAIL` w 10 µm → 20 µm) 66.53744 dB there
+(+6.53744 dB), against the as-built's 52.65478 dB (−7.34522 dB; 8 of its 45
+points at or below 60 dB). `xmp34-l2` is flat but weaker (+4.84624 dB) and
+has one point the bench's verdict fails. The recommendation is
+**`xmp34-w5`**, now on the complete grid and on the stepped-size check at
+the binding corner (every one of the 41 steps within ±20 % of the nominal
+reads 64.52–69.13 dB there, none at or below 60 dB). The seeded mismatch
+draws have run for five of the six finalist × corner points on the fleet
+but are **not yet collected** — the sixth slice was reclaimed by Spot and
+`collect` refuses a partial list — so the mismatch half of acceptance
+criterion 3 is open (see *Sensitivity at the worst corner*).
 
 
 Everything below was simulated on the batch fleet through `klt sim`
@@ -46,9 +49,8 @@ deck is graded with `sim/harness/enrich_ac_report.py`'s own `enrich()` (the
 record path's dB conversions, the op-match verdict against that record's
 per-temperature row with the legacy 50 mV band, and startup-released /
 loop-closed / fb-not-railed), and the as-built control reproduces the
-committed record at the 44 grid points graded so far (one of 45 timed out) —
-`psrr_dc_lin`, `fb_op_v` and `vref_op_v` identical to every printed digit
-(0.00000 dB worst difference).
+committed record at all 45 grid points — `psrr_dc_lin`, `fb_op_v` and
+`vref_op_v` identical to every printed digit (0.00000 dB worst difference).
 
 **Transport.** One `klt sim` deck-list request per stage, on the batch
 fleet; the job ids, engine and worker PDK stamp are in
@@ -171,28 +173,37 @@ highest minima over the three corners in the table (67.11, 66.97 and
 
 Fleet job `klt-sim-5d06403541cc` (c7i.4xlarge, ngspice 47, 180 decks). On
 this attempt the runner was asked for a pool of 8 workers, which made every
-unit 20–30× slower and timed 8 of the 180 out at 300 s (see *Reproduce*);
-those 8 have not been re-run (the retry job, `klt-sim-b477cc5b96a3`, was
-cancelled) and are marked `…` below. An errored deck's partial numbers
-are not counted anywhere.
+unit 20–30× slower and timed 8 of the 180 out at 300 s (see *Reproduce*).
+Those 8 were re-run on the fleet's default pool as the first eight decks of
+job `klt-sim-1ae1e332e62e` (m6i.4xlarge, ngspice 47, the same worker PDK
+stamp and engine as the original — `collect grid --retry` refuses the overlay
+otherwise); all eight finished in 6.4–27 s, seven pass the bench's verdict
+and the eighth, the `xmp34-l2` point below, fails it. In
+`results/grid.tsv` the eight re-run rows carry `request = combined`, the
+other 172 `grid`; `results/grid.environment.json` keeps the original job's
+stamp and lists the retry job and its eight units under `retries`. An
+errored or failed deck's partial numbers are not counted anywhere.
 
 | candidate | change (µm) | graded points | at or below 60 dB | worst corner | worst PSRR @ DC (dB) | margin over 60 dB (dB) |
 |---|---|---:|---:|---|---:|---:|
-| `asbuilt` | as built | 44 of 45 | 7 | `bcs`/125 °C/3.63 V | 52.65478 | −7.34522 |
-| `xmp34-w5` | XMP3, XMP4 w 10 → 5 | 42 of 45 | 0 | `bcs`/125 °C/2.97 V | 66.69138 | +6.69138 |
-| `xtail-w20` | XMTAIL w 10 → 20 | 42 of 45 | 0 | `bcs`/125 °C/2.97 V | 66.53744 | +6.53744 |
+| `asbuilt` | as built | 45 of 45 | 8 | `bcs`/125 °C/3.63 V | 52.65478 | −7.34522 |
+| `xmp34-w5` | XMP3, XMP4 w 10 → 5 | 45 of 45 | 0 | `bcs`/125 °C/2.97 V | 66.69138 | +6.69138 |
+| `xtail-w20` | XMTAIL w 10 → 20 | 45 of 45 | 0 | `bcs`/125 °C/2.97 V | 66.53744 | +6.53744 |
 | `xmp34-l2` | XMP3, XMP4 l 1 → 2 | 44 of 45 | 0 | `bcs`/125 °C/3.30 V | 64.84624 | +4.84624 |
 
 The margin is the worst graded point against the ratified bound, unrounded
-(`psrr_dc_lin` through the record path's own −20·log10).
+(`psrr_dc_lin` through the record path's own −20·log10). A candidate is
+recommended only with all 45 points graded, valid and strictly above 60 dB;
+`xmp34-l2` fails that on one point (`bcs`/−40 °C/3.30 V, `†` below).
 
-Per-point DC PSRR (dB), each cell the three supplies 2.97 / 3.30 / 3.63 V:
+Per-point DC PSRR (dB), each cell the three supplies 2.97 / 3.30 / 3.63 V
+(`†` the deck ran but the bench's verdict failed: not a reading):
 
 `asbuilt`:
 
 | corner | −40 °C | 27 °C | 125 °C |
 |---|---|---|---|
-| `typ` | 76.43 / 78.95 / 65.45 | 76.46 / 70.78 / 59.93 | 82.07 / 62.36 / … |
+| `typ` | 76.43 / 78.95 / 65.45 | 76.46 / 70.78 / 59.93 | 82.07 / 62.36 / 53.37 |
 | `bcs` | 77.92 / 75.99 / 64.41 | 78.99 / 68.81 / 59.04 | 97.15 / 61.03 / 52.65 |
 | `wcs` | 75.31 / 82.74 / 66.47 | 74.70 / 72.98 / 60.81 | 76.91 / 63.90 / 54.23 |
 | `sf` | 77.23 / 77.73 / 65.17 | 77.71 / 70.01 / 59.70 | 87.17 / 61.86 / 53.20 |
@@ -202,53 +213,62 @@ Per-point DC PSRR (dB), each cell the three supplies 2.97 / 3.30 / 3.63 V:
 
 | corner | −40 °C | 27 °C | 125 °C |
 |---|---|---|---|
-| `typ` | 73.50 / 74.62 / 78.10 | 70.75 / 72.60 / 80.83 | … / 69.98 / … |
+| `typ` | 73.50 / 74.62 / 78.10 | 70.75 / 72.60 / 80.83 | 67.09 / 69.98 / 92.67 |
 | `bcs` | 73.21 / 74.06 / 76.68 | 70.46 / 72.00 / 78.37 | 66.69 / 69.16 / 90.55 |
 | `wcs` | 73.72 / 75.07 / 79.35 | 70.97 / 73.08 / 83.16 | 67.30 / 70.34 / 91.76 |
-| `sf` | 73.45 / 74.52 / 77.87 | 70.71 / 72.50 / 80.39 | 67.03 / 69.81 / … |
+| `sf` | 73.45 / 74.52 / 77.87 | 70.71 / 72.50 / 80.39 | 67.03 / 69.81 / 99.46 |
 | `fs` | 73.53 / 74.70 / 78.30 | 70.79 / 72.70 / 81.24 | 67.11 / 70.06 / 90.93 |
 
 `xtail-w20`:
 
 | corner | −40 °C | 27 °C | 125 °C |
 |---|---|---|---|
-| `typ` | 73.35 / 74.22 / 76.72 | 70.58 / 72.14 / 78.32 | … / 69.49 / 93.35 |
+| `typ` | 73.35 / 74.22 / 76.72 | 70.58 / 72.14 / 78.32 | 66.93 / 69.49 / 93.35 |
 | `bcs` | 73.04 / 73.58 / 75.22 | 70.26 / 71.46 / 76.01 | 66.54 / 68.64 / 81.64 |
 | `wcs` | 73.59 / 74.74 / 78.07 | 70.82 / 72.69 / 80.54 | 67.18 / 70.00 / 132.99 |
-| `sf` | 73.30 / 74.10 / 76.45 | 70.53 / 72.01 / 77.86 | 66.87 / … / 89.09 |
-| `fs` | 73.39 / 74.32 / 76.97 | 70.62 / 72.26 / 78.74 | 66.97 / 69.61 / … |
+| `sf` | 73.30 / 74.10 / 76.45 | 70.53 / 72.01 / 77.86 | 66.87 / 69.31 / 89.09 |
+| `fs` | 73.39 / 74.32 / 76.97 | 70.62 / 72.26 / 78.74 | 66.97 / 69.61 / 97.50 |
 
 `xmp34-l2`:
 
 | corner | −40 °C | 27 °C | 125 °C |
 |---|---|---|---|
 | `typ` | 73.37 / 71.50 / 69.86 | 70.27 / 69.20 / 69.15 | 66.31 / 66.18 / 69.18 |
-| `bcs` | 72.67 / … / 68.05 | 69.61 / 67.96 / 67.04 | 65.60 / 64.85 / 66.20 |
+| `bcs` | 72.67 / 70.25 † / 68.05 | 69.61 / 67.96 / 67.04 | 65.60 / 64.85 / 66.20 |
 | `wcs` | 73.93 / 72.63 / 71.66 | 70.81 / 70.32 / 71.29 | 66.80 / 67.20 / 71.40 |
 | `sf` | 73.09 / 71.02 / 69.21 | 70.02 / 68.73 / 68.39 | 66.07 / 65.69 / 68.06 |
 | `fs` | 73.62 / 71.96 / 70.51 | 70.50 / 69.64 / 69.90 | 66.50 / 66.60 / 70.18 |
 
 **What the grids say.**
 
-- **The control is the record.** As built, the 44 graded points read
+- **The control is the record.** As built, all 45 points read
   `psrr_dc_lin`, `fb_op_v` and `vref_op_v` identical to
   `20261224-193044-632df2cd` at every printed digit, so the deck path and
-  the harness's corner path measure the same thing.
-- **`xmp34-w5` and `xtail-w20` clear every graded point with +6.5 to +6.7 dB
+  the harness's corner path measure the same thing — the re-run point
+  (`typ`/125 °C/3.63 V, 53.36931 dB) included.
+- **`xmp34-w5` and `xtail-w20` clear all 45 points with +6.5 to +6.7 dB
   to spare, and they move the problem rather than remove it.** The
   3.63 V/125 °C family that fails as built (52.65–54.23 dB) now reads
   81.6–133 dB — that is where their null sits — while the 2.97 V/125 °C
   family, 76.9–97.2 dB as built, drops to 66.5–67.3 dB and becomes the
-  binding corner for every process. Their grids have the same floor
+  binding corner for every process. The three re-run points of each
+  (`typ`/125 °C/2.97 V and two more at 3.30–3.63 V) land inside those
+  families and move no worst corner: the minima stay `bcs`/125 °C/2.97 V at
+  66.69138 and 66.53744 dB. Their grids have the same floor
   everywhere else too: 70.3–70.8 dB at 27 °C/2.97 V against the as-built's
   74.7–79.0.
-- **`xmp34-l2` is flat** — 64.85 to 73.93 dB over the whole grid, no null,
-  every process at 125 °C within 1.2 dB — but carries +4.85 dB at its worst
-  point and two marks against it: DR-0017's instability measurement for this
-  change on the previous mirror, and `bcs`/−40 °C/3.30 V, where the seeded
-  DC solve landed in a degenerate equilibrium (`vref_op_v` 0.641 V,
-  `|sns1 − sns2|` 43 mV) and the deck's AC analysis did not finish in 300 s.
-  The other three candidates converge at that point from the same seed.
+- **`xmp34-l2` is flat** — 64.85 to 73.93 dB over the 44 graded points, no
+  null, every process at 125 °C within 1.2 dB — but carries +4.85 dB at its
+  worst point and two marks against it: DR-0017's instability measurement
+  for this change on the previous mirror, and `bcs`/−40 °C/3.30 V, a
+  persistent solve failure. On the re-run (27 s, the default pool) that
+  deck completed and read the same degenerate equilibrium as before —
+  `vref_op_v` 0.641 V against the as-built's 1.048 V, `|sns1 − sns2|` 43 mV
+  against 0.12 mV — so the bench's verdict fails it
+  (`op_landed_far_from_seed; loop_not_closed`) and its 70.25 dB is not a
+  reading. The other three candidates converge at that point from the same
+  seed. The first attempt's 300 s timeout there was the pool, not the deck:
+  the AC analysis finishes; it is the operating point that is wrong.
 - **The operating point does not move** for `xmp34-w5` and `xtail-w20`:
   `vref_op_v` 1.04498–1.05317 V (as built 1.04252–1.05199 V), `|sns1 − sns2|`
   under 0.05 mV, `det` released and `i(Vmkfb)` below a nanoamp at every
@@ -268,16 +288,19 @@ weakest rejection, the closed-loop resonance near the loop crossover
 ## Sensitivity at the worst corner
 
 The grids' worst corner is `bcs`/125 °C/2.97 V for `xmp34-w5` and
-`xtail-w20`, and `bcs`/125 °C/3.30 V for `xmp34-l2`. Two deck lists are
-prepared and criterion-4-checked for those corners (`results/` gets a TSV
-per list when each has run):
+`xtail-w20`, and `bcs`/125 °C/3.30 V for `xmp34-l2`; the eight re-run grid
+points moved none of them. Two deck lists ran for those corners, in the same
+fleet request as the grid retries ([`requests/request-combined.json`](requests/request-combined.json),
+8 + 369 + 1,272 decks, job `klt-sim-1ae1e332e62e`, m6i.4xlarge, ngspice 47):
 
-- **Changed size, stepped** (`pert`, 369 decks): the finalist's one changed
-  size over ±20 % of its nominal in 1 % steps (41 points) — `xmp34-w5`'s
-  w on `XMP3`/`XMP4` 4.0–6.0 µm, `xtail-w20`'s w on `XMTAIL` 16–24 µm,
-  `xmp34-l2`'s l on `XMP3`/`XMP4` 1.6–2.4 µm — each at `bcs`/125 °C/2.97 V
-  (worst for the first two), `bcs`/125 °C/3.30 V (worst for `xmp34-l2`) and
-  `bcs`/125 °C/3.63 V (where the first two sit on their null).
+- **Changed size, stepped** (`pert`, 369 decks; `results/pert.tsv`): the
+  finalist's one changed size over ±20 % of its nominal in 1 % steps (41
+  points) — `xmp34-w5`'s w on `XMP3`/`XMP4` 4.0–6.0 µm, `xtail-w20`'s w on
+  `XMTAIL` 16–24 µm, `xmp34-l2`'s l on `XMP3`/`XMP4` 1.6–2.4 µm — each at
+  `bcs`/125 °C/2.97 V (worst for the first two), `bcs`/125 °C/3.30 V (worst
+  for `xmp34-l2`) and `bcs`/125 °C/3.63 V (where the first two sit on their
+  null). Step size 1 % of the nominal; 369 of 369 graded, 0 invalid or
+  missing, 0 decks with amplifier cards off the netlist.
 - **Seeded mismatch draws** (`mc`, 1,272 decks): 200 draws per finalist at
   `bcs`/125 °C/2.97 V and at `bcs`/125 °C/3.30 V against the SG13G2
   `*_mismatch` sections (`hbt_bcs_mismatch` / `mos_ff_mismatch` /
@@ -285,43 +308,150 @@ per list when each has run):
   ahead of the `.lib` cards — the `sim/closed-loop-vref-mc` method — each
   corner with a parity duplicate of draw 0 (must read the same) and a
   negative control of 10 seeds plus one unseeded deck against the plain
-  sections, which carry no `agauss()` (all 11 must read the same).
+  sections, which carry no `agauss()` (all 11 must read the same). Seed
+  20261225, 200 draws per point. **Run on the fleet, not yet collected**
+  (status below).
 
-**Status: not run.** An earlier version of both lists (246 `pert` decks,
-without the 3.30 V sweep), with the 8 grid re-run points, went to the fleet as
-one 1,526-deck request (job `klt-sim-b477cc5b96a3`), which was
-cancelled without a collected result. It waited for capacity: the fleet's shared vCPU
-budget was oversubscribed for the whole session (every launch refused
-`batch_no_capacity` for 10–40 minutes at a time; 22-hour-old launch
-reservations held most of it). **Acceptance criterion 3 is open.** The
-commands that finish it are in *Reproduce*; `collect` writes the two TSVs
-and `summary` prints the tables. The committed
-`requests/request-combined.json` now holds 1,649 decks (8 + 369 + 1,272) and
-has not been submitted.
+### Changed size, stepped (`results/pert.tsv`)
 
-The size sensitivity measured so far is stage 1's coarse sweeps. At
-`bcs`/125 °C/3.63 V one µm (20 %) either side of `xmp34-w5`'s null costs
-26–29 dB (90.55 → 61.48 / 64.20 dB) and five µm (25 %) either side of
-`xtail-w20`'s 22–23 dB (81.64 → 59.34 / 58.63 dB): both candidates are
-null-tuned at that corner. At the 2.97 V corner that actually binds them,
-stage 1 has one column, `fs`/125 °C/2.97 V, and there the sweeps are
-monotonic and flat: 64.02, 65.50, 67.11, 68.85, 70.76, 72.93 dB for
-`XMP3`/`XMP4` at 3, 4, 5, 6, 7, 8 µm, and 70.19, 66.97, 65.20, 64.12,
-63.04 dB for `XMTAIL` at 15, 20, 25, 30, 40 µm. Nothing has been measured
-about mismatch.
+| candidate | changed size | nominal (µm) | corner | -20 % | -10 % | -5 % | -2 % | -1 % | +0 % | +1 % | +2 % | +5 % | +10 % | +20 % |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `xmp34-w5` | w of XMP3, XMP4 | 5 | `bcs`/125 °C/2.97 V | 64.52 | 65.58 | 66.13 | 66.46 | 66.58 | 66.69 | 66.81 | 66.92 | 67.27 | 67.87 | 69.13 |
+| `xmp34-w5` | w of XMP3, XMP4 | 5 | `bcs`/125 °C/3.30 V | 62.45 | 65.35 | 67.10 | 68.29 | 68.72 | 69.16 | 69.62 | 70.11 | 71.71 | 75.11 | 94.79 |
+| `xmp34-w5` | w of XMP3, XMP4 | 5 | `bcs`/125 °C/3.63 V | 61.48 | 67.73 | 73.37 | 79.80 | 83.63 | 90.55 | 104.41 | 87.68 | 76.78 | 70.17 | 64.20 |
+| `xtail-w20` | w of XMTAIL | 20 | `bcs`/125 °C/2.97 V | 69.98 | 68.01 | 67.22 | 66.80 | 66.67 | 66.54 | 66.41 | 66.29 | 65.93 | 65.39 | 64.47 |
+| `xtail-w20` | w of XMTAIL | 20 | `bcs`/125 °C/3.30 V | 80.59 | 76.85 | 71.76 | 69.75 | 69.18 | 68.64 | 68.14 | 67.67 | 66.40 | 64.65 | 62.03 |
+| `xtail-w20` | w of XMTAIL | 20 | `bcs`/125 °C/3.63 V | 61.51 | 68.58 | 76.88 | 102.76 | 88.44 | 81.64 | 77.88 | 75.27 | 70.29 | 65.58 | 60.37 |
+| `xmp34-l2` | l of XMP3, XMP4 | 2 | `bcs`/125 °C/2.97 V | 68.51 | 66.82 | 66.16 | 65.82 | 65.71 | 65.60 | 65.50 | 65.40 | 65.11 | 64.68 | 63.95 |
+| `xmp34-l2` | l of XMP3, XMP4 | 2 | `bcs`/125 °C/3.30 V | 78.68 | 68.91 | 66.58 | 65.49 | 65.16 | 64.85 | 64.55 | 64.26 | 63.47 | 62.35 | 60.58 |
+| `xmp34-l2` | l of XMP3, XMP4 | 2 | `bcs`/125 °C/3.63 V | 67.60 | 84.26 | 71.03 | 67.80 | 66.96 | 66.20 | 65.51 | 64.88 | 63.25 | 61.13 | 58.18 |
+
+Spread per window around the nominal (all steps inside the window):
+
+| candidate | corner | window | valid steps | PSRR min–max (dB) | at or below 60 dB | invalid steps |
+|---|---|---:|---:|---|---:|---|
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | ±1 % | 3 of 3 | 66.58–66.81 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | ±2 % | 5 of 5 | 66.46–66.92 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | ±5 % | 11 of 11 | 66.13–67.27 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | ±10 % | 21 of 21 | 65.58–67.87 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/2.97 V | ±20 % | 41 of 41 | 64.52–69.13 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | ±1 % | 3 of 3 | 68.72–69.62 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | ±2 % | 5 of 5 | 68.29–70.11 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | ±5 % | 11 of 11 | 67.10–71.71 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | ±10 % | 21 of 21 | 65.35–75.11 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.30 V | ±20 % | 41 of 41 | 62.45–94.79 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.63 V | ±1 % | 3 of 3 | 83.63–104.41 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.63 V | ±2 % | 5 of 5 | 79.80–104.41 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.63 V | ±5 % | 11 of 11 | 73.37–104.41 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.63 V | ±10 % | 21 of 21 | 67.73–104.41 | 0 | none |
+| `xmp34-w5` | `bcs`/125 °C/3.63 V | ±20 % | 41 of 41 | 61.48–104.41 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | ±1 % | 3 of 3 | 66.41–66.67 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | ±2 % | 5 of 5 | 66.29–66.80 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | ±5 % | 11 of 11 | 65.93–67.22 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | ±10 % | 21 of 21 | 65.39–68.01 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/2.97 V | ±20 % | 41 of 41 | 64.47–69.98 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | ±1 % | 3 of 3 | 68.14–69.18 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | ±2 % | 5 of 5 | 67.67–69.75 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | ±5 % | 11 of 11 | 66.40–71.76 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | ±10 % | 21 of 21 | 64.65–76.85 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.30 V | ±20 % | 41 of 41 | 62.03–110.74 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.63 V | ±1 % | 3 of 3 | 77.88–88.44 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.63 V | ±2 % | 5 of 5 | 75.27–102.76 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.63 V | ±5 % | 11 of 11 | 70.29–102.76 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.63 V | ±10 % | 21 of 21 | 65.58–102.76 | 0 | none |
+| `xtail-w20` | `bcs`/125 °C/3.63 V | ±20 % | 41 of 41 | 60.37–102.76 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | ±1 % | 3 of 3 | 65.50–65.71 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | ±2 % | 5 of 5 | 65.40–65.82 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | ±5 % | 11 of 11 | 65.11–66.16 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | ±10 % | 21 of 21 | 64.68–66.82 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/2.97 V | ±20 % | 41 of 41 | 63.95–68.51 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | ±1 % | 3 of 3 | 64.55–65.16 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | ±2 % | 5 of 5 | 64.26–65.49 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | ±5 % | 11 of 11 | 63.47–66.58 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | ±10 % | 21 of 21 | 62.35–68.91 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.30 V | ±20 % | 41 of 41 | 60.58–78.68 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.63 V | ±1 % | 3 of 3 | 65.51–66.96 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.63 V | ±2 % | 5 of 5 | 64.88–67.80 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.63 V | ±5 % | 11 of 11 | 63.25–71.03 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.63 V | ±10 % | 21 of 21 | 61.13–84.26 | 0 | none |
+| `xmp34-l2` | `bcs`/125 °C/3.63 V | ±20 % | 41 of 41 | 58.18–96.01 | 7 | none |
+
+**What the size steps say.**
+
+- **At the corner that binds them, neither finalist is null-tuned.** Over
+  the whole ±20 % sweep at `bcs`/125 °C/2.97 V `xmp34-w5` reads
+  64.52–69.13 dB and `xtail-w20` 64.47–69.98 dB, both monotonic and gentle
+  (about 0.1 dB per 1 % step), every step at or above 64.47 dB (+4.47 dB
+  over the bound). Within ±10 % the spread is under 2.3 dB (65.58–67.87 and
+  65.39–68.01 dB); within ±5 % under 1.3 dB.
+- **The null is where stage 1 put it, at 3.63 V.** `xmp34-w5` at
+  `bcs`/125 °C/3.63 V peaks at 104.41 dB (+1 %) and falls to 61.48 dB at
+  −20 %; `xtail-w20` peaks at 102.76 dB (−2 %) and falls to 60.37 dB at
+  +20 %. Those corners are not binding (81.6–133 dB on the grid), and the
+  same steps at the binding corner move by under an eighth of that.
+- **`xmp34-l2`'s length is the fragile one at its own worst corner**: at
+  `bcs`/125 °C/3.30 V the sweep spans 60.58–78.68 dB, and at
+  `bcs`/125 °C/3.63 V seven of the 41 steps read at or below 60 dB (58.18 dB
+  at −20 %). The length change is not tuned to a null, but its margin
+  thins by 4.3 dB over a 20 % length error at its worst corner, against
+  2.1–2.2 dB for either width change at theirs.
+
+### Seeded mismatch draws (`mc`): run, not collected
+
+The 1,272-deck list does not fit the fleet's whole-job ceiling: about 1.5 %
+of the seeded decks converge very slowly (four timed out at the unit's
+300 s in the first job, one more passed at 249 s), and job
+`klt-sim-1ae1e332e62e` was killed at the 3600 s ceiling after 686 units (the
+8 grid retries, all 369 `pert` decks and 309 `mc` decks). The remaining 967
+`mc` decks were re-issued as four single-job slices of the same request,
+each its own `request-combined-mc<n>.json` in the work dir and each run on
+the fleet's default pool:
+
+| slice | decks | fleet job | outcome |
+|---|---:|---|---|
+| `combined` (first job) | 1,272 of which 309 ran | `klt-sim-1ae1e332e62e` | `xmp34-w5` at 2.97 V: 209 pass, 3 unit timeouts; at 3.30 V: 96 pass, 1 unit timeout; 963 `batch_job_timeout` |
+| `combined-mc1` | 212 | `klt-sim-f7a09fa3fbd7` | `xtail-w20` at 2.97 V: 211 pass, 1 unit timeout |
+| `combined-mc3` | 328 | `klt-sim-1af2cc0372a5` | `xmp34-w5` at 3.30 V, the rest: 114 pass, 2 unit timeouts; `xtail-w20` at 3.30 V: 211 pass, 1 unit timeout |
+| `combined-mc4` | 215 | `klt-sim-762017cd84a1` | `xmp34-l2` at 2.97 V: 209 pass, 3 unit timeouts; the three `xmp34-w5` 2.97 V timeouts re-ran and timed out again |
+| `combined-mc2` | 212 | `klt-sim-f7735ed93117` | `xmp34-l2` at 3.30 V (its worst corner): the Spot instance was reclaimed at 1,390 s (`state: interrupted`); nothing collected |
+
+So five of the six finalist × corner points have a fleet report for every
+deck — 1,060 decks graded or timed out, of which 1,050 pass and 10 are
+persistent unit timeouts (`xmp34-w5` 2.97 V draws 55, 79, 88; 3.30 V draws
+6, 116; `xtail-w20` 2.97 V draw 46, 3.30 V draw 119; `xmp34-l2` 2.97 V
+draws 4, 55, 98) — and the sixth, `xmp34-l2` at its worst corner, has none.
+`collect mc` grades a stage only whole (it writes nothing while any deck
+never came back, and `results/mc.tsv` must hold exactly
+`request-mc.json`), so **no mismatch number is quoted here**: the draws'
+spread, the count at or below 60 dB, the parity duplicate and the negative
+control are all read from the table once it exists. **The mismatch half of
+acceptance criterion 3 is open.** To finish it: re-run `combined-mc2` on
+the fleet (`klt sim request-combined-mc2.json --backend batch
+--wait-for-capacity 600 -o artifacts/combined-mc2` from the work dir), then
+`collect mc --run combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4`
+and `summary`. The ten persistent timeouts are decks to look at separately:
+a mismatch draw that keeps the AC analysis from finishing in 300 s is an
+invalid run to count, not a reading.
+
 
 
 
 ## Recommendation
 
-**Provisional — `xmp34-w5`: `XMP3`/`XMP4` w 10 µm → 5 µm, with
-`xtail-w20` as the equal alternative, and neither to be applied before the
-mismatch check lands.**
+**`xmp34-w5`: `XMP3`/`XMP4` w 10 µm → 5 µm, with `xtail-w20` the equal
+alternative — selected on the grid and the size steps; not to be applied
+before the mismatch check is collected.**
 
-- On the 45-point grids `xmp34-w5` clears every graded point with
-  +6.69138 dB at its worst (`bcs`/125 °C/2.97 V, 66.69138 dB);
-  `xtail-w20` is within 0.15 dB of that (66.53744 dB at the same corner).
-  The margin between them is not a reason to choose.
+- On the complete 45-point grids `xmp34-w5` clears every point with
+  +6.69138 dB at its worst (`bcs`/125 °C/2.97 V, 66.69138 dB, 0 of 45 at or
+  below 60 dB, 0 invalid); `xtail-w20` is within 0.15 dB of that
+  (66.53744 dB at the same corner, 0 of 45, 0 invalid). The margin between
+  them is not a reason to choose.
+- The stepped size backs both: at that binding corner every step within
+  ±20 % of the nominal stays above 64.4 dB (`xmp34-w5` 64.52–69.13 dB,
+  `xtail-w20` 64.47–69.98 dB, 41 of 41 steps graded each), so neither
+  depends on landing exactly on its nominal width. Stage 1's sharp nulls
+  are at 3.63 V, a corner that no longer binds.
 - What separates them is the HF notch. `xmp34-w5` makes the closed-loop
   resonance *shallower* (−6.96 to −3.35 dB against the as-built's −10.48 to
   −5.32 dB, at the same 11.7–13.6 MHz); `xtail-w20` makes it *deeper* and
@@ -329,23 +459,22 @@ mismatch check lands.**
   resonance near crossover is the direction DR-0017 recorded for the
   length scalings that then measured unstable, so of the two, `xtail-w20`
   is the one #970's loop solve should qualify first.
-- `xmp34-l2` is **not** recommended despite being the only flat candidate:
-  the smallest margin of the three (+4.84624 dB), DR-0017's instability
-  measurement against exactly this change on the previous mirror, and a
-  grid point (`bcs`/−40 °C/3.30 V) that
-  did not converge from the harness's own seed.
+- `xmp34-l2` is **not** recommended, and now fails the issue's grid
+  condition outright: one of its 45 points (`bcs`/−40 °C/3.30 V) is a
+  persistent solve failure (a degenerate equilibrium the bench's verdict
+  rejects), it has the smallest margin of the three (+4.84624 dB), its
+  length sweep loses 4.3 dB of that margin over ±20 % at its worst corner
+  and falls below 60 dB at 3.63 V, and DR-0017 measured exactly this change
+  unstable on the previous mirror.
 
-**What this is conditional on.** Both remaining candidates are null-tuned
-(stage 1), and the issue's acceptance criterion 3 — the stepped size and
-the seeded mismatch draws at the worst corner — has not run (see above).
-#638 should treat `xmp34-w5` as the selected *shape* of change and gate
-its application on those two deck lists: if the worst corner's draws do
-not stay above 60 dB, neither null-tuned candidate is robust enough and
-the screen needs a different knob (in the stage-1 table the length changes,
-`xmp34-l2` and `xmp34-l1p5`, are candidates to revisit). #970
-owns the stability qualification.
-
-
+**What this is conditional on.** The seeded mismatch draws at the worst
+corner have run for `xmp34-w5` and `xtail-w20` but are not collected
+(*Sensitivity at the worst corner*): until `results/mc.tsv` exists and its
+draws, parity duplicate and negative control read as the issue requires,
+#638 should treat `xmp34-w5` as the selected *shape* of change and gate its
+application on that table. If the worst corner's draws do not stay above
+60 dB, neither candidate is robust enough and the screen needs a different
+knob. #970 owns the stability qualification.
 
 ## What this screen does not cover
 
@@ -366,9 +495,9 @@ owns the stability qualification.
 |---|---|
 | [`gen_screen.py`](gen_screen.py) | renders the decks, writes the requests, grades the returned runs into the TSVs, prints the tables, checks criterion 4 |
 | [`test_gen_screen.py`](test_gen_screen.py) | self-test (stdlib, no PDK): candidates, deck grammar and ids, stage layouts, the grading, and that the committed decks, requests and results are the generator's own |
-| [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` not yet run |
+| [`requests/`](requests/) | the deck-list requests: `screen` and `grid` as submitted; `pert`, `mc` and `combined` as submitted for the retry and the two sensitivity lists (the `mc` list ran again as four work-dir slices of `combined`, not committed: they are `combined`'s `decks` minus the units the first job passed) |
 | [`results/<stage>.tsv`](results/) | one row per deck: candidate, corner, sections, seed, unit status, verdict, `psrr_dc_db` and the other record-path columns, `fb_seed_v`/`fb_ref_v`/`fb_delta_v`, `amp_cards_ok`, deck and stdout sha256 |
-| [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp) |
+| [`results/<stage>.environment.json`](results/) | the fleet report's `klt` version, engine and `remote` block (job id, instance, worker PDK stamp); `grid`'s also lists the retry job and its units under `retries`; a stage read from several jobs (`collect --run a,b`) adds `runs`, one remote block per job |
 | [`inputs/`](inputs/) | the pinned bench body and netlists the decks are rendered from |
 | [`decks/`](decks/) | representative decks in `${PDK_ROOT}` token form (the fleet copies differ only in that path) |
 
@@ -396,6 +525,22 @@ for stage in screen grid pert mc; do
   python3 $S collect $stage --work "$W"        # writes results/$stage.tsv
 done
 python3 $S summary                              # the tables above
+```
+
+Finishing the committed run (what the results here came from):
+
+```sh
+python3 $S combine --work "$W"                 # the 8 grid retries + pert + mc
+run combined                                   # job klt-sim-1ae1e332e62e
+python3 $S collect grid --retry --run combined --work "$W"   # 8 rows overlaid
+python3 $S collect pert --run combined --work "$W"
+# The mc list outran the fleet's whole-job ceiling; its unfinished decks ran
+# as four single-job slices of request-combined.json (the same deck entries,
+# under request-combined-mc<n>.json in the work dir). collect reads a stage
+# whole from several such reports:
+python3 $S collect mc --work "$W" \
+    --run combined,combined-mc1,combined-mc2,combined-mc3,combined-mc4
+python3 $S summary
 ```
 
 To finish the committed results, run one combined request instead of the loop:

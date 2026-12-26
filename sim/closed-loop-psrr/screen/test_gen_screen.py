@@ -592,6 +592,60 @@ class Collect(unittest.TestCase):
             self.collect("screen")
         self.assertFalse((self.td / "screen.tsv").exists())
 
+    def sliced_mc(self):
+        """An mc list the whole-job ceiling cut short: `cut` returned five
+        decks, one cut off and one that timed out; two slices finished it."""
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        first, retry, rest = units[:5], [units[2], units[5]], units[6:]
+
+        def request(label, members):
+            (self.td / f"request-{label}.json").write_text(
+                json.dumps({"decks": [{"id": u["id"]} for u in members]}))
+
+        request("cut", [*first, units[5]])
+        request("slice-a", retry)
+        request("slice-b", rest)
+        self.report("cut", [*first, units[5]], lambda uid: "timeout" if uid in {u["id"] for u in retry} else "pass")
+        self.report("slice-a", retry, lambda uid: "timeout" if uid == retry[1]["id"] else "pass")
+        self.report("slice-b", rest)
+        return units, first, retry, rest
+
+    def test_a_stage_read_from_several_runs(self):
+        units, first, retry, rest = self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        rows = g.read(out)
+        self.assertEqual([r["unit"] for r in rows], [u["id"] for u in units])
+        # the deck that passed in a slice is that slice's; one no run passed is
+        # the last run's error row
+        self.assertEqual([r["request"] for r in rows],
+                         ["cut"] * 2 + ["slice-a"] + ["cut"] * 2 + ["slice-a"] + ["slice-b"] * len(rest))
+        self.assertEqual(rows[2]["verdict"], "pass")
+        self.assertEqual((rows[5]["verdict"], rows[5]["unit_status"]), ("error", "timeout"))
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        self.assertEqual(env["remote"]["job_id"], "job-cut")
+        self.assertEqual([r["remote"]["job_id"] for r in env["runs"]], ["job-cut", "job-slice-a", "job-slice-b"])
+        # one label alone is the single-run shape, and a slice that does not
+        # hold the whole list is refused as a run units never came back from
+        with self.assertRaisesRegex(SystemExit, "never came back"):
+            self.collect("mc", "--run", "slice-b")
+
+    def test_a_unit_that_passed_in_two_runs_is_refused(self):
+        _, _, retry, rest = self.sliced_mc()
+        # slice-b re-ran retry[0] too (it passed in slice-a) and also passed it
+        both = [*rest, retry[0]]
+        (self.td / "request-slice-b.json").write_text(
+            json.dumps({"decks": [{"id": u["id"]} for u in both]}))
+        self.report("slice-b", both)
+        with self.assertRaisesRegex(SystemExit, "passed in both"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+        self.assertFalse((self.td / "mc.tsv").exists())
+
+    def test_a_slice_that_is_not_its_own_request_s_run_is_refused(self):
+        self.sliced_mc()
+        (self.td / "request-slice-b.json").write_text(json.dumps({"decks": [{"id": "other"}]}))
+        with self.assertRaisesRegex(SystemExit, "is not a run of"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+
     def test_a_log_replaced_during_collection_is_not_graded(self):
         units = self.prepare("screen", "--candidates", "asbuilt")
         self.report("screen", units)

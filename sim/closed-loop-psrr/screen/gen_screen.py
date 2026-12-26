@@ -45,7 +45,12 @@ bytes graded). A deck whose engine run failed is an `error` row. `combine`
 writes one request out of the grid's errored units and the pert and mc lists;
 `collect --run combined` reads pert and mc from its report, and
 `collect grid --retry --run combined` overlays the re-run units on the errored
-rows of the existing results/grid.tsv, keeping every other row.
+rows of the existing results/grid.tsv, keeping every other row. A list the
+fleet's whole-job ceiling cut short is finished as several single-job requests
+(`--max-units-per-job`, or slices of the request), and `collect --run a,b,c`
+reads the stage from those reports: each must be a run of its own
+request-<label>.json, and a unit several returned is the one that passed, else
+the last run's.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
 acceptance criterion 4 (each rendered deck's amplifier differs from the pinned
 inputs/bandgap_amp.spice only in the named sizes) over a prepared work
@@ -724,34 +729,57 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     reference, seed_rows = prepared_reference(manifest)
     env_path = out.with_suffix(".environment.json")
     original = original_stamp(env_path, table_bytes, out, reference) if a.retry else None
+    # The fleet runs that hold the stage: `--run` names one or more labels, each a
+    # request-<label>.json under the work dir with a report of its own (a list the
+    # fleet's whole-job ceiling cut into several single jobs); without it, the
+    # one run per manifest entry. Every run must be a run of its own request.
+    labels = list(dict.fromkeys(a.run.split(","))) if a.run else [e["stem"] for e in manifest]
+    runs: dict[str, tuple[Path, dict, dict[str, dict]]] = {}
+    for label in labels:
+        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
+        by_id = {u["id"]: u for u in rep.get("units", [])}
+        run_identity(work, label, rep)
+        runs[label] = (rep_dir, rep, by_id)
+    # A unit several runs returned (one that errored and was re-run) is the one
+    # that passed, else the last run's; two passing results are refused as in
+    # one report.
+    home: dict[str, tuple[str, dict]] = {}
+    for label, (_, _, by_id) in runs.items():
+        for uid, u in by_id.items():
+            if uid in home and home[uid][1].get("status") == "pass" and u.get("status") == "pass":
+                raise SystemExit(f"gen_screen.py: {uid} passed in both {home[uid][0]} and {label} "
+                                 "-- nothing written")
+            if uid not in home or home[uid][1].get("status") != "pass":
+                home[uid] = (label, u)
     rows, missing, refused, env = [], [], [], None
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
         if not specs:
             continue
-        label = a.run or entry["stem"]
-        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
-        job = run_identity(work, label, rep)
-        if a.retry and job == original["remote"]["job_id"]:
-            raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried -- nothing written")
-        env = env or rep.get("environment")
-        if a.retry:
-            environment = rep.get("environment") or {}
-            was = model_identity(original)
-            ran = {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
-            now = model_identity(ran)
-            differ = [k for k in was if was[k] is None or was[k] != now[k]]
-            if differ:
-                raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
-                                 f"{', '.join(differ)} ({[now[k] for k in differ]} against "
-                                 f"{[was[k] for k in differ]}) -- nothing written")
-            unproven = model_evidence_problems(original, ran)
-            if unproven:
-                raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid: {'; '.join(unproven)} "
-                                 "-- nothing written")
-        by_id = {u["id"]: u for u in rep.get("units", [])}
+        for label in labels:  # a retry overlays only what another job than the original's returned
+            rep_dir, rep, by_id = runs[label]
+            job = rep.get("environment", {}).get("remote", {}).get("job_id")
+            if a.retry and any(home.get(s["id"], (None,))[0] == label for s in specs):
+                if job == original["remote"]["job_id"]:
+                    raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried "
+                                     "-- nothing written")
+                environment = rep.get("environment") or {}
+                was = model_identity(original)
+                ran = {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
+                now = model_identity(ran)
+                differ = [k for k in was if was[k] is None or was[k] != now[k]]
+                if differ:
+                    raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
+                                     f"{', '.join(differ)} ({[now[k] for k in differ]} against "
+                                     f"{[was[k] for k in differ]}) -- nothing written")
+                unproven = model_evidence_problems(original, ran)
+                if unproven:
+                    raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid: {'; '.join(unproven)} "
+                                     "-- nothing written")
+            env = env or rep.get("environment")
         for spec in specs:
-            u = by_id.get(spec["id"])
+            label, u = home.get(spec["id"], (None, None))
+            rep_dir = runs[label][0] if label else Path(a.artifacts).resolve()
             log = rep_dir / u["stdout"] if u and u.get("stdout") else None
             if u is None or log is None or not log.is_file():
                 missing.append(spec["id"])
@@ -772,7 +800,7 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
                          verdict_problems=";".join(d.get("code", "") for d in u.get("diagnostics", [])))
             hbt, mos, res = sections(spec["corner"], spec["mismatch"])
             rows.append({
-                "stage": a.stage, "unit": spec["id"], "request": a.run or entry["stem"],
+                "stage": a.stage, "unit": spec["id"], "request": label or entry["stem"],
                 "candidate": spec["cand"],
                 "edits": spec["spec"], "corner": spec["corner"], "temp_c": spec["temp"],
                 "vdd_v": f"{spec['vdd']:.2f}", "hbt_section": hbt, "mos_section": mos, "res_section": res,
@@ -796,6 +824,9 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     writer.writerows(table)
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
+    if len(runs) > 1:  # the stage ran as several jobs: name each, in --run order
+        stamp["runs"] = [{"request": label, "remote": runs[label][1].get("environment", {}).get("remote")}
+                         for label in runs]
     if a.retry:  # the original run's stamp stays; say which run replaced which rows
         stamp = {**original, "retries": [*original.get("retries", []), {**stamp, "units": [r["unit"] for r in rows]}]}
     else:
@@ -1105,7 +1136,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--artifacts", default=None, help="default: <work>/artifacts")
     p.add_argument("--out", default=None)
     p.add_argument("--run", default=None, help="read <artifacts>/<run>/report.json (e.g. combined) "
-                   "instead of the stage's own")
+                   "instead of the stage's own; comma-separate several labels when the list ran as "
+                   "several jobs, each a request-<label>.json under --work")
     p.add_argument("--retry", action="store_true", help="replace only the errored rows of the existing results")
     p.set_defaults(fn=collect)
 
