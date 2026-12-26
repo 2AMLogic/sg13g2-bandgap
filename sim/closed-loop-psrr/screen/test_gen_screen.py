@@ -29,7 +29,7 @@ import gen_screen as g  # noqa: E402
 
 #: The startup record the committed decks and results were made with.
 SEED_CSV = g.SIM / "closed-loop-startup" / "records" / "20261118-082945-3e600d97.csv"
-SEEDS = g.load_seeds(str(SEED_CSV))
+SEEDS = g.read_seed_record(SEED_CSV)[1]
 CTX = {"seeds": SEEDS, "seed_csv": "seed.csv", "msense_w": "10u",
        "osdi_dir": "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/osdi",
        "models_dir": "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models"}
@@ -527,6 +527,71 @@ class Collect(unittest.TestCase):
                     self.collect("grid", "--run", "combined", "--retry")
                 self.assertEqual((out.read_bytes(), env.read_bytes()), before)
 
+    def test_retry_on_models_not_shown_to_be_the_original_s_is_refused(self):
+        out, _ = self.errored_grid()
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "combined" / "report.json"
+        good = json.loads(path.read_text())
+        image = {"models_staged": True, "stamp_scope": "image"}
+        closure = {"model_inputs_closure": {"count": 1, "sha256": "d" * 64}}
+        mismatch = {"status": "mismatch"}
+        cases = {"staged, mismatch": (image, {"pdk_stamp_comparison": mismatch}, {}),
+                 "staged, digest the original lacks": (image, closure, {}),
+                 "deck inputs": ({"stamp_scope": "image"}, {}, {}),
+                 "scope unknown": ({"stamp_scope": None}, {}, {}),
+                 "lib mismatch": ({}, {}, {"models_lib_comparison": mismatch}),
+                 "stamp mismatch": ({}, {"pdk_stamp_comparison": mismatch}, {})}
+        for label, (pdk, worker, remote) in cases.items():
+            with self.subTest(label):
+                report = json.loads(json.dumps(good))
+                target = report["environment"]["remote"]
+                target.update(remote)
+                target["worker_environment"].update(worker)
+                target["worker_environment"]["pdk"].update(pdk)
+                path.write_text(json.dumps(report))
+                with self.assertRaisesRegex(SystemExit, "cannot be overlaid"):
+                    self.collect("grid", "--run", "combined", "--retry")
+                self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_collection_during_a_retry_is_refused(self):
+        out, lost = self.errored_grid()  # job A's table and sidecar
+        real, refused = g.grade, []
+
+        def collect_in_between(*args):
+            if not refused:
+                with self.assertRaisesRegex(SystemExit, "another collector") as done:
+                    self.collect("grid")
+                refused.append(done.exception)
+            return real(*args)
+
+        with unittest.mock.patch.object(g, "grade", collect_in_between):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual(len(refused), 1)
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        self.assertEqual(env["remote"]["job_id"], "job-grid")
+
+    def test_a_startup_record_replaced_after_its_digest_is_not_parsed(self):
+        newer = self.reference("2.92711")
+        units = self.prepare("screen", "--candidates", "asbuilt", "--seed-csv", str(newer))
+        self.report("screen", units)
+        real = g.parse_seeds
+
+        def replace_then_parse(lines):
+            self.reference("3.02711")
+            return real(lines)
+
+        with unittest.mock.patch.object(g, "parse_seeds", replace_then_parse):
+            row = g.read(self.collect("screen"))[0]
+        self.assertEqual((row["fb_ref_v"], row["verdict"]), ("2.92711", "pass"))
+
+    def test_two_results_for_one_unit_are_refused(self):
+        units = self.prepare("screen", "--candidates", "asbuilt")
+        self.report("screen", [*units, units[0]])
+        with self.assertRaisesRegex(SystemExit, "more than one result"):
+            self.collect("screen")
+        self.assertFalse((self.td / "screen.tsv").exists())
+
     def test_a_log_replaced_during_collection_is_not_graded(self):
         units = self.prepare("screen", "--candidates", "asbuilt")
         self.report("screen", units)
@@ -555,6 +620,7 @@ class Collect(unittest.TestCase):
         rows = [{"id": u["id"], "stdout": "stdout.bin", "deck_sha256": u["deck_sha256"],
                  "status": status(u["id"])} for u in units]
         pdk = {"variant": "ihp-sg13g2", "stamp_sha256": "a" * 64,
+               "models_staged": False, "stamp_scope": "executed",
                "install": {"sha256": "b" * 64, "version": "0.3.0"}}
         environment = {"engine_version": "47",
                        "remote": {"job_id": f"job-{run}", "worker_environment": {"pdk": pdk}}}
@@ -633,8 +699,8 @@ class Collect(unittest.TestCase):
     def test_a_missing_reference_point_is_refused(self):
         units = self.prepare("screen", "--candidates", "asbuilt")
         self.report("screen", units)
-        rows = {k: v for k, v in g.load_seeds(str(SEED_CSV)).items() if k != ("bcs", "125", "3.63")}
-        with unittest.mock.patch.object(g, "load_seeds", lambda path: rows):
+        rows = {k: v for k, v in SEEDS.items() if k != ("bcs", "125", "3.63")}
+        with unittest.mock.patch.object(g, "parse_seeds", lambda lines: rows):
             with self.assertRaisesRegex(SystemExit, "no usable fb reference"):
                 self.collect("screen")
         self.assertFalse((self.td / "screen.tsv").exists())

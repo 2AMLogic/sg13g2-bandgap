@@ -406,8 +406,11 @@ replaced units with their run under `retries` in
 `collect` requires each report to name its fleet job and to hold exactly the
 units of the request it is collected as. A retry must also report the original
 run's engine version and installed PDK (variant, version, stamp and install
-digests); otherwise it writes nothing, and that run has to be collected
-separately. Each sidecar records its table's digest (`table_sha256`), so a
+digests), and show it executed the same model files: the image's own on both
+runs, or staged models with equal worker digests, with no model comparison
+reporting a mismatch. Otherwise it writes nothing, and that run has to be
+collected separately. Only one collector at a time writes a results directory
+(a second is refused), and a report with two results for a unit is refused. Each sidecar records its table's digest (`table_sha256`), so a
 retry refuses a table and sidecar that do not belong together.
 
 ```sh

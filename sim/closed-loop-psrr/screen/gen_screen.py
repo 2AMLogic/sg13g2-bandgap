@@ -55,7 +55,9 @@ dir, or over committed decks whose names are deck ids.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
+import fcntl
 import hashlib
 import io
 import json
@@ -75,7 +77,7 @@ from enrich_ac_report import enrich  # noqa: E402
 from gen_pex_batch_requests import seed_row  # noqa: E402
 from klt_corner_bundle import CORNER_LIBS, CORNER_SECTIONS  # noqa: E402
 from seed_deck import (  # noqa: E402
-    SEED_FIELDS, fill_deck, load_seeds, newest_seed_csv, read_msense_width)
+    SEED_FIELDS, fill_deck, newest_seed_csv, parse_seeds, read_msense_width)
 
 #: This study's baseline, pinned: copies of the bench body and the two netlists
 #: as they were when the screen ran. #638 edits the live ones; the committed
@@ -397,17 +399,21 @@ def stage_units(a: argparse.Namespace) -> list[dict]:
     return units
 
 
-def seed_identity(path: Path) -> dict:
-    """The startup record a run is seeded from and graded against: its path
-    (relative to sim/ when under it) and digest."""
+def read_seed_record(path: Path) -> tuple[dict, dict]:
+    """(identity, rows) of a startup record. The file is read once, so the
+    digest names the very bytes the references are parsed from. The identity
+    is its path (relative to sim/ when under it) and digest."""
     path = path.resolve()
     name = path.relative_to(SIM).as_posix() if path.is_relative_to(SIM) else str(path)
-    return {"name": name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    data = path.read_bytes()
+    identity = {"name": name, "sha256": hashlib.sha256(data).hexdigest()}
+    return identity, parse_seeds(io.StringIO(data.decode(), newline=""))
 
 
 def batch_context(batch_pdk_root: str, seed_csv: str | None = None) -> dict:
     seed_csv = str(seed_csv or newest_seed_csv(SIM))
-    return {"seeds": load_seeds(seed_csv), "seed_csv": seed_csv,
+    reference, seeds = read_seed_record(Path(seed_csv))
+    return {"seeds": seeds, "seed_csv": seed_csv, "seed_identity": reference,
             "msense_w": read_msense_width(STARTUP_NETLIST),
             "osdi_dir": f"{batch_pdk_root}/{PDK}/libs.tech/ngspice/osdi",
             "models_dir": f"{batch_pdk_root}/{PDK}/libs.tech/ngspice/models"}
@@ -417,7 +423,7 @@ def prepare(a: argparse.Namespace) -> None:
     work = Path(a.work).resolve()
     (work / "decks").mkdir(parents=True, exist_ok=True)
     ctx = batch_context(a.batch_pdk_root, a.seed_csv)
-    reference = seed_identity(Path(ctx["seed_csv"]))
+    reference = ctx["seed_identity"]
     units = stage_units(a)
     for u in units:  # refuse before any fleet time is spent
         fb_reference(ctx["seeds"], u["corner"], u["temp"], u["vdd"])
@@ -550,10 +556,11 @@ def prepared_reference(manifest: list) -> tuple[dict, dict]:
     if not ref:
         raise SystemExit("gen_screen.py: the manifest names no startup record -- re-run prepare")
     path = SIM / ref["name"]
-    if not path.is_file() or seed_identity(path)["sha256"] != ref["sha256"]:
+    identity, rows = read_seed_record(path) if path.is_file() else ({}, {})
+    if identity.get("sha256") != ref["sha256"]:
         raise SystemExit(f"gen_screen.py: startup record {ref['name']} is missing or changed since prepare "
                          "-- nothing written")
-    return ref, load_seeds(str(path))
+    return ref, rows
 
 
 def stamp_of_table(stamp, table_sha: str) -> dict | None:
@@ -597,14 +604,40 @@ def model_identity(stamp: dict) -> dict:
             "pdk version": install.get("version")}
 
 
-def original_stamp(env_path: Path, table: Path, reference: dict) -> dict:
+def model_evidence_problems(was: dict, now: dict) -> list[str]:
+    """Why two runs cannot be shown to have executed the same model files.
+    The installed tree's stamp covers that only when the job ran the tree's
+    own files. Staged models need the worker's digest of them from both runs;
+    any model comparison that reports a mismatch rules the overlay out."""
+    problems, evidence = [], []
+    for stamp in (was, now):
+        remote = stamp.get("remote") if isinstance(stamp.get("remote"), dict) else {}
+        worker = remote.get("worker_environment") or {}
+        for block, key in ((remote, "models_lib_comparison"), (worker, "pdk_stamp_comparison"),
+                           (worker, "staged_model_comparison")):
+            if (block.get(key) or {}).get("status") == "mismatch":
+                problems.append(f"{key} reports a mismatch")
+        pdk = worker.get("pdk") or {}
+        staged, scope = pdk.get("models_staged"), pdk.get("stamp_scope")
+        if staged is False and scope == "executed":
+            evidence.append(("installed", None))
+        elif staged is True and (worker.get("model_inputs_closure") or {}).get("sha256"):
+            evidence.append(("staged", worker["model_inputs_closure"]["sha256"]))
+        else:
+            evidence.append(None)
+    if None in evidence or evidence[0] != evidence[1]:
+        problems.append("executed model files are not shown to be the same")
+    return problems
+
+
+def original_stamp(env_path: Path, table_bytes: bytes, table: Path, reference: dict) -> dict:
     """The provenance of the table a retry is about to overlay, validated
     before any row is replaced."""
     try:
         stamp = json.loads(env_path.read_text())
     except (OSError, ValueError) as exc:
         raise SystemExit(f"gen_screen.py: --retry needs the original run's {env_path}: {exc} -- nothing written")
-    stamp = stamp_of_table(stamp, hashlib.sha256(table.read_bytes()).hexdigest())
+    stamp = stamp_of_table(stamp, hashlib.sha256(table_bytes).hexdigest())
     if stamp is None:
         raise SystemExit(f"gen_screen.py: {env_path} does not describe {table} as it is -- nothing written")
     if not (isinstance(stamp, dict) and isinstance(stamp.get("remote"), dict) and stamp["remote"].get("job_id")
@@ -627,7 +660,12 @@ def run_identity(work: Path, label: str, rep: dict) -> str:
     if not path.is_file():
         raise SystemExit(f"gen_screen.py: no {path.name} under {work} to match the report to -- nothing written")
     asked = {d["id"] for d in json.loads(path.read_text())["decks"]}
-    if {u["id"] for u in rep.get("units", [])} != asked:
+    returned = [u["id"] for u in rep.get("units", [])]
+    repeated = sorted({i for i in returned if returned.count(i) > 1})
+    if repeated:
+        raise SystemExit(f"gen_screen.py: the report of job {job} has more than one result for "
+                         f"{repeated[:3]} -- nothing written")
+    if set(returned) != asked:
         raise SystemExit(f"gen_screen.py: the report of job {job} is not a run of {path.name} "
                          "-- nothing written")
     return job
@@ -640,11 +678,29 @@ def publish(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def retry_base(path: Path, manifest: list) -> list[dict]:
+@contextlib.contextmanager
+def output_lock(directory: Path):
+    """One collector per results directory, held from reading the table a
+    retry overlays until the new pair is published. The lock is on the
+    directory itself, so it leaves no file behind."""
+    directory.mkdir(parents=True, exist_ok=True)
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit(f"gen_screen.py: another collector is writing under {directory} "
+                             "-- nothing written; run this again when it has finished")
+        yield
+    finally:
+        os.close(fd)
+
+
+def retry_base(path: Path, table: bytes | None, manifest: list) -> list[dict]:
     """The rows a retry overlays: the same decks as the prepared stage."""
-    if not path.is_file():
+    if table is None:
         raise SystemExit(f"gen_screen.py: --retry needs the original results at {path}")
-    base = read(path)
+    base = list(csv.DictReader(io.StringIO(table.decode(), newline=""), delimiter="\t"))
     prepared = {u["id"]: u["deck_sha256"] for e in manifest for u in e["units"]}
     if {r["unit"]: r["deck_sha256"] for r in base} != prepared or len(base) != len(prepared):
         raise SystemExit(f"gen_screen.py: {path} does not hold the prepared decks -- nothing written")
@@ -652,16 +708,22 @@ def retry_base(path: Path, manifest: list) -> list[dict]:
 
 
 def collect(a: argparse.Namespace) -> None:
+    out = Path(a.out) if a.out else HERE / "results" / f"{a.stage}.tsv"
+    with output_lock(out.parent):
+        _collect(a, out)
+
+
+def _collect(a: argparse.Namespace, out: Path) -> None:
     work = Path(a.work).resolve()
     manifest = json.loads((work / f"manifest-{a.stage}.json").read_text())
-    out = Path(a.out) if a.out else HERE / "results" / f"{a.stage}.tsv"
-    base = retry_base(out, manifest) if a.retry else []
+    table_bytes = out.read_bytes() if a.retry and out.is_file() else None
+    base = retry_base(out, table_bytes, manifest) if a.retry else []
     wanted = {r["unit"] for r in base if r["unit_status"] != "pass"}
     if a.retry and not wanted:
         raise SystemExit(f"gen_screen.py: {out} has no errored row to retry")
     reference, seed_rows = prepared_reference(manifest)
     env_path = out.with_suffix(".environment.json")
-    original = original_stamp(env_path, out, reference) if a.retry else None
+    original = original_stamp(env_path, table_bytes, out, reference) if a.retry else None
     rows, missing, refused, env = [], [], [], None
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
@@ -676,12 +738,17 @@ def collect(a: argparse.Namespace) -> None:
         if a.retry:
             environment = rep.get("environment") or {}
             was = model_identity(original)
-            now = model_identity({"engine": environment.get("engine_version"), "remote": environment.get("remote")})
+            ran = {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
+            now = model_identity(ran)
             differ = [k for k in was if was[k] is None or was[k] != now[k]]
             if differ:
                 raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
                                  f"{', '.join(differ)} ({[now[k] for k in differ]} against "
                                  f"{[was[k] for k in differ]}) -- nothing written")
+            unproven = model_evidence_problems(original, ran)
+            if unproven:
+                raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid: {'; '.join(unproven)} "
+                                 "-- nothing written")
         by_id = {u["id"]: u for u in rep.get("units", [])}
         for spec in specs:
             u = by_id.get(spec["id"])
@@ -721,7 +788,6 @@ def collect(a: argparse.Namespace) -> None:
         total = len(wanted) if a.retry else sum(len(e["units"]) for e in manifest)
         raise SystemExit(f"gen_screen.py: {len(missing)} of {total} {a.stage} units never came back "
                          f"(first: {missing[:3]}) -- nothing written; re-submit with --resume")
-    out.parent.mkdir(parents=True, exist_ok=True)
     cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
     table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
     buf = io.StringIO()
