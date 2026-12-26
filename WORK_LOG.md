@@ -15,6 +15,29 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-26
 
+- **Issue #303** (closed): design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
+- **PR #435**: spec: propose resized core and re-aimed one-point trim; trimmed 3σ measured 0.89–0.94 %
+- **PR #998**: chore(loom): resync installed Loom to v0.20.187
+- **Issue #994** (closed): Share the fleet shard binding check across offset and box-TC trim
+- **PR #997**: refactor(sim/harness): share the fleet shard binding check across offset and box-TC trim (#994)
+- **Issue #971** (closed): sim: grid and select the bandgap_amp PSRR fix on the 40u/4u baseline (blocks #638)
+- **PR #996**: sim(closed-loop-psrr): collect the seeded mismatch screen; neither finalist keeps every draw above 60 dB at its worst corner (#971)
+- **PR #992**: sim(closed-loop-psrr): complete the PSRR grids and stepped-size screen; collect a stage from several fleet jobs (#971)
+- **Issue #975** (closed): sim: re-run trim-knob-jacobian on the resized-mirror bandgap_amp through klt sim
+- **PR #985**: sim(trim-knob-jacobian): re-run the knob Jacobian on the resized amplifier through klt sim (#975)
+- **Issue #980** (closed): Generate fallback netlists only when batch report fixup uses them
+- **PR #991**: refactor(sim/harness): generate the unbound fallback body only when batch report fixup uses it (#980)
+- **Issue #947** (closed): layout: move the DR-0016 evidence pin to a klayout-tools release carrying the bend model (klayout-tools#9428) and re-mint the folded-resistor reports
+- **PR #989**: layout: move the evidence pin to klayout-tools 0.10.9 (record 0018), re-mint every report, design-tolerance compare on the folded resistors
+- **Issue #967** (closed): closed-loop-vref-mc: same seed gives different mismatch draws on macOS arm64 and on the fleet
+- **PR #979**: sim: record the per-device mismatch read-out for closed-loop-vref-mc seed parity (issue #967)
+- **Issue #972** (closed): sim: re-run closed-loop-offset on the resized-mirror bandgap_amp through klt sim
+- **PR #983**: sim: re-run closed-loop-offset on the resized amplifier through klt sim (issue #972)
+- **Issue #976** (closed): Remove the retired run_probe.sh --batch claim left in sim/README.md
+- **PR #990**: docs(sim): drop the retired run_probe.sh --batch claim from sim/README.md (issue #976)
+- **PR #982**: chore(loom): resync installed Loom to v0.20.186
+- **Issue #981** (closed): Remove the shell argument round trip from SG13G2 shard merging
+- **PR #987**: refactor(sim/harness): merge PEX shards through a Python entry point (#981)
 - **PR #978**: sim(closed-loop-psrr): amplifier sizing screen on the 40u/4u baseline -- stage 1, 45-point grids, sensitivity lists queued (#971)
 - **PR #977**: sim: convert closed-loop-vref-boxtc-trim to the klt sim harness on the resized amplifier (issue #973, part 1: harness)
 
