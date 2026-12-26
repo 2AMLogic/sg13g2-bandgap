@@ -592,6 +592,238 @@ class Collect(unittest.TestCase):
             self.collect("screen")
         self.assertFalse((self.td / "screen.tsv").exists())
 
+    def sliced_mc(self):
+        """An mc list the whole-job ceiling cut short: `cut` returned five
+        decks, one cut off and one that timed out; two slices finished it."""
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        first, retry, rest = units[:5], [units[2], units[5]], units[6:]
+
+        def request(label, members):
+            (self.td / f"request-{label}.json").write_text(
+                json.dumps({"decks": [{"id": u["id"]} for u in members]}))
+
+        request("cut", [*first, units[5]])
+        request("slice-a", retry)
+        request("slice-b", rest)
+        self.report("cut", [*first, units[5]], lambda uid: "timeout" if uid in {u["id"] for u in retry} else "pass")
+        self.report("slice-a", retry, lambda uid: "timeout" if uid == retry[1]["id"] else "pass")
+        self.report("slice-b", rest)
+        return units, first, retry, rest
+
+    def test_a_stage_read_from_several_runs(self):
+        units, first, retry, rest = self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        rows = g.read(out)
+        self.assertEqual([r["unit"] for r in rows], [u["id"] for u in units])
+        # the deck that passed in a slice is that slice's; one no run passed is
+        # the last run's error row
+        self.assertEqual([r["request"] for r in rows],
+                         ["cut"] * 2 + ["slice-a"] + ["cut"] * 2 + ["slice-a"] + ["slice-b"] * len(rest))
+        self.assertEqual(rows[2]["verdict"], "pass")
+        self.assertEqual((rows[5]["verdict"], rows[5]["unit_status"]), ("error", "timeout"))
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        self.assertEqual(env["remote"]["job_id"], "job-cut")
+        self.assertEqual([r["remote"]["job_id"] for r in env["runs"]], ["job-cut", "job-slice-a", "job-slice-b"])
+        # one label alone is the single-run shape, and a slice that does not
+        # hold the whole list is refused as a run units never came back from
+        with self.assertRaisesRegex(SystemExit, "never came back"):
+            self.collect("mc", "--run", "slice-b")
+
+    def unrecover(self, run, lost, listed=True):
+        """Turn a report's units into the placeholders of a killed job."""
+        path = self.td / "artifacts" / run / "report.json"
+        rep = json.loads(path.read_text())
+        for u in rep["units"]:
+            if u["id"] in lost:
+                u.update(status="error", deck_sha256=None, exit_code=None)
+        if listed:
+            rep["environment"]["remote"]["unit_recovery"] = {"unrecovered_ids": sorted(lost)}
+        path.write_text(json.dumps(rep))
+
+    def test_an_unrun_placeholder_does_not_replace_a_unit_timeout(self):
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        ids = [u["id"] for u in units]
+        (self.td / "request-left.json").write_text(json.dumps({"decks": [{"id": i} for i in ids]}))
+        (self.td / "request-right.json").write_text(json.dumps({"decks": [{"id": i} for i in ids]}))
+        # each job timed one draw out and never ran the other's
+        for listed in (True, False):
+            self.report("left", units, lambda uid: "timeout" if uid == ids[1] else "pass")
+            self.report("right", units, lambda uid: "timeout" if uid == ids[2] else "pass")
+            self.unrecover("left", {ids[2]}, listed)
+            self.unrecover("right", set(ids) - {ids[2]}, listed)
+            for order in ("left,right", "right,left"):
+                with self.subTest(order=order, listed=listed):
+                    rows = {r["unit"]: r for r in g.read(self.collect("mc", "--run", order))}
+                    self.assertEqual([(rows[i]["unit_status"], rows[i]["request"]) for i in ids[1:3]],
+                                     [("timeout", "left"), ("timeout", "right")])
+        # a draw no job has a result for is still missing
+        out = self.td / "mc.tsv"
+        before = out.read_bytes()
+        self.unrecover("left", {ids[2]})
+        self.unrecover("right", set(ids))
+        with self.assertRaisesRegex(SystemExit, "1 of .* never came back"):
+            self.collect("mc", "--run", "left,right")
+        self.assertEqual(out.read_bytes(), before)
+
+    def test_a_rerun_control_does_not_block_a_retry(self):
+        units = self.prepare("grid", "--candidates", "asbuilt")
+        control, first, second = (units[i]["id"] for i in (0, 1, 7))
+        self.report("grid", units, lambda uid: "timeout" if uid in (first, second) else "pass")
+        out = self.collect("grid")
+        before = g.read(out)
+        by_id = {u["id"]: u for u in units}
+        for label, uid in (("left", first), ("right", second)):
+            members = [by_id[control], by_id[uid]]
+            (self.td / f"request-{label}.json").write_text(
+                json.dumps({"decks": [{"id": u["id"]} for u in members]}))
+            self.report(label, members)
+        self.collect("grid", "--run", "left,right", "--retry")
+        after = {r["unit"]: r for r in g.read(out)}
+        for old in before:
+            if old["unit"] in (first, second):
+                self.assertEqual(after[old["unit"]]["unit_status"], "pass")
+            else:
+                self.assertEqual(after[old["unit"]], old)
+        # two passes for a row actually being replaced are still refused
+        self.report("grid", units, lambda uid: "timeout" if uid == first else "pass")
+        self.collect("grid")
+        for label in ("left", "right"):
+            (self.td / f"request-{label}.json").write_text(json.dumps({"decks": [{"id": first}]}))
+            self.report(label, [by_id[first]])
+        saved = out.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "passed in both"):
+            self.collect("grid", "--run", "left,right", "--retry")
+        self.assertEqual(out.read_bytes(), saved)
+
+    def test_a_unit_that_passed_in_two_runs_is_refused(self):
+        _, _, retry, rest = self.sliced_mc()
+        # slice-b re-ran retry[0] too (it passed in slice-a) and also passed it
+        both = [*rest, retry[0]]
+        (self.td / "request-slice-b.json").write_text(
+            json.dumps({"decks": [{"id": u["id"]} for u in both]}))
+        self.report("slice-b", both)
+        with self.assertRaisesRegex(SystemExit, "passed in both"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+        self.assertFalse((self.td / "mc.tsv").exists())
+
+    def edit_report(self, run, change):
+        path = self.td / "artifacts" / run / "report.json"
+        rep = json.loads(path.read_text())
+        change(rep["environment"])
+        path.write_text(json.dumps(rep))
+
+    def test_slices_without_a_shared_engine_and_models_are_refused(self):
+        self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "slice-a" / "report.json"
+        good = path.read_text()
+
+        def pdk(e):
+            return e["remote"]["worker_environment"]["pdk"]
+
+        for name, message, change in (
+                ("engine", "engine", lambda e: e.update(engine_version="46")),
+                ("stamp", "pdk stamp", lambda e: pdk(e).update(stamp_sha256="c" * 64)),
+                ("no pdk", "pdk variant", lambda e: e["remote"].pop("worker_environment")),
+                ("unproven", "executed model files", lambda e: pdk(e).pop("models_staged"))):
+            with self.subTest(name):
+                path.write_text(good)
+                self.edit_report("slice-a", change)
+                with self.assertRaisesRegex(SystemExit, message):
+                    self.collect("mc", "--run", "cut,slice-a,slice-b")
+                self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_cannot_replay_a_run_already_read(self):
+        self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        # slice-a is the errored row's source; cut is its superseded attempt
+        for label in ("slice-a", "cut"):
+            with self.subTest(label), self.assertRaisesRegex(SystemExit, "produced the rows"):
+                self.collect("mc", "--run", label, "--retry")
+            self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_cannot_replay_an_earlier_retry(self):
+        units = self.prepare("grid", "--candidates", "asbuilt")
+        lost = units[1]["id"]
+        self.report("grid", units, lambda uid: "timeout" if uid == lost else "pass")
+        out = self.collect("grid")
+        self.combined([units[1]])
+        self.report("combined", [units[1]], lambda uid: "timeout")
+        self.collect("grid", "--run", "combined", "--retry")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "produced the rows"):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_the_committed_runs_slices_rebuild(self):
+        quiet(g.main, ["slices", "--work", str(self.td)])
+        ids = {label: [d["id"] for d in json.loads((self.td / f"request-{label}.json").read_text())["decks"]]
+               for label in ("combined", *g.MC_SLICES)}
+        self.assertEqual({k: len(v) for k, v in ids.items()},
+                         {"combined": 1649, "combined-mc1": 212, "combined-mc2": 212,
+                          "combined-mc3": 328, "combined-mc4": 215})
+        # with the first job's passes, the slices cover the mc list
+        recovered = json.loads((g.HERE / "results" / "pert.environment.json").read_text())
+        passed = set(g.recovered_ids(recovered)) - set(g.FIRST_JOB_TIMEOUTS)
+        covered = [i for k in g.MC_SLICES for i in ids[k]]
+        self.assertEqual(len(covered), len(set(covered)))
+        self.assertEqual(set(covered), {i for i in ids["combined"] if i.startswith("mc_")} - passed)
+
+    def test_resumed_units_are_refused(self):
+        units, _, retry, _ = self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        path = self.td / "artifacts" / "slice-a" / "report.json"
+        rep = json.loads(path.read_text())
+        rep["units"][0]["resumed"] = True  # retry[0]: slice-a's passed unit
+        path.write_text(json.dumps(rep))
+        with self.assertRaisesRegex(SystemExit, "were resumed"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_retry_from_a_resumed_unit_is_refused(self):
+        out, lost = self.errored_grid()
+        units = json.loads((self.td / "manifest-grid.json").read_text())[0]["units"]
+        self.report("combined", [u for u in units if u["id"] in lost])
+        path = self.td / "artifacts" / "combined" / "report.json"
+        rep = json.loads(path.read_text())
+        rep["units"][0]["resumed"] = True
+        path.write_text(json.dumps(rep))
+        env = out.with_suffix(".environment.json")
+        before = out.read_bytes(), env.read_bytes()
+        with self.assertRaisesRegex(SystemExit, "were resumed"):
+            self.collect("grid", "--run", "combined", "--retry")
+        self.assertEqual((out.read_bytes(), env.read_bytes()), before)
+
+    def test_a_split_list_collects_whole(self):
+        units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")
+        quiet(g.main, ["split", "mc", "--work", str(self.td), "--size", "6"])
+        by_id = {u["id"]: u for u in units}
+        labels, covered = [], []
+        for path in sorted(self.td.glob("request-mc-*.json")):
+            label = path.stem.removeprefix("request-")
+            ids = [d["id"] for d in json.loads(path.read_text())["decks"]]
+            self.assertLessEqual(len(ids), 6)
+            self.report(label, [by_id[i] for i in ids])
+            labels.append(label)
+            covered += ids
+        self.assertGreater(len(labels), 1)
+        self.assertEqual(covered, [u["id"] for u in units])
+        out = self.collect("mc", "--run", ",".join(labels))
+        self.assertEqual([r["unit"] for r in g.read(out)], covered)
+
+    def test_a_slice_that_is_not_its_own_request_s_run_is_refused(self):
+        self.sliced_mc()
+        (self.td / "request-slice-b.json").write_text(json.dumps({"decks": [{"id": "other"}]}))
+        with self.assertRaisesRegex(SystemExit, "is not a run of"):
+            self.collect("mc", "--run", "cut,slice-a,slice-b")
+
     def test_a_log_replaced_during_collection_is_not_graded(self):
         units = self.prepare("screen", "--candidates", "asbuilt")
         self.report("screen", units)
