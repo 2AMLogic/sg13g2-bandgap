@@ -289,6 +289,44 @@ class Grading(unittest.TestCase):
         self.assertEqual([g.fmt(v) for v in (None, 1.0, 52.65478123, "x", 3)], ["", "1", "52.65478", "x", "3"])
 
 
+def row_source_problems(rows, env, asked):
+    """Rows of a table whose `request` is not the run its sidecar shows to have
+    supplied them. `asked` maps a request label to the unit ids it submitted.
+
+    A row a retry replaced belongs to the last retry that lists it. Any other
+    row belongs to the last original run that asked for it and whose job has a
+    result for it: a re-issued slice holds no unit an earlier job passed."""
+    def has_result(run, uid):
+        recovery = run["remote"].get("unit_recovery")
+        if not recovery:
+            return True
+        return uid in recovery.get("recovered_ids", []) and uid not in recovery.get("unrecovered_ids", [])
+
+    problems = []
+    for row in rows:
+        uid, label = row["unit"], row["request"]
+        retried = [r for r in env.get("retries", []) if uid in r["units"]]
+        if retried:
+            runs = [run for run in retried[-1].get("runs", []) if has_result(run, uid)]
+            # which of one retry's own requests held the unit is not committed
+            supplied = [run["request"] for run in runs]
+        else:
+            supplied = [run["request"] for run in env["runs"]
+                        if uid in asked.get(run["request"], ()) and has_result(run, uid)][-1:]
+        if label not in supplied:
+            problems.append(f"{uid}: row names {label!r}, the sidecar shows {supplied}")
+    return problems
+
+
+def committed_mc_requests():
+    """label -> unit ids of the requests the committed mc jobs submitted,
+    rebuilt from committed files."""
+    with tempfile.TemporaryDirectory() as work:
+        quiet(g.main, ["slices", "--work", work])
+        return {path.stem.removeprefix("request-"): {d["id"] for d in json.loads(path.read_text())["decks"]}
+                for path in Path(work).glob("request-*.json")}
+
+
 class Committed(unittest.TestCase):
     def test_committed_decks_regenerate_byte_for_byte(self):
         decks = sorted((HERE / "decks").glob("*.spice"))
@@ -325,13 +363,10 @@ class Committed(unittest.TestCase):
 
     def test_committed_results_are_complete_and_on_spec(self):
         res = HERE / "results"
-        # stage 1 and the grids are the screen's evidence; the two sensitivity
-        # lists are evidence once they have run (the README says which ran)
-        self.assertTrue((res / "screen.tsv").is_file() and (res / "grid.tsv").is_file())
+        # all four stages ran, and each table and sidecar is committed evidence
         for stage in g.STAGES:
             path = res / f"{stage}.tsv"
-            if not path.is_file():
-                continue
+            self.assertTrue(path.is_file() and path.with_suffix(".environment.json").is_file(), stage)
             with self.subTest(stage=stage):
                 rows = g.read(path)
                 self.assertEqual(list(rows[0]), list(g.ROWS))
@@ -363,47 +398,46 @@ class Committed(unittest.TestCase):
                 q = ref[(r["corner"], r["temp_c"], r["vdd_v"])]
                 self.assertAlmostEqual(float(r["psrr_dc_db"]), float(q["psrr_dc_db"]), delta=5e-6, msg=r["unit"])
                 self.assertEqual(float(r["psrr_dc_lin"]), float(q["psrr_dc_lin"]), r["unit"])
-        if (res / "mc.tsv").is_file():
-            mc = g.read(res / "mc.tsv")
-            # the stage ran as several jobs: every row names one of them
-            runs = json.loads((res / "mc.environment.json").read_text())["runs"]
-            jobs = [run["remote"]["job_id"] for run in runs]
-            self.assertTrue(all(jobs) and len(jobs) == len(set(jobs)))
-            self.assertLessEqual({r["request"] for r in mc}, {run["request"] for run in runs})
-            grid_by_unit = {r["unit"]: r for r in grid}
-            for point in sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc}):
-                mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point]
-                draws = [r for r in mine if g.DRAW_ID.search(r["unit"])]
-                seeds = [int(r["seed"]) for r in draws]
-                self.assertEqual(seeds, sorted(set(seeds)), point)
-                self.assertTrue(all(r["mismatch"] == "1" and r["mos_section"].endswith("_mismatch") for r in draws))
-                # the point is laid out as requested: its 200 draws, the parity
-                # duplicate, the 10 seeded and the one unseeded control deck
-                self.assertEqual(sorted(g.unit_tag(r["unit"]) for r in mine),
-                                 sorted([*[g.unit_tag(r["unit"]) for r in draws], "d000-rep", "plain",
-                                         *[f"neg{i:03d}" for i in range(g.NEGCTRL_DRAWS)]]), point)
-                # the unseeded control deck is the grid point's deck, and where
-                # both read, they read the same
-                plain = [r for r in mine if r["unit"].endswith("_plain")]
-                self.assertEqual(len(plain), 1, point)
-                twin = grid_by_unit[plain[0]["unit"].removesuffix("_plain").replace("mc_", "grid_", 1)]
-                self.assertEqual(plain[0]["deck_sha256"], twin["deck_sha256"], point)
-                if g.is_valid(plain[0]) and g.is_valid(twin):
-                    self.assertEqual(g.fingerprint(plain[0]), g.fingerprint(twin), point)
-                # the controls that did read must hold; the summary names the rest
-                control = {g.fingerprint(r) for r in mine
-                           if (g.NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")) and g.is_valid(r)}
-                self.assertLessEqual(len(control), 1, point)
-                pair = [r for r in mine if r["unit"].endswith(("_d000", "_d000-rep")) and g.is_valid(r)]
-                self.assertLessEqual(len({g.fingerprint(r) for r in pair}), 1, point)
-                # the seeds do move the draw
-                read = [r for r in draws if g.is_valid(r)]
-                if len(read) > 1:
-                    self.assertGreater(len({g.fingerprint(r) for r in read}), len(read) // 2, point)
-        if (res / "pert.tsv").is_file():
-            for r in g.read(res / "pert.tsv"):
-                nominal = g.pert_nominal(r["candidate"])
-                self.assertLessEqual(abs(g.width_of(r["edits"]) / nominal - 1), 0.2 + 1e-9, r["unit"])
+        mc = g.read(res / "mc.tsv")
+        # the stage ran as several jobs: every row names one of them
+        runs = json.loads((res / "mc.environment.json").read_text())["runs"]
+        jobs = [run["remote"]["job_id"] for run in runs]
+        self.assertTrue(all(jobs) and len(jobs) == len(set(jobs)))
+        env = json.loads((res / "mc.environment.json").read_text())
+        self.assertEqual(row_source_problems(mc, env, committed_mc_requests()), [])
+        grid_by_unit = {r["unit"]: r for r in grid}
+        for point in sorted({(r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) for r in mc}):
+            mine = [r for r in mc if (r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]) == point]
+            draws = [r for r in mine if g.DRAW_ID.search(r["unit"])]
+            seeds = [int(r["seed"]) for r in draws]
+            self.assertEqual(seeds, sorted(set(seeds)), point)
+            self.assertTrue(all(r["mismatch"] == "1" and r["mos_section"].endswith("_mismatch") for r in draws))
+            # the point is laid out as requested: its 200 draws, the parity
+            # duplicate, the 10 seeded and the one unseeded control deck
+            self.assertEqual(sorted(g.unit_tag(r["unit"]) for r in mine),
+                             sorted([*[g.unit_tag(r["unit"]) for r in draws], "d000-rep", "plain",
+                                     *[f"neg{i:03d}" for i in range(g.NEGCTRL_DRAWS)]]), point)
+            # the unseeded control deck is the grid point's deck, and where
+            # both read, they read the same
+            plain = [r for r in mine if r["unit"].endswith("_plain")]
+            self.assertEqual(len(plain), 1, point)
+            twin = grid_by_unit[plain[0]["unit"].removesuffix("_plain").replace("mc_", "grid_", 1)]
+            self.assertEqual(plain[0]["deck_sha256"], twin["deck_sha256"], point)
+            if g.is_valid(plain[0]) and g.is_valid(twin):
+                self.assertEqual(g.fingerprint(plain[0]), g.fingerprint(twin), point)
+            # the controls that did read must hold; the summary names the rest
+            control = {g.fingerprint(r) for r in mine
+                       if (g.NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")) and g.is_valid(r)}
+            self.assertLessEqual(len(control), 1, point)
+            pair = [r for r in mine if r["unit"].endswith(("_d000", "_d000-rep")) and g.is_valid(r)]
+            self.assertLessEqual(len({g.fingerprint(r) for r in pair}), 1, point)
+            # the seeds do move the draw
+            read = [r for r in draws if g.is_valid(r)]
+            if len(read) > 1:
+                self.assertGreater(len({g.fingerprint(r) for r in read}), len(read) // 2, point)
+        for r in g.read(res / "pert.tsv"):
+            nominal = g.pert_nominal(r["candidate"])
+            self.assertLessEqual(abs(g.width_of(r["edits"]) / nominal - 1), 0.2 + 1e-9, r["unit"])
 
     def test_summary_prints(self):
         out = io.StringIO()
@@ -412,11 +446,23 @@ class Committed(unittest.TestCase):
         text = out.getvalue()
         for needle in ("## Stage 1", "## 45-point grids", "## Changed-size perturbation",
                        "## Seeded mismatch draws", "As-built control against record",
-                       "distinct readings (must be 1)" if (HERE / "results" / "mc.tsv").is_file()
-                       else "not run: no results/mc.tsv"):
+                       "distinct readings (must be 1)"):
             self.assertIn(needle, text)
-        if (HERE / "results" / "mc.tsv").is_file():
-            self.assertNotIn("reads DIFFERENTLY", text)
+        self.assertNotIn("reads DIFFERENTLY", text)
+
+    def test_a_row_attributed_to_a_job_without_its_result_is_reported(self):
+        res = HERE / "results"
+        rows = g.read(res / "mc.tsv")
+        env = json.loads((res / "mc.environment.json").read_text())
+        asked = committed_mc_requests()
+        uid = "mc_xmp34-l2_bcs_125c_3p30v_d168"
+        row = next(r for r in rows if r["unit"] == uid)
+        self.assertEqual(row["request"], "combined-mc2")
+        # the first job asked for the unit and lists it as unrecovered
+        self.assertEqual(len(row_source_problems([{**row, "request": "combined"}], env, asked)), 1)
+        # a first-job timeout that a slice re-ran is the slice's
+        again = next(r for r in rows if r["unit"] == g.FIRST_JOB_TIMEOUTS[0])
+        self.assertEqual(len(row_source_problems([{**again, "request": "combined"}], env, asked)), 1)
 
 
 class Cli(unittest.TestCase):
@@ -658,6 +704,27 @@ class Collect(unittest.TestCase):
         if listed:
             rep["environment"]["remote"]["unit_recovery"] = {"unrecovered_ids": sorted(lost)}
         path.write_text(json.dumps(rep))
+
+    def test_row_sources_follow_a_retry_record(self):
+        units, first, retry, rest = self.sliced_mc()
+        out = self.collect("mc", "--run", "cut,slice-a,slice-b")
+        asked = {"cut": {u["id"] for u in [*first, units[5]]}, "slice-a": {u["id"] for u in retry},
+                 "slice-b": {u["id"] for u in rest}}
+
+        def problems():
+            return row_source_problems(g.read(out), json.loads(out.with_suffix(".environment.json").read_text()), asked)
+
+        self.assertEqual(problems(), [])
+        lost = units[5]
+        (self.td / "request-mc-recheck.json").write_text(json.dumps({"decks": [{"id": lost["id"]}]}))
+        self.report("mc-recheck", [lost])
+        self.collect("mc", "--run", "mc-recheck", "--retry")
+        self.assertEqual(g.read(out)[5]["request"], "mc-recheck")
+        self.assertEqual(problems(), [])
+        # the replaced row can no longer be claimed by the run it replaced
+        env = json.loads(out.with_suffix(".environment.json").read_text())
+        stale = {**g.read(out)[5], "request": "slice-a"}
+        self.assertEqual(len(row_source_problems([stale], env, asked)), 1)
 
     def test_an_unrun_placeholder_does_not_replace_a_unit_timeout(self):
         units = self.prepare("mc", "--corner", "bcs:125:3.63", "--candidates", "xmp34-w5", "--n", "2")

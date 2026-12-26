@@ -874,7 +874,7 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     writer.writerows(table)
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
-    if len(runs) > 1:  # the stage ran as several jobs: name each, in --run order
+    if len(runs) > 1 or a.retry:  # several jobs, or a retry: name each request, in --run order
         stamp["runs"] = [{"request": label, "remote": runs[label][1].get("environment", {}).get("remote")}
                          for label in runs]
     if a.retry:  # the original run's stamp stays; say which run replaced which rows

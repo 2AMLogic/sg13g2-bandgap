@@ -516,19 +516,26 @@ of every statistic; the summary names them.
   for either width change): a draw that lands nearer the cancellation null
   reads far better. The bound is a floor, though, and the lower tail
   crosses it.
-- **The low draws are the same realizations for every finalist**, and they
-  are the draws that move the operating point most. At both supplies
-  `d099`, `d031`, `d019`, `d071` and `d167` are among the lowest seven draws
-  of all three finalists (`d064` as well at 2.97 V); over `xmp34-w5`'s valid
+- **Several low draws recur across finalists; the two widths' misses only
+  partly overlap.** Of the draws at or below 60 dB, `xmp34-w5` and
+  `xtail-w20` share 4 (`d019`, `d031`, `d099`, `d167`; 6 misses each) at
+  2.97 V, and 1 (`d099`; 1 miss against 3) at 3.30 V. A draw can miss under
+  one width and clear under the other: at 2.97 V `d032` reads 59.31321 dB
+  for `xmp34-w5` and 60.23432 dB for `xtail-w20`. Over `xmp34-w5`'s valid
   draws at 2.97 V `vref_op_v` spans 0.930–1.183 V around the nominal
-  1.045 V (`d099` +138 mV, `d031` +121 mV)
-  and `|sns1 − sns2|` reaches 7.4 mV against 0.02 mV, with `fb_op` at most
-  37.7 mV from its reference, inside the bench's 50 mV band (every valid
-  draw passes the verdict). The three finalists share every device but the
-  resized ones, so the tail is set by mismatch in devices this screen did
-  not resize, acting through the operating point at which the vdd→vref
-  cancellation (DR-0017) is evaluated; choosing between the two widths
-  does not remove it.
+  1.045 V and `|sns1 − sns2|` reaches 7.4 mV against 0.02 mV, with `fb_op`
+  at most 37.7 mV from its reference, inside the bench's 50 mV band (every
+  valid draw passes the verdict). A large operating-point shift does not by
+  itself predict a miss: `d099` (`vref_op_v` +138 mV) misses, `d085`
+  (−115 mV) clears, and `d032` (−24 mV) misses. Both width candidates miss;
+  that is measured.
+- **Cause of the tail: a hypothesis, not tested.** The draws vary HBT, MOS
+  and resistor mismatch together, on resized and unresized devices alike, so
+  they do not attribute a miss to any device. The recurring draws suggest
+  that mismatch in devices common to the finalists, acting through the
+  operating point at which the vdd→vref cancellation (DR-0017) is evaluated,
+  contributes. Separating that needs runs with mismatch enabled by device
+  group.
 - **The unread draws cannot change the verdict.** If every draw without a
   reading were at or below 60 dB, the counts at the binding corner would be
   9 of 200 and 7 of 200; if all were above, 6 of 200 remain. Either way the
@@ -560,11 +567,11 @@ worst point (8 of 45 at or below 60 dB); the best achieved is:
 +6.69 dB margin is 45 of 45 points wide and survives a ±20 % error in the
 one changed size; under the PDK's mismatch models it runs out for about
 3 % of draws at the binding corner, by up to 2.3 dB (`xmp34-w5`) and
-2.8 dB (`xtail-w20`), and the low draws are the same mismatch realizations
-for every finalist (*What the draws say*), so they are not removed by
-choosing between the two. A screen that recommends `xmp34-w5` would be
-relaxing the issue's condition, which is not the screen's to do; and the ratified row itself does not say which reading
-binds: DR-0007 ratified PSRR @ DC > 60 dB on nominal PVT evidence only (45
+2.8 dB (`xtail-w20`). Both width candidates miss, so choosing between them
+does not remove the misses, although the draws that miss only partly overlap
+(*What the draws say*). A screen that recommends `xmp34-w5` would be relaxing
+the issue's condition, which is not the screen's to do; and the ratified row
+itself does not say which reading binds: DR-0007 ratified PSRR @ DC > 60 dB on nominal PVT evidence only (45
 of 45 points, worst 60.20 dB post-layout), with no mismatch term, while
 #971's condition asks for the draws to clear the bound too.
 
@@ -580,9 +587,10 @@ ratified nominal PVT reading?
 - *The row must hold under mismatch.* Then no screened candidate qualifies:
   both finalists put 6 draws at or below 60 dB at the binding corner, 2.3
   and 2.8 dB under, and `xmp34-l2` 7. The screen then needs a different
-  knob — the evidence here points at the cancellation's operating-point
-  dependence, not at the width of one mirror — which is new work to scope,
-  not a selection from this table.
+  knob. One untested hypothesis is that the cancellation's operating-point
+  dependence, more than the width of one mirror, sets the tail; testing it
+  is new work to scope, not a
+  selection from this table.
 
 **If the ruling is the nominal reading: `xmp34-w5`, with `xtail-w20` the
 equal alternative.**
