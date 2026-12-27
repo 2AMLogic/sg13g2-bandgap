@@ -1,0 +1,68 @@
+{
+  "_comment": [
+    "sg13g2-bandgap -- `klt sim` request template for closed-loop-vref-boxtc-trim's TRANSIENT VALIDATION point (issue #229; converted to `klt sim` by issue #973, split from #946).",
+    "One full transient fixture per process corner (code 128, 27 C, 3.30 V): vdd ramps 0 -> VDD over 200 us and holds to 3 ms (the #222 settledness convention); the settled vref must agree with the same point's `.op` to <= 0.1 mV, the bench's tran<->op cross-check (README \"Method\"). sim/harness/boxtc_trim_klt.py grades that agreement against the grid's own `.op` row.",
+    "The supply rides the body's PWL ramp, not `corners.supply_v`: `alter` would clobber the ramp that is this bench's convergence path (the same reason as sim/closed-loop-vref-pvt-boxtc). Five requests, one point each.",
+    "Every column is a single-vector `.meas ... at=<t>` -- `par()` derived columns are impossible under the resident-vector `.save` this bench requires; the derived columns (dvsns_v, vref_settle_delta_v, vref_op_delta_v) are formed by the runner from reported operands. Values arrive at 6 significant figures."
+  ],
+  "engine": "ngspice",
+  "netlist": "@@BODY@@",
+  "netlist_source": "schematic",
+  "models": {
+    "lib": "@@CORNER_BUNDLE@@"
+  },
+  "corners": {
+    "process": [
+      "typ"
+    ],
+    "temperature_c": [
+      27
+    ]
+  },
+  "analysis": {
+    "kind": "tran",
+    "args": "50n 3m"
+  },
+  "measurements": [
+    {
+      "name": "fb_v",
+      "spice": ".meas tran fb_v find v(fb) at=3m"
+    },
+    {
+      "name": "sns1_v",
+      "spice": ".meas tran sns1_v find v(sns1) at=3m"
+    },
+    {
+      "name": "sns2_v",
+      "spice": ".meas tran sns2_v find v(sns2) at=3m"
+    },
+    {
+      "name": "det_v",
+      "spice": ".meas tran det_v find v(det) at=3m"
+    },
+    {
+      "name": "i_mkfb_a",
+      "spice": ".meas tran i_mkfb_a find i(Vmkfb) at=3m"
+    },
+    {
+      "name": "vref_2ms_v",
+      "spice": ".meas tran vref_2ms_v find v(vref) at=2m"
+    },
+    {
+      "name": "vref_3ms_v",
+      "spice": ".meas tran vref_3ms_v find v(vref) at=3m"
+    },
+    {
+      "name": "vbeq3_2ms_v",
+      "spice": ".meas tran vbeq3_2ms_v find v(cb3) at=2m"
+    },
+    {
+      "name": "vbeq3_3ms_v",
+      "spice": ".meas tran vbeq3_3ms_v find v(cb3) at=3m"
+    }
+  ],
+  "options": {
+    "timeout_s": 1800,
+    "keep_artifacts": true
+  }
+}

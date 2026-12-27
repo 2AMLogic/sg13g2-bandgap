@@ -20,8 +20,8 @@
 # set spans three per-device-family files, so a five-process grid cannot
 # vary the process within one request (klayout-tools#2668; see
 # sim/harness/README.md "The batch fleet"). This runner therefore sends
-# one request per process corner, exactly the single-corner bridge
-# sim/harness/probe/run_probe.sh --batch proved, widened over the
+# one request per process corner (written by
+# sim/harness/gen_pex_batch_requests.py), each sweeping the
 # temperature/supply axes the request schema does sweep natively:
 #   - `corners.process: [<hbt section>]` + a PDK-relative cornerHBT.lib
 #     through `models` (resolved on the runner through its own PDK

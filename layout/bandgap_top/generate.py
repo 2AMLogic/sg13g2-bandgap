@@ -79,8 +79,8 @@ them::
 
     routing channel (y = 34 .. 46) -- five Metal1 buses, no leaf geometry
 
-    row A (bottom, y = -1.6 .. 32.2)
-        bandgap_amp      (-10.8, -1.59)-(205.1, 32.175)
+    row A (bottom, y = -3.1 .. 32.2)
+        bandgap_amp      (-20.8, -3.09)-(220.1, 32.613)
 
 (Issue #272 widened row B: `bandgap_core` grew 137.5 -> 185.4 um when #229's
 255-unit trim ladder was laid out beside its device field, and
@@ -287,7 +287,7 @@ STARTUP_GDS = os.path.join(HERE, "..", "bandgap_startup", "bandgap_startup.gds")
 # up is #177's "neither row overhangs the other" property (startup's right
 # edge, 208.0 + 48.94 = 256.94 -- issue #573's grid-constrained fold widened
 # RPU's block 44.972 -> 48.94, from 252.972 -- now overhangs `bandgap_amp`'s
-# 205.1) -- row B is simply the wider row now, and `_assert_column_pitch`
+# 220.1) -- row B is simply the wider row now, and `_assert_column_pitch`
 # below is what actually guards the routing.
 #
 # Every riser column in `_route` below is written as `<CELL>_DX + local`
@@ -384,8 +384,8 @@ _CORE_FB_GATE_Y_CENTER = 22.0
 
 _AMP_PORTS_LOCAL = {
     "vdd": (75.0, 30.55, 145.0, 30.9),
-    "vss": (-5.0, -0.9, 205.0, -0.55),
-    "fb": (139.7, 0.9, 140.3, 29.1),  # amp's own "out" net -- see docstring
+    "vss": (-20.0, -2.4, 220.0, -2.05),
+    "fb": (139.7, 2.4, 140.3, 29.1),  # amp's own "out" net -- see docstring
     "sns1": (50.4, 29.83, 50.8, 30.17),  # amp's own "in_n" net
     "sns2": (-10.8, 29.83, -10.4, 30.17),  # amp's own "in_p" net
 }
@@ -634,7 +634,7 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     #
     # amp's own local x=-3 is outside the combined x-range (local [0, 200])
     # of all four of amp's own internal Metal2 jogs (JOG_D1/D2/OUT/PN) and
-    # still within amp's own vss pad (local x in [-5, 205]).
+    # still within amp's own vss pad (local x in [-20, 220]).
     x_core = CORE_DX + 30.0
     x_amp = AMP_DX - 3.0
     x_startup = STARTUP_DX + 10.0
@@ -649,7 +649,7 @@ def _route(b: Builder, core_fb_pad: tuple[float, float, float, float], startup_s
     # (y=15, which sits below amp's own JOG_PN at y~=17); it lands higher up
     # the *same*, already-same-net "out" trunk (y=25, clear of every one of
     # amp's own Metal2 jogs, the highest of which is JOG_PN at y~=17, and
-    # still within the trunk's own y in [0.9, 29.1]) -- nothing left to
+    # still within the trunk's own y in [2.4, 29.1]) -- nothing left to
     # cross once the transition itself is above every jog. core's own tab
     # column (x~=-5.6) is clear by construction: `draw_gate_tab(side="left")`
     # puts the pad entirely left of the gate edge it extends (-5.1), i.e.

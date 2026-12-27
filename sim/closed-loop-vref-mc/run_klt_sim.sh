@@ -41,17 +41,17 @@ BATCH_OSDI_DIR="${BATCH_PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi"
 # Selects SEED_CSV (and TM_PY, N, CAPACITY_WAIT_S, SUBMIT_KLT, MSENSE_W): DUT_SHA follows.
 # shellcheck source=mc_runner.sh
 source "${HARNESS_DIR}/mc_runner.sh"
-ANCHOR_CSV="$(ls -1 "${EXP_DIR}/records/"*-draws.csv | sort | head -1)"   # the committed pre-trim record
 DUT_SHA="core=$(dut_git_sha design/netlist/bandgap_core.spice) amp=$(dut_git_sha design/netlist/bandgap_amp.spice) startup=$(dut_git_sha design/netlist/bandgap_startup.spice) seeds=${SEED_CSV##*/}@$(dut_git_sha "${SEED_CSV#"${REPO_ROOT}/"}")"
 
 vm_sanity() {
   local backend="${KLT_SIM_SANITY_BACKEND:-batch}"
+  local anchor_csv="${EXP_DIR}/records/20260909-232418-c9b83ab-draws.csv"   # the committed pre-trim record
   rm -rf "${WORK}/artifacts-probe"
   mc_prepare "${VM_PY}" --probe "${PROBE}" --probe-backend "${backend}"
   ( cd "${WORK}" && "${SUBMIT_KLT}" sim request-probe.json --backend "${backend}" \
       --format json -o artifacts-probe > report-probe.json ) || true
   python3 "${VM_PY}" check-probe --artifacts "${WORK}/artifacts-probe" \
-    --anchor-csv "${ANCHOR_CSV}" --probe "${PROBE}"
+    --anchor-csv "${anchor_csv}" --probe "${PROBE}"
 }
 
 vm_batch() {

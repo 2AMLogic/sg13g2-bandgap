@@ -1,0 +1,10 @@
+corner_label,hbt_section,mos_section,res_section,point_corner,vos_tag,msense_w,temp_c,vdd_v,status,fb_op_v,sns1_op_v,sns1_amp_op_v,sns2_op_v,vref_op_v,loop_err_v,vos_op_v,vos_v
+typ_vos0,hbt_typ,mos_tt,res_typ,typ,0,10u,27,3.30,PASS,2.496376e+00,7.082546e-01,7.082546e-01,7.080896e-01,1.048814e+00,1.649819e-04,-7.771561e-16,0.000000e+00
+typ_vospos,hbt_typ,mos_tt,res_typ,typ,pos,10u,27,3.30,PASS,2.486967e+00,7.105931e-01,7.155931e-01,7.154204e-01,1.082177e+00,1.727159e-04,5.000000e-03,5.000000e-03
+typ_vosneg,hbt_typ,mos_tt,res_typ,typ,neg,10u,27,3.30,PASS,2.506326e+00,7.056923e-01,7.006923e-01,7.005353e-01,1.015213e+00,1.570124e-04,-5.000000e-03,-5.000000e-03
+wcs_vos0,hbt_wcs,mos_ss,res_wcs,wcs,0,10u,-40,2.97,PASS,2.088023e+00,7.888883e-01,7.888883e-01,7.887808e-01,1.050424e+00,1.075129e-04,0.000000e+00,0.000000e+00
+wcs_vospos,hbt_wcs,mos_ss,res_wcs,wcs,pos,10u,-40,2.97,PASS,2.078697e+00,7.911973e-01,7.961973e-01,7.960831e-01,1.083766e+00,1.142067e-04,5.000000e-03,5.000000e-03
+wcs_vosneg,hbt_wcs,mos_ss,res_wcs,wcs,neg,10u,-40,2.97,PASS,2.098056e+00,7.862877e-01,7.812877e-01,7.811872e-01,1.016777e+00,1.005660e-04,-5.000000e-03,-5.000000e-03
+bcs_vos0,hbt_bcs,mos_ff,res_bcs,bcs,0,10u,125,3.63,PASS,2.926545e+00,5.854580e-01,5.854580e-01,5.850971e-01,1.042518e+00,3.608731e-04,3.330669e-16,0.000000e+00
+bcs_vospos,hbt_bcs,mos_ff,res_bcs,bcs,pos,10u,125,3.63,PASS,2.916792e+00,5.878222e-01,5.928222e-01,5.924492e-01,1.075773e+00,3.729351e-04,5.000000e-03,5.000000e-03
+bcs_vosneg,hbt_bcs,mos_ff,res_bcs,bcs,neg,10u,125,3.63,PASS,2.936706e+00,5.829281e-01,5.779281e-01,5.775796e-01,1.009088e+00,3.484483e-04,-5.000000e-03,-5.000000e-03

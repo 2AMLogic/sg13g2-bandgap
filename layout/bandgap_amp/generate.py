@@ -24,10 +24,14 @@ Devices instantiated, one-to-one against ``design/netlist/bandgap_amp.spice``
     MP2   sg13_hv_pmos w=20u l=1u  -- diff-pair leg 2 (gate=in_n, tail->d2)
     MP3   sg13_hv_pmos w=10u l=1u  -- 2nd-stage mirror diode (gate=drain=pn)
     MP4   sg13_hv_pmos w=10u l=1u  -- 2nd-stage mirror output (gate=pn, vdd->out)
-    MN1   sg13_hv_nmos w=10u l=1u  -- 1st-stage load diode 1 (gate=source=d1)
-    MN2   sg13_hv_nmos w=10u l=1u  -- 1st-stage load diode 2 (gate=source=d2)
-    MN3   sg13_hv_nmos w=10u l=1u  -- 2nd-stage NMOS (gate=d1, out->vss)
-    MN4   sg13_hv_nmos w=10u l=1u  -- 2nd-stage NMOS (gate=d2, pn->vss)
+    MN1   sg13_hv_nmos w=40u l=4u  -- 1st-stage load diode 1 (gate=source=d1)
+    MN2   sg13_hv_nmos w=40u l=4u  -- 1st-stage load diode 2 (gate=source=d2)
+    MN3   sg13_hv_nmos w=40u l=4u  -- 2nd-stage NMOS (gate=d1, out->vss)
+    MN4   sg13_hv_nmos w=40u l=4u  -- 2nd-stage NMOS (gate=d2, pn->vss)
+
+``MN1``-``MN4`` are the four legs of one mirror (issue #303 resized them
+from ``w=10u l=1u``, same W/L, 16x the area), so they share ``MN_W``/``MN_L``
+below rather than four per-call literals.
 
 **Body ties (issue #184, resolved).** ``MP1``/``MP2``'s *real* schematic
 body tie is ``vdd`` -- distinct from either of their own channel nets
@@ -51,6 +55,10 @@ at their own *source*, i.e. top-of-row) sit contiguously, and
 NMOS row (``y=0``): MN1 under MP1 (``d1``), MN2 under MP2 (``d2``), MN3
 under MP4 (``out``), MN4 further right (its own ``d2``-net gate and
 ``pn``-net source pad need cross-column routing regardless of placement).
+At ``MN_W`` the row is 4x wider than the ``x = 0, 40, 140, 200`` pitch the
+``10u`` devices were drawn on, so MN2 shifts right to ``MN2_X`` (its source
+pad still catches the ``d2`` trunk at MP2's drain column) while MN1, MN3 and
+MN4 keep the columns their trunks land on -- see the ``MN*_X`` constants.
 
 **Routing.** ``vdd``/``tail`` are each a single Metal1 bar across their own
 contiguous source-pad group (no vias needed). ``vss`` is a single Metal1 bar
@@ -142,6 +150,27 @@ VIA_CAP = VIA / 2 + VIA_ENCLOSE
 PMOS_Y = 30.0
 NMOS_Y = 0.0
 
+# The NMOS mirror MN1-MN4 (issue #303's resize, re-laid out by #436): one
+# W/L for all four legs -- the schematic instances them identical, so the
+# mirror ratio is set by leg count, not per-leg geometry.
+MN_W = 40.0
+MN_L = 4.0
+
+# NMOS row columns (draw_hv_mos centres). Each of d1/d2/out is a straight
+# Metal1 trunk from a PMOS drain pad down onto its NMOS leg's *source* pad,
+# so a leg's centre only has to keep that trunk column inside the pad
+# (x0 +/- MN_W/2). MN1 and MN3 keep the d1 (MP1.drain, x=0) and out
+# (MP4.drain, x=140) columns they were centred on. MN2 cannot stay at
+# MP2.drain's x=40: at MN_W the 10u-era 40um pitch makes MN1 and MN2
+# ([-20.1, 20.1] and [19.9, 60.1] incl. the 0.1um gate/NSD overhang) overlap.
+# 42.0 clears MN1's gate/NSD edge by 1.1um at MN2's own left gate tab
+# (x in [21.2, 21.9]) while its source pad, x in [22, 62], still catches the
+# d2 trunk at x=40. MN4 keeps x=200 (19.1um clear of MN3's NSD edge).
+MN1_X = 0.0
+MN2_X = 42.0
+MN3_X = 140.0
+MN4_X = 200.0
+
 # Jog heights for the four Metal2 cross-column nets (MN3.gate->d1 trunk,
 # MN4.gate->d2 trunk, MTAIL.gate->out trunk, MP3/MP4.tie->MN4.source pn
 # net). Strictly increasing (JOG_D1 < JOG_D2 < JOG_OUT < JOG_PN) -- see
@@ -211,13 +240,14 @@ def build() -> Builder:
     mp3 = draw_hv_mos(b, "MP3", "pmos", 10.0, 1.0, 110.0, PMOS_Y, gate_net="pn", source_net="vdd", drain_net="pn")
     mp4 = draw_hv_mos(b, "MP4", "pmos", 10.0, 1.0, 140.0, PMOS_Y, gate_net="pn", source_net="vdd", drain_net="out")
 
-    # NMOS row -- MN1 under MP1 (d1), MN2 under MP2 (d2), MN3 under MP4
-    # (out); MN4 placed further right (its own d2-gate and pn-source pads
-    # need cross-column routing regardless of placement -- see docstring).
-    mn1 = draw_hv_mos(b, "MN1", "nmos", 10.0, 1.0, 0.0, NMOS_Y, gate_net="d1", source_net="d1", drain_net="vss")
-    mn2 = draw_hv_mos(b, "MN2", "nmos", 10.0, 1.0, 40.0, NMOS_Y, gate_net="d2", source_net="d2", drain_net="vss")
-    mn3 = draw_hv_mos(b, "MN3", "nmos", 10.0, 1.0, 140.0, NMOS_Y, gate_net="d1", source_net="out", drain_net="vss")
-    mn4 = draw_hv_mos(b, "MN4", "nmos", 10.0, 1.0, 200.0, NMOS_Y, gate_net="d2", source_net="pn", drain_net="vss")
+    # NMOS row -- MN1 under MP1 (d1), MN2 beside MP2's d2 column, MN3 under
+    # MP4 (out); MN4 placed further right (its own d2-gate and pn-source pads
+    # need cross-column routing regardless of placement -- see docstring and
+    # the MN*_X constants for the pitch).
+    mn1 = draw_hv_mos(b, "MN1", "nmos", MN_W, MN_L, MN1_X, NMOS_Y, gate_net="d1", source_net="d1", drain_net="vss")
+    mn2 = draw_hv_mos(b, "MN2", "nmos", MN_W, MN_L, MN2_X, NMOS_Y, gate_net="d2", source_net="d2", drain_net="vss")
+    mn3 = draw_hv_mos(b, "MN3", "nmos", MN_W, MN_L, MN3_X, NMOS_Y, gate_net="d1", source_net="out", drain_net="vss")
+    mn4 = draw_hv_mos(b, "MN4", "nmos", MN_W, MN_L, MN4_X, NMOS_Y, gate_net="d2", source_net="pn", drain_net="vss")
 
     _route(b, mp1, mp2, mtail, mp3, mp4, mn1, mn2, mn3, mn4)
 

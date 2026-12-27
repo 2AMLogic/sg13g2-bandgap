@@ -271,8 +271,9 @@ grades `pass`.
 
 **What landed.** `.options … klu` on both decks —
 `testbench/closed_loop_vref_pvt_boxtc.body.spice.tmpl` (the `klt sim`
-bench) and `testbench/tb_closed_loop_vref_boxtc.spice.tmpl` (the
-point-definition reference, kept in step) — plus a measured-timing note in
+bench) and `testbench/tb_closed_loop_vref_boxtc.spice.tmpl` (the then
+point-definition reference, kept in step at the time; removed in #896,
+recoverable from git history) — plus a measured-timing note in
 the request template's `_comment` block. Both acceptance bands were
 checked on the edited templates:
 

@@ -6,10 +6,14 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -433,6 +437,71 @@ class SanityGateTests(unittest.TestCase):
             self.run_gate("7.40e-01", "7.14e-01")
 
 
+class AttribTests(unittest.TestCase):
+    DUT = ("XM1 a b c d sg13_hv_pmos w=10u l=1u\nXQ1 a a z z npn13G2 Nx=1\nXMP1 a b c d sg13_hv_pmos\n"
+           "XR1 a b sub! rppd w=2u\nXXTRIM a b sub! bandgap_trim\nXRU12 a b sub rppd w=2u\n"
+           "XMN3 a b c d sg13_hv_nmos\nXMTAIL a b c d sg13_hv_pmos\nXRPU a b c rhigh\n")
+
+    def test_every_variant_names_known_groups(self):
+        v = tm.attrib_variants()
+        self.assertEqual(len(v), len(set(v)))
+        self.assertEqual(len(v), 3 + len(tm.CAMPAIGN_DIAG) + 2 * len(tm.ATTRIB_GROUPS))
+
+    def test_only_and_loo_are_complements(self):
+        for g in tm.ATTRIB_GROUPS:
+            self.assertEqual(tm.groups_on(f"only_{g}") | tm.groups_on(f"loo_{g}"), set(tm.ATTRIB_GROUPS))
+            self.assertEqual(tm.groups_on(f"only_{g}") & tm.groups_on(f"loo_{g}"), set())
+
+    def test_mm_ok_only_on_groups_that_are_off(self):
+        out = tm.apply_mm_ok(self.DUT, {"core_mirror"}).split("\n")
+        self.assertFalse(out[0].endswith("mm_ok=0"))          # XM1: core_mirror, on
+        for i in (1, 2, 3, 5, 6, 7, 8):
+            self.assertTrue(out[i].endswith("mm_ok=0"), out[i])
+        self.assertFalse(out[4].endswith("mm_ok=0"))          # the ladder subckt call
+
+    def test_unassigned_card_fails_loudly(self):
+        with self.assertRaises(SystemExit):
+            tm.apply_mm_ok("XNEW a b c d sg13_hv_pmos\n", set())
+
+    def test_negctrl_deck_has_no_mm_ok_and_none_has_all(self):
+        tmpl = TEMPLATE + self.DUT
+        self.assertNotIn("mm_ok", tm.render_attrib_deck(tmpl, ctx(), "negctrl", 0))
+        none = tm.render_attrib_deck(tmpl, ctx(), "none", 0)
+        self.assertEqual(none.count("mm_ok=0"), 8)
+        self.assertEqual(tm.render_attrib_deck(tmpl, ctx(), "all", 0).count("mm_ok"), 0)
+        self.assertIn("code=128", none)
+        self.assertIn("temp=27", none)
+
+    def test_same_seed_in_every_variant(self):
+        tmpl = TEMPLATE + self.DUT
+        self.assertIn("rndseed=105", tm.render_attrib_deck(tmpl, ctx(), "only_r_core", 5))
+        self.assertIn("rndseed=105", tm.render_attrib_deck(tmpl, ctx(), "loo_r_core", 5))
+
+
+class ReaimTests(unittest.TestCase):
+    def test_rule_shifts_and_clips(self):
+        rule = {"k0": 8.0, "k1": -0.06}
+        self.assertEqual(tm.reaim(130, rule), 130 + round(8.0 - 7.8))
+        self.assertEqual(tm.reaim(255, rule), 248)
+        self.assertEqual(tm.reaim(0, {"k0": -5, "k1": 0}), 0)
+        self.assertEqual(tm.reaim(254, {"k0": 9, "k1": 0}), 255)
+
+    def test_record_spec_states_the_rule_only_when_reaimed(self):
+        fields = ("Claim", "Corner matrix run")
+        with tempfile.TemporaryDirectory() as d:
+            src, dst, rule = Path(d, "src.json"), Path(d, "dst.json"), Path(d, "rule.json")
+            src.write_text(json.dumps({k: "N=@@N@@." for k in fields}))
+            rule.write_text(json.dumps({"k0": 3.25, "k1": -0.02, "n_fit_dies": 298}))
+            tm.fill_record_spec(str(src), str(dst), {}, 300)
+            plain = json.loads(dst.read_text())
+            tm.fill_record_spec(str(src), str(dst), {}, 300, str(rule))
+            reaimed = json.loads(dst.read_text())
+        for k in fields:
+            self.assertEqual(plain[k], "N=300.")
+            self.assertTrue(reaimed[k].startswith("N=300. RE-AIMED (issue #303)"), reaimed[k])
+            self.assertIn("code* + round(3.25 + -0.02*code*)", reaimed[k])
+
+
 class CheckBatchSetTests(unittest.TestCase):
     """The fail-closed `--batch-set` submit guard (`check-batch-set`, moved
     out of the two MC runners' inline `python3 - <<'PY'` heredocs, issue #702):
@@ -485,6 +554,81 @@ class CheckBatchSetTests(unittest.TestCase):
                     tm.check_batch_set_report(path, 7)
                 self.assertIn(f"no report: {path}", str(cm.exception))
                 self.assertIn("no local fallback", str(cm.exception))
+
+
+def bash_request_glob(work, stage, env=None):
+    """Expand the original submitter's glob over a fixture of active requests."""
+    return subprocess.check_output(
+        ["bash", "-c", r"""printf '%s\n' request-"$1"-*.json""", "bash", stage],
+        cwd=work, env=env, text=True).splitlines()
+
+
+class StageRequestTests(unittest.TestCase):
+    """The stage manifest as `mc_submit_stage` reads it (`stage-requests`,
+    issue #881): the request files preparation listed, in the order the
+    retired `request-<stage>-*.json` glob expanded to -- so moving the
+    membership to the manifest leaves the submit order alone. An empty
+    manifest lists nothing; one that is missing, unreadable, not a list, or
+    has an entry naming no request file stops the dispatch."""
+
+    def names(self, tmp, text):
+        path = Path(tmp) / "manifest-mc.json"
+        path.write_text(text)
+        return tm.stage_requests(str(path))
+
+    def test_names_come_back_in_the_globs_collation_order(self):
+        """vref's manifest is nominal-first on purpose; the glob expanded collated."""
+        ten, hundred = "request-mc-bcs_n40-10.json", "request-mc-bcs_n40-100.json"
+        listed = ["request-mc-nominal-00.json", "request-mc-negctrl-00.json", ten, hundred]
+        with tempfile.TemporaryDirectory() as d:
+            manifest = Path(d) / "manifest-mc.json"
+            manifest.write_text(json.dumps([{"request": name} for name in listed]))
+            for name in listed:
+                (Path(d) / name).touch()
+            for collate in ("C", "en_US.UTF-8"):
+                with self.subTest(collate=collate):
+                    env = {**os.environ, "LC_ALL": "", "LC_COLLATE": collate}
+                    expected = bash_request_glob(d, "mc", env)
+                    if collate != "C" and expected.index(ten) < expected.index(hundred):
+                        self.skipTest(f"{collate} does not distinguish 10 and 100 from C here")
+                    names = subprocess.check_output(
+                        [sys.executable, tm.__file__, "stage-requests", str(manifest)],
+                        env=env, text=True).splitlines()
+                    self.assertEqual(names, expected)
+
+    def test_empty_manifest_lists_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.names(d, "[]"), [])
+
+    def test_unusable_manifest_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "manifest-verify.json"
+            for text in (None, "{not json", "null", '{"request": "a.json"}', '["a.json"]',
+                         '[{"stem": "a"}]', '[{"request": ""}]'):
+                with self.subTest(manifest=text):
+                    if text is None:
+                        path.unlink(missing_ok=True)
+                    else:
+                        path.write_text(text)
+                    with self.assertRaises(SystemExit) as cm:
+                        tm.stage_requests(str(path))
+                    self.assertIn(str(path), str(cm.exception))
+                    self.assertIn("nothing was submitted", str(cm.exception))
+
+    def test_cli_prints_one_name_per_line(self):
+        """One filename per line, which is how mc_submit_stage reads them; an
+        empty manifest prints no line the shell would turn into a member."""
+        with tempfile.TemporaryDirectory() as d:
+            self.names(d, json.dumps([{"request": "b.json"}, {"request": "a.json"}]))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = tm.main(["stage-requests", str(Path(d) / "manifest-mc.json")])
+            self.assertEqual(rc, 0)
+            self.assertEqual(out.getvalue(), "a.json\nb.json\n")
+            self.names(d, "[]")
+            with redirect_stdout(io.StringIO()) as empty:
+                tm.main(["stage-requests", str(Path(d) / "manifest-mc.json")])
+            self.assertEqual(empty.getvalue().strip(), "")
 
 
 if __name__ == "__main__":

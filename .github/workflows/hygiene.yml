@@ -49,9 +49,6 @@ jobs:
       - name: Evidence directories follow README.md convention
         run: .github/scripts/check-repo-structure.sh
 
-      - name: Tracker suite rejects an unusable mock GitHub CLI
-        run: python3 .github/scripts/test_tracker_state_fixture.py
-
       - name: Evidence-format checker self-test
         # Runs first: a format checker that cannot fail is indistinguishable
         # from no checker at all, so prove it still rejects each defect class
@@ -81,6 +78,15 @@ jobs:
         # each formula helper's value is pinned. White-box, stdlib only --
         # lvs_reference imports no klayout.
         run: python3 layout/test_lvs_reference.py
+
+      - name: PDK-convention serpentine self-test
+        # Issue #907: every folded poly resistor must draw so that the
+        # (w, l, b, ps) the IHP LVS runset reports reproduce the schematic's
+        # l under the PDK compact model. Checks the plan and geometry for
+        # R1/R2/RPU (both PDK variants) and the trim unit, with #173's
+        # corner-squares-in-the-legs fold as a known-bad control. Stdlib only
+        # -- serpentine imports no klayout.
+        run: python3 layout/test_serpentine.py
 
       - name: Loop-gain solve-quality gate self-test
         # Issue #297: the guard that stops numerically corrupted AC solves
@@ -117,6 +123,27 @@ jobs:
         # closed-loop verdict, ladder-coverage gates. No simulation, no PDK.
         run: python3 sim/harness/test_trim_coverage_klt.py
 
+      - name: closed-loop-vref-boxtc-trim klt-sim conversion self-test
+        # Issue #973: shard plan / expected grid (the legacy seed-temperature
+        # mapping), the amplifier guard, code-axis + transient relabel and
+        # merge, the tran<->op validation gate, and the two TC companions (the
+        # committed legacy ones regenerate byte for byte). No simulation, no PDK.
+        run: python3 sim/harness/test_boxtc_trim_klt.py
+
+      - name: trim-knob-jacobian klt-sim conversion self-test
+        # Issue #975: knob-axis shard plan / expected grid, params-echo relabel
+        # + merge, closed-loop verdict, the ported Jacobian analysis against
+        # the legacy record's own digest, the resized-amplifier body template.
+        # No simulation, no PDK.
+        run: python3 sim/harness/test_trim_knob_jacobian_klt.py
+
+      - name: closed-loop-offset klt-sim conversion self-test
+        # Issue #972: the committed bench carries the design amplifier's
+        # geometry and the legacy pass criteria; Vos-axis shard plan,
+        # relabel + merge, applied-offset check, record spec and the drift
+        # table against the superseded record. No simulation, no PDK.
+        run: python3 sim/harness/test_offset_klt.py
+
       - name: closed-loop-vref-mc klt-sim self-test
         # Issue #403: guards vref_mc_klt.py, the closed-loop-vref-mc fleet path.
         run: python3 sim/harness/test_vref_mc_klt.py
@@ -132,6 +159,17 @@ jobs:
       - name: closed-loop-psrr attribution probe-deck generator self-test
         # Issue #682: guards gen_probe_deck.py (committed decks regenerate byte-for-byte).
         run: python3 sim/closed-loop-psrr/attribution/test_gen_probe_deck.py
+
+      - name: closed-loop-vref-mc seed-parity read-out generator self-test
+        # Issue #967: guards gen_readout_deck.py and binds the committed per-device
+        # read-outs under seed-parity/results/ to their frozen templates and records.
+        run: python3 sim/closed-loop-vref-mc/seed-parity/test_gen_readout_deck.py
+
+      - name: closed-loop-psrr sizing-screen generator self-test
+        # Issue #971: guards gen_screen.py -- amp cards off the netlist only in
+        # their named sizes, deck grammar and ids, the committed decks,
+        # requests and per-deck results (no simulation, no PDK).
+        run: python3 sim/closed-loop-psrr/screen/test_gen_screen.py
 
       - name: Install pinned loom-daemon for the Guide suites
         # Issue #797: the receipt suite's guard-hook assertions (Guide Steps 3
@@ -233,6 +271,14 @@ jobs:
           fi
           python3 .github/scripts/check_report_regression.py --require-regression-base --base-ref "$BASE_REF"
 
+      - name: LVS tolerance-scope checker self-test
+        run: python3 .github/scripts/test_check_lvs_tolerance_scope.py
+
+      - name: LVS tolerance absorbs folded resistors only
+        # Record 0018: klt's parameter_tolerance is compare-wide, so the
+        # scope is enforced on the reports' device.parameter_tolerated findings.
+        run: python3 .github/scripts/check_lvs_tolerance_scope.py
+
       - name: Characterization-report dependency checker self-test
         # Issue #315: hermetic defect injection (changed DUT, newer record,
         # changed bound, missing dependency, honest stale disclosure, ...).
@@ -294,13 +340,17 @@ jobs:
           python-version: '3.14'
 
       - name: Install pinned klt
-        # Pinned to the exact PyPI release whose bundled design-evidence-tiers
-        # checklist the committed verdict was graded against. Bump the version
-        # => re-run klt signoff and commit the new *.signoff.json in the same
-        # PR, or this job fails. Keep the PyPI form: a git build reports a dev
-        # version that no longer satisfies an exact pin (klayout-tools#2823).
+        # Pinned to the exact PyPI release that is the repo's evidence
+        # standard (spec/decision-records/0018, superseding DR-0016): every
+        # layout report and the signoff verdict are minted under it, and its
+        # bundled design-evidence-tiers checklist is the one the committed
+        # verdict was graded against. Bump the version => re-mint every
+        # affected report, re-run klt signoff and commit the new
+        # *.signoff.json in the same PR, or this job fails. Keep the PyPI
+        # form: a git build reports a dev version that no longer satisfies an
+        # exact pin (klayout-tools#2823).
         run: |
-          python3 -m pip install "klayout-tools==0.8.0"
+          python3 -m pip install "klayout-tools==0.10.9"
           klt --version
 
       - name: Signoff checker self-test

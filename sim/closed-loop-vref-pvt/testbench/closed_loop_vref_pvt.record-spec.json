@@ -12,7 +12,7 @@
   "PDK": "`ihp-sg13g2` -- pinned release in sim/pdk.json; OSDI models built by sim/tools/build-osdi.sh (local) / baked into the batch runner image (#277).",
   "Corner matrix run": "process {typ,bcs,wcs,sf,fs} x temperature {-40,27,125} C x supply {2.97,3.30,3.63} V (45 points)",
   "request": "sim/closed-loop-vref-pvt/testbench/closed_loop_vref_pvt.request.json.tmpl",
-  "author": "Loom Builder (agent), issue #467",
+  "author": "Loom Builder (agent), issue #957 (re-run on the resized amplifier, XMN1-XM4 w=40u l=4u; harness: #467)",
   "pass_requires": [
     "vref_3ms_v",
     "fb_v",

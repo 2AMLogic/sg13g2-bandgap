@@ -46,6 +46,8 @@ from __future__ import annotations
 import os
 import re
 
+import serpentine
+
 REPO_ROOT = os.path.normpath(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 )
@@ -163,14 +165,26 @@ _RES_OHMS = {
 
 
 def _require_formula_preconditions(
-    model_lower: str, params: dict[str, str], line: str
+    model_lower: str, params: dict[str, str], line: str, allow_bends: bool = False
 ) -> None:
     """Require the straight, single resistor assumed by each symbol formula.
 
     Omitted parameters take the symbols' defaults. Numeric comparison also
-    accepts equivalent spellings such as ``m=1.0``.
+    accepts equivalent spellings such as ``m=1.0``. ``allow_bends`` lifts only
+    the ``b=0`` requirement (the caller then evaluates the formula at the
+    bend-aware effective length); ``m=1`` is always required.
     """
     for name, allowed in (("b", "0"), ("m", "1")):
+        if name == "b" and allow_bends:
+            got = params.get("b", allowed)
+            try:
+                float(got)
+            except ValueError:
+                raise ValueError(
+                    f"{model_lower} b={got} on line: {line} -- non-numeric "
+                    "b= value on a symbol-formula resistor call"
+                ) from None
+            continue
         got = params.get(name, allowed)
         try:
             mismatch = float(got) != float(allowed)
@@ -208,17 +222,23 @@ def _res_element_line(
 
 
 def _convert_runset_device_line(
-    instance: str, nodes: list[str], model: str, params: dict[str, str]
+    instance: str, nodes: list[str], model: str, params: dict[str, str], pdk: str
 ) -> str:
     """Convert one device line to the PDK LVS runset's own SPICE dialect
-    (`klt lvs` ``engine: "klayout-runset"``, issue #352).
+    (`klt lvs` ``engine: "klayout-runset"``; issue #352 for SG13G2, #937 for
+    SG13CMOS5L).
 
     The runset does its own extraction, so its device classes are the PDK's
     model names, not the curated deck's ``pfet``/``nfet``: MOS keep
     ``sg13_hv_pmos``/``sg13_hv_nmos`` with ``w``/``l``/``ng``/``m``; the HBT
     is a 4-terminal ``Q`` with the PDK testcases' ``npn13G2 le=900n we=70n``
-    geometry, ``Nx`` emitters becoming ``m``. Resistors keep the substrate
-    as their third node, followed by the model and geometry.
+    geometry, ``Nx`` emitters becoming ``m``; the lateral ``pnpMPA`` is a
+    3-terminal ``Q`` whose ``a``/``p``/``m`` the runset's reader takes in
+    metres (``rule_decks/custom_reader.lvs``, ``map_bjt_params``). Resistors
+    keep the substrate as their third node, followed by the model and
+    geometry -- ``l``/``w`` for SG13G2, and for SG13CMOS5L also the
+    serpentine ``m``/``b``/``ps`` the runset extracts and compares exactly
+    (``map_resistor_params``), carried verbatim from the schematic card.
     """
     model_lower = model.lower()
     if model_lower in _MOS_CLASS:
@@ -234,15 +254,23 @@ def _convert_runset_device_line(
             f"{_element_name(instance, 'Q')} {c} {b} {e} {s} npn13G2 "
             f"le=900.0n we=70.00n m={params.get('Nx', params.get('nx', '1'))}"
         )
+    if model_lower == "pnpmpa":
+        c, b, e = nodes
+        area_um2, perim_um = _pnpmpa_a_p(params)
+        return (
+            f"{_element_name(instance, 'Q')} {c} {b} {e} {model} "
+            f"a={area_um2 * 1e-12:g} p={perim_um * 1e-6:g} m={float(params.get('m', '1')):g}"
+        )
     if model_lower in _RES_OHMS:
         # The runset's own SPICE reader delegate requires the 3-node
         # `R a b sub model` form (the substrate tie is kept) and no literal
         # value -- a bare number would be read as a node.
         n1, n2, sub = nodes
-        return (
-            f"{_element_name(instance, 'R')} {n1} {n2} {sub} {model_lower} "
-            f"l={params['l']} w={params['w']}"
-        )
+        card = f"{_element_name(instance, 'R')} {n1} {n2} {sub} {model_lower} "
+        if pdk == "sg13cmos5l-runset":
+            extra = " ".join(f"{k}={params[k]}" for k in ("w", "l", "m", "b", "ps") if k in params)
+            return (card + extra).rstrip()
+        return card + f"l={params['l']} w={params['w']}"
     raise ValueError(f"unrecognised device model {model!r} for the runset dialect")
 
 
@@ -261,8 +289,8 @@ def _convert_device_line(line: str, pdk: str) -> str:
     instance, nodes, model, params = _parse_device_line(line)
     model_lower = model.lower()
 
-    if pdk == "sg13g2-runset":
-        return _convert_runset_device_line(instance, nodes, model, params)
+    if pdk in ("sg13g2-runset", "sg13cmos5l-runset"):
+        return _convert_runset_device_line(instance, nodes, model, params, pdk)
 
     if model_lower == "pnpmpa":
         # SG13CMOS5L's only bipolar device (DR-0004) -- a *three*-
@@ -316,12 +344,29 @@ def _convert_device_line(line: str, pdk: str) -> str:
         c, b, e, s = nodes
         return f"{_element_name(instance, 'Q')} {c} {b} {e} {s} {model_lower}"
     elif model_lower in _RES_OHMS:
-        _require_formula_preconditions(model_lower, params, line)
+        # SG13CMOS5L's resistor cards are (l, b, ps) serpentines (#914): the
+        # formula is evaluated at the model-effective length
+        # ``serpentine.model_leff_um`` (the straight-resistor length these
+        # references always carried), and that length -- not the raw stripe
+        # ``l`` -- is what the emitted ``L=`` reports, so regenerated
+        # reference bytes keep their meaning. SG13G2 stays b=0 only.
+        _require_formula_preconditions(
+            model_lower, params, line, allow_bends=(pdk == "sg13cmos5l")
+        )
         w_um = float(params["w"].rstrip("uU"))
         l_um = float(params["l"].rstrip("uU"))
+        b = int(float(params.get("b", "0")))
+        if b > 0:
+            ps_um = float(params.get("ps", "0").rstrip("uU"))
+            # Cards carry the stripe to 1 nm; the references carry the
+            # model length to 0.1 um (the precision the circuit sizing is
+            # quoted at), so round there rather than leak sub-0.1 um noise.
+            l_um = round(serpentine.model_leff_um(w_um, l_um, b, ps_um), 1)
         r_ohm = _RES_OHMS[model_lower](w_um, l_um)
         r_fmt = ".1f" if pdk == "sg13cmos5l" else ".6f"
-        return _res_element_line(instance, nodes, model_lower, params, r_ohm, r_fmt)
+        return _res_element_line(
+            instance, nodes, model_lower, {**params, "l": f"{l_um:.10g}u"}, r_ohm, r_fmt
+        )
     else:
         raise ValueError(f"unrecognised device model {model!r} on line: {line}")
 
@@ -839,12 +884,18 @@ def _write(output_path: str, lines: list[str]) -> None:
     print(f"wrote {output_path}")
 
 
-def _flatten_runset(top_path: str, ports: list[str]) -> list[str]:
+def _flatten_runset(
+    top_path: str, ports: list[str], pdk: str, top: str | None = None
+) -> list[str]:
     """:func:`flatten` in the runset dialect, wrapped in a ``.subckt`` named
     for the top cell: the runset's ``align`` pairs the layout's top cell with
-    a schematic *circuit* of the same name, which a bare device list lacks."""
-    top = os.path.splitext(os.path.basename(top_path))[0]
-    body = flatten(top_path, pdk="sg13g2-runset")
+    a schematic *circuit* of the same name, which a bare device list lacks.
+    ``ports`` are that circuit's declared ports, in the schematic's own
+    order. ``top`` defaults to the netlist file's stem, which is the SG13G2
+    layout cell's name; the SG13CMOS5L layout cell is prefixed
+    ``sg13cmos5l_`` where its netlist is not."""
+    top = top or os.path.splitext(os.path.basename(top_path))[0]
+    body = flatten(top_path, pdk=pdk)
     assert body[-1] == ".end"
     first_device = next(i for i, ln in enumerate(body) if not ln.startswith("*"))
     return (
@@ -853,6 +904,19 @@ def _flatten_runset(top_path: str, ports: list[str]) -> list[str]:
         + body[first_device:-1]
         + [".ends", ".end"]
     )
+
+
+#: Each variant's top cell -- the layout cell the runset's ``align`` pairs by
+#: name with ``_flatten_runset``'s ``.subckt`` -- keyed by runset dialect.
+#: Both equal the netlist file's stem on SG13G2; the SG13CMOS5L layout cell
+#: carries its ``sg13cmos5l_`` prefix where its netlist does not.
+_RUNSET_TOP_CELLS = {
+    "sg13g2-runset": "bandgap_top",
+    "sg13cmos5l-runset": "sg13cmos5l_bandgap_top",
+}
+#: ``.subckt bandgap_top vdd vss vref`` in both variants' top netlists: the
+#: three external ports the runset's strict-port compare has to find named.
+_TOP_PORTS = ["vdd", "vss", "vref"]
 
 
 if __name__ == "__main__":
@@ -874,8 +938,13 @@ if __name__ == "__main__":
             name = cell if pdk == "sg13g2" else f"{pdk}-{cell}"
             dest = os.path.join(REPO_ROOT, "layout", name, f"{name}.lvs_reference")
             _write(f"{dest}.spice", render(source, pdk=pdk))
-            if pdk == "sg13g2" and cell == "bandgap_top":
+            if cell == "bandgap_top":
+                # The top's runset-dialect reference beside the curated one
+                # (SG13G2: issue #352; SG13CMOS5L: issue #937).
+                runset_pdk = f"{pdk}-runset"
                 _write(
                     f"{dest}.runset.spice",
-                    _flatten_runset(source, ports=["vdd", "vss", "vref"]),
+                    _flatten_runset(
+                        source, _TOP_PORTS, runset_pdk, top=_RUNSET_TOP_CELLS[runset_pdk]
+                    ),
                 )

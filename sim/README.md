@@ -38,10 +38,13 @@ That file carries **two distinct SG13CMOS5L pins; do not conflate them**
   matching `klayout-tools`' `scripts/fetch-ihp-sg13cmos5l.sh`
   (klayout-tools#2720, which re-pointed it from the now-archived standalone
   repo). Only the pin file/text was checked for consistency with that script;
-  the tarball was not downloaded or hashed here. The SG13CMOS5L amplifier
-  comparison uses the pinned git checkout for its single-corner measurements.
-  [sg13cmos5l-amp-compensation](sg13cmos5l-amp-compensation/README.md)
-- **Historical pin** (used for the original four SG13CMOS5L PVT experiments): the standalone `IHP-GmbH/ihp-sg13cmos5l`
+  the tarball was not downloaded or hashed here. **No 45-point grid record
+  in this tree was generated with this pin**. Single-corner records and probes
+  were: [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md)
+  (issue #917) and the amplifier comparison
+  [`sg13cmos5l-amp-compensation`](sg13cmos5l-amp-compensation/README.md) (#875).
+- **Historical pin** (used for the original four SG13CMOS5L PVT experiments):
+  the standalone `IHP-GmbH/ihp-sg13cmos5l`
   repository, branch `main`, commit
   `607e18d4bd9214a52575c194b4181ef449f9252f` (2026-08). Kept as
   provenance in the pin file's `historical_pin_used_by_existing_evidence`;
@@ -259,17 +262,17 @@ are legacy too and still commit bytes, so they **cannot mint new records**:
 (`run_klt_sim.sh`) for new evidence. An experiment that has only a legacy
 runner is converted when a re-run is needed (file one issue per experiment
 then). Still unconverted (every experiment without `run_klt_sim.sh`):
-`closed-loop-vref-boxtc-trim`,
 `core-open-loop-bias`, `loop-gain-phase-margin`,
 `startup-core-handover`, `startup-trip-point`,
 `startup-trip-point-pex`
 (all `run_pvt_sweep.sh` writers; `loop-gain-phase-margin` also has a
 `klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
-artifact manifest and so is equally unable to mint new records), plus three
+artifact manifest and so is equally unable to mint new records), plus two
 that use other runners and are equally unable to mint new records:
-`closed-loop-offset` (`run_offset_check.sh`),
-`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`),
-`trim-knob-jacobian` (`run_knob_jacobian.sh`).
+`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`).
+`trim-knob-jacobian` left this list in #975: its `run_knob_jacobian.sh`
+loop was replaced by `run_klt_sim.sh`, whose first stored record is the
+resized-amplifier re-run.
 
 The writer **fails closed**: with `$KLT_ARTIFACT_BROKER` unset, `klt`
 lacking `artifact put` (it needs klayout-tools `7e3561f` or later), or an
@@ -426,11 +429,11 @@ A record says which harness produced it: the `klt sim` path adds a
 `- **Harness**:` field naming the request and the backend. Read
 [`harness/README.md`](harness/README.md) before writing a new `klt sim`
 experiment — it carries the four-file recipe, the one-corner self-test
-(`harness/probe/run_probe.sh`, which reproduces a committed record to 3 µV
-locally and on the batch fleet via `--batch`), the `klt sim` capability
-gaps this PDK runs into and how they are worked around, and the batch-fleet
-status for SG13G2 grids (unblocked for the probe; the five-corner grids
-wait on the runner image's klt pin).
+(`harness/probe/run_probe.sh`, which is local-only and reproduces a
+committed record to 3 µV), the `klt sim` capability gaps this PDK runs
+into and how they are worked around, and the batch-fleet status for
+SG13G2 grids (its batch-fleet section, #277, and "Status of the five PEX
+re-runs", #278).
 
 ## Spec ratification: which issue tracks it
 
@@ -766,7 +769,10 @@ whichever of those trackers owns them.
   this experiment. See that README's "Evidence volume" section for why its
   `records/` carries one extra `-draws.csv` file beyond the
   `<record-id>.md`/`.csv`/`netlist-snapshots/`/`corners/` shape every other
-  experiment here uses.
+  experiment here uses. Its [`seed-parity/`](closed-loop-vref-mc/seed-parity/README.md)
+  sub-study (issue #967) mints no record: single local `.op` probes that read
+  back the per-device mismatch values one seed produces, so that another
+  platform can be compared with the committed Linux x86_64 read-outs.
 - **[`closed-loop-vref-pvt-boxtc/`](closed-loop-vref-pvt-boxtc/README.md)**
   — the **box-method TC** measurement (issue #222) the two-key review of
   the TC row demanded: the same co-simulated closed-loop topology and a
@@ -816,7 +822,10 @@ whichever of those trackers owns them.
   issue #229's post-trim box-method TC bench: the
   `closed-loop-vref-pvt-boxtc` claim re-pointed at the trim-bearing core with
   a trim-code axis, bounding the trim-induced TC degradation DR-0011's
-  trimmed budget obligates.
+  trimmed budget obligates. On the `klt sim` harness since #973 (59
+  requests: a `.nodeset`-seeded `.op` grid over the code × corner × supply
+  × temperature axes plus 5 transient validation points; one record, two
+  companions, `-boxtc.csv` and `-trimdtc.csv`).
 - **[`closed-loop-vref-trim-mc/`](closed-loop-vref-trim-mc/README.md)** —
   issue #229's trim-domain device-mismatch Monte Carlo with a modeled 1-point
   27 °C trim: the trimmed-line evidence DR-0011's Output-reference row

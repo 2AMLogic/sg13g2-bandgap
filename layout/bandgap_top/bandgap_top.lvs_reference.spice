@@ -274,10 +274,10 @@ Mx2_MP1 d1 IN_P,SNS2 tail vdd pfet L=1U W=20U
 Mx2_MP2 d2 IN_N,SNS1 tail vdd pfet L=1U W=20U
 Mx2_MP3 pn pn vdd vdd pfet L=1U W=10U
 Mx2_MP4 FB,OUT pn vdd vdd pfet L=1U W=10U
-Mx2_MN1 d1 d1 vss vss nfet L=1U W=10U
-Mx2_MN2 d2 d2 vss vss nfet L=1U W=10U
-Mx2_MN3 FB,OUT d1 vss vss nfet L=1U W=10U
-Mx2_MN4 pn d2 vss vss nfet L=1U W=10U
+Mx2_MN1 d1 d1 vss vss nfet L=4U W=40U
+Mx2_MN2 d2 d2 vss vss nfet L=4U W=40U
+Mx2_MN3 FB,OUT d1 vss vss nfet L=4U W=40U
+Mx2_MN4 pn d2 vss vss nfet L=4U W=40U
 Rx3_RPU vdd det 1999501.666667 rhigh L=1411.3U W=1U
 Mx3_MSENSE det IN_N,SNS1 vss vss nfet L=0.5U W=10U
 Mx3_MKFB FB,OUT det vss vss nfet L=0.5U W=2U

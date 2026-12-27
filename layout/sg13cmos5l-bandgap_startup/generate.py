@@ -111,10 +111,12 @@ OUTPUT = os.path.join(
 TRUNK_W = 0.30
 
 # Row centres (see the floorplan sketch in this module's docstring).
-# Issue #173: Y_RPU is now the *bottom edge* of RPU's folded core
-# (draw_rhigh's (x0, y0) is its lower-left corner post-fold), not a straight
-# bar's centreline. Its two Metal1 terminal pads hang 0.5 um below it, down
-# to y=7.5 -- still well clear of the det lane at y=3.
+# Issue #173: Y_RPU is now the *bottom edge* of RPU's folded stripes
+# (draw_rhigh's (x0, y0) is the lower-left corner of the stripes' span
+# post-fold), not a straight bar's centreline. Its two Metal1 terminal pads
+# hang 0.5 um below it, down to y=7.5, and the fold's bottom links reach
+# `w` (1 um) below it, to y=7.0 -- both still well clear of the det lane at
+# y=3.
 Y_RPU = 8.0
 Y_DET_LANE = 3.0
 Y_MOS = 0.0

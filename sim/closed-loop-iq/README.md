@@ -253,6 +253,26 @@ job ceiling; no job ran longer than 131 s. The current characterization
 report's `spotcheck.py` re-derives the signed grade from the committed
 report on every CI run.
 
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-205122-10ba387a.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the replaced record `records/20261127-000000-b092b294.md` read
+`w=10u l=1u`). Same request, corners, limits and solve options; 45 fleet
+jobs (15 requests, 3 shards each) through `run_klt_sim.sh --batch`.
+
+**45/45 PASS**, as in the replaced record, and `iq_avg_a` is negative at
+every corner. The resized amplifier draws less: `|iq_avg_a|` reads
+**18.95-40.41 µA** against 19.58-41.78 µA, a drop of 0.63-1.39 µA
+(2.0-5.5 %) at every point. The worst margin to the −5e-5 A limit improves
+from 16.4 % to 19.2 % (binding corner still bcs/3.63 V/125 °C at
+−4.04112e-05 A). Against the 20 µA stretch, 3/45 points sit under it
+(`wcs`/−40 °C at 2.97, 3.30 and 3.63 V; 19.58 µA was the lowest before,
+18.95 µA now) where the replaced record had 2/45. `fb_v` moved −0.21 to
+−0.78 mV and `dvsns_v` reads 0.107-0.361 mV against 0.242-0.646 mV.
+`iq_settle_delta_a` is 0 at all 45 points. Reported as graded; no limit,
+target or design value changed here.
+
 ## Running
 
 ```bash
@@ -267,7 +287,10 @@ sim/closed-loop-iq/run_klt_sim.sh --record    # mint records/ from the enriched 
 `run_klt_sim.sh` is the cold-start path (issue #414, on the harness described in
 `sim/harness/README.md`; it follows `../closed-loop-vref-pvt-boxtc/run_klt_sim.sh`).
 `--sanity` is a single local corner and must land on the newest committed
-record's `|iq_avg_a|` 2.80682e-05 A and `fb_v` 2.49682 V; `--batch` runs that gate first, then submits the grid as 15
+record's `|iq_avg_a|` 2.70939e-05 A and `fb_v` 2.49638 V (the typ/27 °C/3.30 V
+row of `records/20261224-205122-10ba387a`, re-stamped on the resized amplifier
+in #957; through `records/20261127-000000-b092b294` they were 2.80682e-05 A /
+2.49682 V, tolerances unchanged); `--batch` runs that gate first, then submits the grid as 15
 requests (5 processes x 3 supplies, 3 temperatures each) and records the batch
 job ids in the report's `environment.remote`; a partial grid is refused by the
 shard merger and cannot be recorded. The DUT is the schematic, carried in

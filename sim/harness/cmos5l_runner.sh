@@ -4,7 +4,7 @@
 # Part of #322). Source it, set the experiment variables below, then call
 # `cmos5l_main "$@"`.
 #
-#   sim/<exp>/run_klt_sim.sh --sanity   # one LOCAL corner (typ/27C/3.30V) vs the legacy anchor
+#   sim/<exp>/run_klt_sim.sh --sanity   # one LOCAL corner (typ/27C/3.30V) vs the newest record's anchor
 #   sim/<exp>/run_klt_sim.sh --batch    # the 45-point grid on the Spot batch fleet
 #   sim/<exp>/run_klt_sim.sh --record   # mint evidence from the enriched merged report
 #
@@ -13,8 +13,9 @@
 #   STEM       testbench file stem (underscored)
 #   KIND       core-open-loop | trip-point | closed-loop (sim/harness/cmos5l_klt.py)
 #   FAMILIES   pnp,mos,res | mos,res -- the corner families the bench instantiates
-#   ANCHORS    bash array of `name=value:tol` sanity anchors (committed legacy
-#              record, typ/27C/3.30V), gated by sim/harness/sanity_anchors.py
+#   ANCHORS    bash array of `name=value:tol` sanity anchors (the experiment's
+#              newest committed record, typ/27C/3.30V), gated by
+#              sim/harness/sanity_anchors.py
 #   MSENSE_NETLIST   (optional) design netlist whose XMSENSE w= the body takes
 #
 # WHY THIS SHAPE (same reasoning as the SG13G2 siblings, sim/harness/README.md):
@@ -118,7 +119,7 @@ cmos5l_sanity() {
   "${KLT_BIN}" sim "${WORK}/request.json" --backend local --format json \
     -o "${WORK}/artifacts" > "${WORK}/report.json"
   python3 "${HARNESS_DIR}/sanity_anchors.py" "${WORK}/report.json" "${ANCHOR_ARGS[@]}" \
-    --hint "the bench, not the PDK pin, is the first suspect (issue #337 sanity gate)"
+    --hint "off the committed record's row: compare the installed PDK pin with the record's first, then suspect the bench (issues #337, #917)"
 }
 
 cmos5l_batch() {

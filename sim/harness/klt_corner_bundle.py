@@ -76,6 +76,16 @@ _PREFLIGHT_MAPS = {
 }
 
 
+def require_dispatched_process(corner: dict, label: str, source: str) -> None:
+    """The worker's own process and corner-id prefix, before either is rewritten."""
+    hbt = CORNER_SECTIONS[label][0]
+    cid = corner.get("corner_id") or ""
+    if corner.get("process") != hbt or cid.split("/", 1)[0] != hbt:
+        raise SystemExit(
+            f"{source}: corner {cid!r} reports process {corner.get('process')!r}, not the "
+            f"dispatched {hbt}")
+
+
 def sections_from_preflight(preflight_path: str) -> dict[str, tuple[str, str, str]]:
     """Re-derive :data:`CORNER_SECTIONS` from `sim/lib/pvt_preflight.sh`.
 

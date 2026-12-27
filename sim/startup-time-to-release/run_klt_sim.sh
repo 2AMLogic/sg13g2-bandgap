@@ -58,7 +58,13 @@ pex_schematic_dut_setup "${HARNESS_DIR}/enrich_supply_bench_report.py"
 
 ENRICH_BENCH="startup_release"
 # Sanity anchors: the newest committed record's typ/27C/3.30V row
-# (records/20261001-085905-e5507b2.csv) at the 2000u checkpoint.
-ANCHORS=("det_2000u_v=0.00854001:0.0002" "fb_2000u_v=2.49682:0.005")
+# (records/20261224-210055-d339b3e1.csv) at the 2000u checkpoint, re-stamped
+# in issue #957 on the resized amplifier (XMN1-XM4 w=40u l=4u); through
+# records/20261122-183926-90e8e4dd they were 0.00854001 / 2.49682 (w=10u
+# l=1u). Values only: neither tolerance is widened. fb_2000u_v no longer
+# equals sim/closed-loop-startup's fb_final_v anchor (2.49682 V): that bench
+# is not re-run here, so the cross-validation the header describes is 0.44 mV
+# apart until it is.
+ANCHORS=("det_2000u_v=0.00852801:0.0002" "fb_2000u_v=2.49638:0.005")
 
 supply_bench_main

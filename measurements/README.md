@@ -185,4 +185,38 @@ searches, dominant-error-regime writeups) — see the repo README for scope.
   re-derives the signed grade at all 45 corners; its `item-5 envelope iq`
   line changes sign. All five untrimmed points still clear the 3σ gate,
   and the trimmed row remains a declared gap for item 6.
-  [Current report](2026-11-27-characterization-report/README.md)
+  The 25 December report supersedes it (kept untouched as history).
+
+- `2026-12-25-characterization-report/` is written on the resized amplifier
+  (#303) from the five #957 re-runs. PSRR @ DC fails at 8 of 45 points and the
+  untrimmed yield is `insufficient_evidence`; benches not re-run are marked
+  stale. The 26 December report supersedes it (kept untouched as history).
+
+- `2026-12-26-characterization-report/` carries the 25 December report's
+  figures and records unchanged, re-pinned to the tree the `klayout-tools`
+  0.10.9 evidence pin (#947, decision record 0018) re-minted every layout
+  report on. No simulation was re-run: the five current records are
+  schematic benches, and every post-layout record is disclosed stale because
+  it predates the re-minted extractions (#988).
+  The trim-reaim report below supersedes it (kept untouched as history).
+
+- `2026-12-26-trim-reaim-characterization-report/` adds #303's trimmed-line
+  campaign on the resized amplifier (3σ 0.89–0.94 %, unmet) to the 26
+  December report. No simulation was run to write it.
+  [Current report](2026-12-26-trim-reaim-characterization-report/README.md)
+
+- `2026-12-top-port-texts/` — issue #937: the before/after record for
+  naming `sg13cmos5l_bandgap_top`'s three external ports on `Metal1.text`
+  (8/25) beside their `Metal1.pin` (8/2) labels, so the PDK's own KLayout
+  LVS runset — which reads net names from 8/25 alone — can see them. A
+  two-pass KLayout stream comparison showing the only delta is the three
+  texts, then the runset compare under one klt (0.10.9), one KLayout and
+  one PDK revision on both streams: the top's pins go 0/3 to 3/3, and
+  against a reference with every independent cause removed the before
+  stream fails strict-port mode with exactly three `port.name_mismatch`
+  errors where the after stream reaches `match`. The three remaining
+  mismatches of the committed layout under the runset (no `pnpMPA`
+  extracted, the resistor cards not matching what it measures, the
+  resistor body tie) are attributed with their own probes and left as
+  they are — #937 is a label change. `compare_streams.py` and
+  `run_runset_lvs.sh` regenerate and re-check everything here.

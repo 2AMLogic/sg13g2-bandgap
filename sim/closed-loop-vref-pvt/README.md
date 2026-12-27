@@ -209,6 +209,30 @@ in the record's own `.md`) reads 349-376 ppm/°C across the 15
 corner/supply groups — see "What this testbench claims" above for why that
 number is expected, not a target miss.
 
+## Re-run on the resized amplifier (issue #957)
+
+Record `records/20261224-200936-2cdf67d1.md` (T1 item 5) re-runs this bench
+with `XMN1`-`XMN4` at `w=40u l=4u` (`design/netlist/bandgap_amp.spice`,
+PR #948; the replaced record `records/20261122-181757-c5b84561.md` read
+`w=10u l=1u`). Same request, corners, limits and solve options; 15 fleet
+jobs through `run_klt_sim.sh --batch`.
+
+**45/45 PASS**, as in the replaced record; every point settled
+(`vref_settle_delta_v` = 0 at all 45) and `vref_3ms_v` stays inside
+[0.882, 1.218] V. `vref_3ms_v` moved **+0.72 to +2.62 mV** at every point
+(new range 1.04252-1.05199 V against 1.04060-1.05052 V; `typ`/27 °C/3.30 V
+1.04881 V against 1.04728 V). The loop balances tighter: `dvsns_v` reads
+0.107-0.361 mV against 0.242-0.646 mV. The informal endpoint TC
+(`records/20261224-200936-2cdf67d1-tc.csv`) reads -30.4 to -6.7 ppm/°C
+against -37.3 to -14.1 ppm/°C. Reported as graded; no limit, target or
+design value changed here.
+
+The 15 shards were collected on a resumed set (`KLT_SIM_SET_RESUME=1`):
+the fleet provision script, a submission-identity input, changed on the
+host while the first pass was in flight, so that pass's identities were
+not committed. The resume re-attached to the same 15 job ids and wrote no
+new launch.
+
 ## VBE(Q3) measurement (issue #133)
 
 Alongside `vref`, this testbench also measures `v(cb3)` — Q3's
@@ -252,11 +276,12 @@ processes on the invoking host at all. `--batch` dispatches through the shared
 adapter) and inherits the harness's `--wait-for-capacity` handling; a
 failed dispatch is reported, never re-run as a local grid. The local
 `--sanity` corner (typ / 27 °C / 3.30 V) is gated on this bench's own
-committed record's `vref_3ms_v` (1.04728 V ± 0.5 mV,
-`20261001-085908-e5507b2`) — the same anchor
+committed record's `vref_3ms_v` (1.04881 V ± 0.5 mV, the typ/27 °C/3.30 V row
+of `records/20261224-200936-2cdf67d1`, re-stamped on the resized amplifier in
+#957; through `20261122-181757-c5b84561` it was 1.04728 V, and
 [`../closed-loop-vref-pvt-pex/`](../closed-loop-vref-pvt-pex/README.md) and
 [`../closed-loop-vref-pvt-boxtc/`](../closed-loop-vref-pvt-boxtc/README.md)
-gate against.
+still gate on that value) — the tolerance is unchanged.
 
 See `sim/README.md` for the append-only `records/`/`corners/`/
 `netlist-snapshots/` convention every experiment in this tree follows.

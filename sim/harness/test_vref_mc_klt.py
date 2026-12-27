@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
+import csv
 import io
 import json
 import os
@@ -20,8 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import enrich_pvt_report as epr  # noqa: E402
 import trim_mc_klt as tm  # noqa: E402
 import vref_mc_klt as vm  # noqa: E402
-from test_harness_runners import IDENTITY_ENTRY  # noqa: E402
-from test_trim_mc_klt import write_seed_csv  # noqa: E402
+from test_harness_runners import (  # noqa: E402
+    CAPTURING_KLT, IDENTITY_ENTRY, batch_members, mc_submit_stage)
+from test_trim_mc_klt import bash_request_glob, write_seed_csv  # noqa: E402
 
 TEMPLATE = ("* point=@@POINT_LABEL@@ draw=@@DRAW_INDEX@@ temp=@@TEMP_C@@\n.options rndseed=@@SEED@@\n"
             ".nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@\n"
@@ -258,10 +260,49 @@ class RunnerSeamTests(unittest.TestCase):
         self.assertNotIn(".md", body)
         self.assertNotIn("cp ", body)
 
+    def test_the_mc_stage_submits_its_manifest_once_with_resume(self):
+        """Issue #881, the other campaign on the shared submit step, twice
+        over an unchanged stage (the second pass being the resume): its
+        members come from manifest-mc.json -- nominal-first on purpose here --
+        and the batch command still receives each once, with --resume, in the
+        order the retired request-mc-*.json glob expanded to."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        work = root / "work"
+        work.mkdir()
+        template, seed_csv = root / "t.tmpl", root / "s.csv"
+        template.write_text(TEMPLATE)
+        write_seed_csv(seed_csv)
+        klt, argv = root / "klt", root / "argv.txt"
+        klt.write_text(CAPTURING_KLT)
+        klt.chmod(0o755)
+        with redirect_stdout(io.StringIO()):
+            rc = vm.main([
+                "prepare", "--work", str(work), "--template", str(template),
+                "--seed-csv", str(seed_csv), "--msense-w", "10u", "--dut-sha", "s",
+                "--pdk", "pdk", "--local-pdk-root", "/lr", "--local-osdi-dir", "/lo",
+                "--seed", "1", "--n", "3", "--draws-per-request", "2"])
+        self.assertEqual(rc, 0)
+        manifest = json.loads((work / "manifest-mc.json").read_text())
+        members = [entry["request"] for entry in manifest]
+        self.assertEqual((len(members), members[0]), (12, "request-mc-nominal-00.json"))
+        expected = bash_request_glob(work, "mc")
+        self.assertCountEqual(expected, members)
+        for _ in range(2):
+            run = mc_submit_stage(work, "mc", klt, argv)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            recorded = argv.read_text().splitlines()
+            self.assertEqual(batch_members(recorded), expected)
+            self.assertIn("--resume", recorded)
+            self.assertEqual(recorded[recorded.index("-o") + 1], "artifacts-mc")
+            self.assertIn("mc stage -- 12 requests on the fleet", run.stdout)
 
-class McRecordPublicationTests(unittest.TestCase):
-    """Issue #874: end-to-end `--record` publication through both MC wrappers
-    using a disposable checkout, fixed clock, and `test_evidence_store.FakeStore`."""
+
+class McCheckoutCase(unittest.TestCase):
+    """A disposable checkout of both Monte Carlo wrappers -- the harness, env
+    and lib, a fixed clock and HEAD, `test_evidence_store.FakeStore` for the
+    artifact store -- for tests that drive a real `run_klt_sim.sh` (#874)."""
 
     HARNESS = Path(__file__).resolve().parent
     SIM = HARNESS.parent
@@ -302,11 +343,6 @@ class McRecordPublicationTests(unittest.TestCase):
                 self.SIM / exp / "testbench" / f"{stem}.record-spec.json",
                 exp_dir / "testbench" / f"{stem}.record-spec.json",
             )
-
-        # closed-loop-vref-mc resolves ANCHOR_CSV across records/*-draws.csv at source time.
-        anchor = root / "sim" / "closed-loop-vref-mc" / "records" / "20260909-232418-c9b83ab-draws.csv"
-        anchor.parent.mkdir(parents=True)
-        anchor.write_bytes(b"point,draw_index,vref_v\nnominal,0,1.050000\n")
 
         osdi = root / "pdk" / "ihp-sg13g2" / "libs.tech" / "ngspice" / "osdi"
         osdi.mkdir(parents=True)
@@ -390,6 +426,9 @@ class McRecordPublicationTests(unittest.TestCase):
         return work
 
     def _run_record(self, root: Path, exp: str, work: Path) -> subprocess.CompletedProcess:
+        return self._run(root, exp, work, "--record")
+
+    def _run(self, root: Path, exp: str, work: Path, mode: str, klt: str = "true") -> subprocess.CompletedProcess:
         py_paths = [str(root / "pyshim"), str(root / "sim" / "harness")]
         if os.environ.get("PYTHONPATH"):
             py_paths.append(os.environ["PYTHONPATH"])
@@ -398,13 +437,15 @@ class McRecordPublicationTests(unittest.TestCase):
             "PATH": f"{root / 'bin'}:{os.environ['PATH']}",
             "PYTHONPATH": ":".join(py_paths),
             "PDK_ROOT": str(root / "pdk"),
-            "KLT_SIM_KLT": "true",
+            "KLT_SIM_KLT": klt,
             "KLT_SIM_WORK": str(work),
             "KLT_SIM_N": "2",
         }
         env.pop("KLT_ARTIFACT_BROKER", None)
+        env.pop("KLT_SIM_SUBMIT_KLT", None)
+        env.pop("KLT_SIM_PROBE", None)
         return subprocess.run(
-            ["bash", str(root / "sim" / exp / "run_klt_sim.sh"), "--record"],
+            ["bash", str(root / "sim" / exp / "run_klt_sim.sh"), mode],
             cwd=root,
             env=env,
             capture_output=True,
@@ -422,6 +463,11 @@ class McRecordPublicationTests(unittest.TestCase):
                     if p.is_file():
                         out[p.relative_to(root).as_posix()] = p.read_bytes()
         return out
+
+
+class McRecordPublicationTests(McCheckoutCase):
+    """Issue #874: end-to-end `--record` publication through both MC wrappers
+    using a disposable checkout, fixed clock, and `test_evidence_store.FakeStore`."""
 
     def test_fresh_passing_and_graded_fail_mc_reports_publish_draw_bytes(self):
         for exp, _stem, _metric in self.BENCHES:
@@ -503,6 +549,65 @@ class McRecordPublicationTests(unittest.TestCase):
                 self.assertNotEqual(res.returncode, 0, res.stdout + res.stderr)
                 self.assertEqual(self._published_files(root, exp), before)
                 self.assertFalse((root / ".evidence-scratch").exists())
+
+
+class SanityProbeReferenceTests(McCheckoutCase):
+    """Issue #882: `--sanity`'s check-probe is the wrapper's only reader of a
+    per-draw CSV, and it takes the committed pre-trim record by name -- never a
+    lookup over records/*-draws.csv, by which any record whose name sorts ahead
+    of it (OLDER) would re-aim the comparison. ANCHOR is the record
+    sim/closed-loop-vref-mc/README.md's "Live verification NOT performed" cites;
+    a rebaseline updates it here and at the wrapper's probe call."""
+
+    EXP = "closed-loop-vref-mc"
+    ANCHOR = "20260909-232418-c9b83ab-draws.csv"
+    OLDER = "20260101-000000-0000000-draws.csv"
+    PROBE = 3  # run_klt_sim.sh's KLT_SIM_PROBE default
+
+    def _fake_klt(self, root: Path) -> Path:
+        """A klt whose every deck returns one vref, in the tree check-probe reads."""
+        klt = root / "klt"
+        klt.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, pathlib, sys\n"
+            "if sys.argv[1] == '--version':\n"
+            "    print('klt-fake')\n"
+            "    sys.exit(0)\n"
+            "request, out = pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[sys.argv.index('-o') + 1])\n"
+            "print(json.dumps({'status': 'pass'}))\n"
+            "for deck in json.loads(request.read_text())['decks']:\n"
+            "    unit = out / request.stem / deck['id']\n"
+            "    unit.mkdir(parents=True, exist_ok=True)\n"
+            "    (unit / 'stdout.bin').write_text('v(vref) = 1.050000e+00\\n')\n",
+            encoding="utf-8",
+        )
+        klt.chmod(0o755)
+        return klt
+
+    def test_probe_compares_against_the_committed_pre_trim_record(self):
+        tracked = self.SIM / self.EXP / "records" / self.ANCHOR
+        with tracked.open(newline="") as fh:
+            committed = [r["vref_v"] for r in csv.DictReader(fh) if r["point"] == "nominal"]
+        older = b"point,draw_index,seed,vref_v\n" + b"".join(
+            f"nominal,{d},{20260909 + d},9.999999\n".encode() for d in range(self.PROBE))
+        for others in ((), (self.OLDER,)):
+            with self.subTest(records=(self.ANCHOR, *others)):
+                root = self._make_checkout()
+                exp = root / "sim" / self.EXP
+                shutil.copy2(self.SIM / self.EXP / "testbench" / "tb_closed_loop_vref_mc.spice.tmpl",
+                             exp / "testbench")
+                netlist = root / "design" / "netlist" / "bandgap_startup.spice"
+                netlist.parent.mkdir(parents=True)
+                netlist.write_text("XMSENSE vdd sns gnd 0 nmos w=10u l=0.13u\n", encoding="utf-8")
+                records = exp / "records"
+                records.mkdir()
+                shutil.copy2(tracked, records / self.ANCHOR)
+                for name in others:
+                    (records / name).write_bytes(older)
+
+                res = self._run(root, self.EXP, root / "work", "--sanity", klt=str(self._fake_klt(root)))
+                self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+                self.assertEqual(re.findall(r"committed=(\S+)", res.stdout), committed[:self.PROBE])
 
 
 if __name__ == "__main__":

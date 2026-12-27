@@ -41,13 +41,36 @@ class ResistorGuardTest(unittest.TestCase):
             self.assertIn(substring, message)
 
     def test_guard_rejects_bends_and_multipliers(self):
-        invalid = {"b=1": "m=1 b=1", "m=2": "m=2 b=0"}
+        # SG13G2 stays straight-only; SG13CMOS5L accepts b>0 (see the
+        # serpentine test below) but still rejects m != 1 on both.
+        invalid = {
+            "sg13g2": {"b=1": "m=1 b=1", "m=2": "m=2 b=0"},
+            "sg13cmos5l": {"m=2": "m=2 b=0", "m=2,b=1": "m=2 b=1"},
+        }
         for pdk in PDKS:
             for model, template in LINES.items():
-                for setting, bm in invalid.items():
+                for setting, bm in invalid[pdk].items():
                     with self.subTest(pdk=pdk, model=model, setting=setting):
-                        expected = f"{model} {setting}", "on line:"
+                        expected = f"{model} {setting.split(',')[0]}", "on line:"
                         self.assert_rejects(template.format(bm=bm), pdk, *expected)
+
+    def test_cmos5l_serpentine_cards_use_model_effective_length(self):
+        # The committed SG13CMOS5L (l, b, ps) cards (#914) convert to the
+        # reference lines the straight-length cards always produced.
+        cards = {
+            "XR1 vref e3 sub! rppd ps=0.408u w=2u l=38.028u m=1 b=15": (
+                "R1 vref e3 83893.4 rppd L=647U W=2U"
+            ),
+            "XR2 sns2 e2 sub! rppd ps=0.4u w=2u l=12.048u m=1 b=5": (
+                "R2 sns2 e2 11064.9 rppd L=85.1U W=2U"
+            ),
+            "XRPU vdd det sub! rhigh ps=0.412u w=1u l=42.657u m=1 b=31": (
+                "RPU vdd det 1999501.7 rhigh L=1411.3U W=1U"
+            ),
+        }
+        for card, expected in cards.items():
+            with self.subTest(card=card):
+                self.assertEqual(_convert(card, "sg13cmos5l"), expected)
 
     def test_non_numeric_b_m_fail_loudly(self):
         for pdk in PDKS:
@@ -93,6 +116,54 @@ class ResistorGuardTest(unittest.TestCase):
             _convert(RPPD_LINE.format(bm=""), "sg13g2-runset"),
             "R1 vref tn0 sub! rppd l=37.2u w=2u",
         )
+
+    def test_cmos5l_runset_cards(self):
+        # Issue #937: the runset compares w/l/ps/b/m exactly, so a card's own
+        # values are carried verbatim instead of evaluated, and the lateral
+        # pnpMPA's a/p are written in metres as its reader takes them.
+        self.assertEqual(
+            _convert(
+                "XR1 vref e3 sub! rppd ps=0.408u w=2u l=38.028u m=1 b=15", "sg13cmos5l-runset"
+            ),
+            "R1 vref e3 sub! rppd w=2u l=38.028u m=1 b=15 ps=0.408u",
+        )
+        self.assertEqual(
+            _convert(
+                "XQ2 vss vss e2 pnpMPA a={ 1u * 2u } p={ ( 1u + 2u ) * 2 } m=8",
+                "sg13cmos5l-runset",
+            ),
+            "Q2 vss vss e2 pnpMPA a=2e-12 p=6e-06 m=8",
+        )
+        self.assertEqual(
+            _convert("XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1", "sg13cmos5l-runset"),
+            "M1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1",
+        )
+
+
+class CommittedRunsetReferenceTest(unittest.TestCase):
+    """Both variants' committed runset references are what the generator
+    derives from the committed netlist, each wrapped for its layout's top
+    cell name with the schematic's three ports (issues #352, #937)."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+    CELLS = {"sg13g2-runset": "bandgap_top", "sg13cmos5l-runset": "sg13cmos5l_bandgap_top"}
+
+    def test_committed_references_regenerate(self):
+        for pdk, cell in self.CELLS.items():
+            with self.subTest(pdk=pdk):
+                design = self.ROOT / "design"
+                if pdk != "sg13g2-runset":
+                    design = design / pdk.removesuffix("-runset")
+                lines = lvr._flatten_runset(
+                    str(design / "netlist" / "bandgap_top.spice"), lvr._TOP_PORTS, pdk, top=cell
+                )
+                self.assertEqual(
+                    [ln for ln in lines if not ln.startswith("*")][0],
+                    f".subckt {cell} vdd vss vref",
+                )
+                name = cell if pdk == "sg13g2-runset" else "sg13cmos5l-bandgap_top"
+                committed = self.ROOT / "layout" / name / f"{name}.lvs_reference.runset.spice"
+                self.assertEqual(committed.read_text(), "\n".join(lines) + "\n")
 
 
 class InternalNetScopeTest(unittest.TestCase):

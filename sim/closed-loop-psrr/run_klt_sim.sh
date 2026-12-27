@@ -26,8 +26,12 @@
 # schematic, carried in the body template instead of a generated PEX include.
 #
 # SANITY GATE. No grid until one local corner (typ/27C/3.30V) lands within
-# ANCHOR_DB_TOL dB of the newest committed record's psrr_dc (66.0695 dB) and
-# ANCHOR_VREF_TOL_V of its vref_op (1.047278 V): the same DUT, so a tight band.
+# ANCHOR_DB_TOL dB of the newest committed record's psrr_dc (70.7773 dB) and
+# ANCHOR_VREF_TOL_V of its vref_op (1.048814 V): the same DUT, so a tight band.
+# Both were re-stamped in issue #957 on the resized amplifier (XMN1-XM4
+# w=40u l=4u): the pre-resize cards through this same wrapper reproduce the
+# old 66.0695 dB / 1.047278 V exactly, and the resized cards read 70.7773 dB /
+# 1.048814 V.
 #
 # Resumable: a per-variant report that passed AND carries a matching submission
 # identity (#332) is not re-submitted.
@@ -77,14 +81,17 @@ fi
 pex_schematic_dut_setup "${HARNESS_DIR}/enrich_ac_report.py" \
   ${VARIANT_SETUP_ARGS[@]+"${VARIANT_SETUP_ARGS[@]}"}
 
-# Sanity anchors: the newest committed record's typ/27C/3.30V row (20261001-085737-e5507b2).
+# Sanity anchors: the newest committed record's typ/27C/3.30V row.
 # (A PSRR_VARIANT run replaces these from variants/<name>.anchors.env above.)
+# As-built values re-stamped in issue #957 on the resized amplifier (XMN1-XM4
+# w=40u l=4u); through 20261122-182058-1d0308ad they were 66.0695 /
+# 1.047278 (w=10u l=1u). Values only: neither tolerance is widened.
 KIND="psrr"
 ANCHOR_NAME="psrr_dc_db"
 if [[ -z "${VARIANT}" ]]; then
-  ANCHOR_DB="66.0695"
+  ANCHOR_DB="70.7773"
   ANCHOR_DB_TOL="0.1"
-  ANCHOR_VREF_OP_V="1.047278"
+  ANCHOR_VREF_OP_V="1.048814"
   ANCHOR_VREF_TOL_V="0.002"
 fi
 

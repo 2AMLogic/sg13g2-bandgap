@@ -240,6 +240,8 @@ def main():
         "backend": backend,
     }
     (out / "inputs.json").write_text(json.dumps(provenance, indent=2) + "\n")
+    # The fleet is vCPU-budgeted: wait for room instead of failing the submit.
+    wait = [] if args.corner else ["--wait-for-capacity", "600"]
     with (out / "envelope.json").open("w") as output:
         return subprocess.run(
             [
@@ -247,6 +249,7 @@ def main():
                 "sim",
                 "--backend",
                 backend,
+                *wait,
                 "--format",
                 "json",
                 "-o",

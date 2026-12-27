@@ -52,6 +52,7 @@ import merge_batch_shards as mbs  # noqa: E402
 import sanity_anchors as sa  # noqa: E402
 import seed_deck  # noqa: E402
 from test_evidence_store import FakeStore  # noqa: E402
+from _test_support import TempDirCase  # noqa: E402
 
 SIM_DIR = Path(__file__).resolve().parents[1]
 
@@ -76,19 +77,8 @@ def spec(exp: str) -> dict:
     return json.loads(tb(exp, "record-spec.json").read_text(encoding="utf-8"))
 
 
-class TempDirCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
-        self.tmp = Path(self._tmp.name).resolve()
-
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def write(self, rel: str, text: str) -> Path:
-        path = self.tmp / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
-        return path
+def sanity_point_spec(exp: str) -> dict:
+    return json.loads(tb(exp, "sanity-point.record-spec.json").read_text(encoding="utf-8"))
 
 
 # --------------------------------------------------------------------------
@@ -302,6 +292,36 @@ class TemplateTests(unittest.TestCase):
                     self.assertEqual(sorted(header), sorted(legacy))
                 else:
                     self.assertEqual(header, legacy)
+
+    def test_sanity_point_spec_is_the_grid_spec_at_one_point(self) -> None:
+        """Issue #917: the record that re-stamps the `--sanity` anchors is the
+        gate's own corner, minted from its own spec because the grid spec's
+        Claim is the 45-point grid. Its CSV shape -- `extra_columns` ahead of
+        the measurement columns -- must be the grid spec's, so the point's row
+        reads under the header every grid record has (the two tests above read
+        the newest `records/*.csv` and do not know which kind of record it
+        is)."""
+        exp = "sg13cmos5l-core-open-loop-bias"
+        point = sanity_point_spec(exp)
+        grid = spec(exp)
+        for key in ("extra_columns", "pass_requires", "request"):
+            self.assertEqual(point[key], grid[key], key)
+        self.assertEqual(point["Experiment"], exp)
+        self.assertIn("ihp-sg13cmos5l", point["PDK"])
+        # it claims one point, and names the grid record it does not replace
+        self.assertIn("ONE point", point["Corner matrix run"])
+        self.assertIn("20260829-085010-94869af", point["Claim"])
+        self.assertNotIn("across the full", point["Claim"])
+        names = [m["name"] for m in request(exp)["measurements"]]
+        corner = {
+            "corner_id": "typ/3.300V/27C", "process": "typ", "temperature_c": 27,
+            "supply_v": {"Vvdd": 3.3}, "status": "pass",
+            "measurements": [{"name": n, "value": 1.0} for n in names],
+        }
+        rows, passed = kse.build_csv({"corners": [corner]}, point, names)
+        grid_rows, _ = kse.build_csv({"corners": [corner]}, grid, names)
+        self.assertEqual((passed, len(rows)), (1, 1))
+        self.assertEqual(list(rows[0]), list(grid_rows[0]))
 
 
 class PrepareTests(TempDirCase):
@@ -880,6 +900,7 @@ class AnchorCallSiteTests(unittest.TestCase):
         "harness/cmos5l_runner.sh",
         "core-open-loop-bias-pex/run_klt_sim.sh",
         "trim-coverage/run_klt_sim.sh",
+        "closed-loop-offset/run_klt_sim.sh",
         "harness/probe/run_probe.sh",
     )
 
@@ -938,40 +959,10 @@ class ProbeHeredocTests(TempDirCase):
     def test_every_heredoc_compiles(self) -> None:
         """`bash -n` and shellcheck never see inside a quoted heredoc."""
         blocks = self.heredocs()
-        self.assertGreaterEqual(len(blocks), 4)
+        self.assertGreaterEqual(len(blocks), 2)
         for index, block in enumerate(blocks):
             with self.subTest(block=index):
                 compile(block, f"{self.PROBE.name}:heredoc[{index}]", "exec")
-
-    def test_batch_rewrite_loads_the_bundle_table_off_the_harness_dir(self) -> None:
-        """The batch-only rewrite imports klt_corner_bundle from the harness
-        dir it is handed (argv[5]), so it runs from any cwd."""
-        (block,) = [b for b in self.heredocs()
-                    if "provision_script, harness_dir = sys.argv[1:6]" in b]
-        work = self.tmp / "work"
-        work.mkdir()
-        request, body = work / "request.json", work / "body.spice"
-        request.write_text(json.dumps({
-            "models": {"lib": "UNUSED-BATCH-REWRITTEN-BELOW"}, "corners": {"process": ["typ"]},
-        }), encoding="utf-8")
-        body.write_text("* body\n", encoding="utf-8")
-        r = subprocess.run(
-            [sys.executable, "-", str(request), str(body), "/opt/pdk", "/prov.sh",
-             str(SIM_DIR / "harness")],
-            input=block, capture_output=True, text=True, cwd=self.tmp, check=False,
-            env={"PATH": os.environ["PATH"], "PDK": "ihp-sg13g2"})
-        self.assertEqual(r.returncode, 0, r.stderr)
-        hbt, mos, res = kcb.CORNER_SECTIONS["typ"]
-        self.assertEqual(json.loads(request.read_text(encoding="utf-8")), {
-            "corners": {"process": [hbt]}, "backend": "batch",
-            "models": {"pdk": "ihp-sg13g2", "lib": "libs.tech/ngspice/models/cornerHBT.lib"},
-            "batch": {"provision_script_path": "/prov.sh"},
-        })
-        models = "/opt/pdk/ihp-sg13g2/libs.tech/ngspice/models"
-        appended = body.read_text(encoding="utf-8")
-        self.assertTrue(appended.startswith("* body\n"), appended)
-        self.assertIn(f'.lib "{models}/cornerMOShv.lib" {mos}\n', appended)
-        self.assertIn(f'.lib "{models}/cornerRES.lib" {res}\n', appended)
 
 
 # --------------------------------------------------------------------------

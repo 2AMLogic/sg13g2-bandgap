@@ -333,12 +333,24 @@ def check_layout(root: Path, report: Report) -> None:
                 # through the same checks below.
                 if status not in PEX_STATUSES:
                     report.fail(rel, f"status {status!r} not in {sorted(PEX_STATUSES)}")
+                # klt >= 0.10.9 emits `netlist_path` in the same
+                # {"path", "scope": "repo"} object form as `reference`
+                # (issue #947); _resolve_cell_file reads both that and the
+                # older cell-relative filename string.
                 netlist = data.get("netlist_path")
                 if not netlist:
                     report.fail(rel, "missing 'netlist_path'")
+                    netlist_file = None
+                else:
+                    netlist_file = _resolve_cell_file(cell_dir, netlist)
+                if netlist_file is None:
+                    if netlist:
+                        report.fail(
+                            rel, "'netlist_path' is neither a filename nor a "
+                            "{path, scope} object — cannot freshness-check it")
                 else:
                     check_hash(report, root, rel, "extracted netlist",
-                               data.get("netlist_sha256"), cell_dir / str(netlist),
+                               data.get("netlist_sha256"), netlist_file,
                                waivers, used_waivers)
                 check_hash(report, root, rel, "input gds", _provenance_input_hash(data),
                            gds, waivers, used_waivers)

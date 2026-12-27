@@ -1,0 +1,1016 @@
+{
+  "schema_version": 3,
+  "engine": "klayout-runset",
+  "layout": {
+    "path": null,
+    "scope": "external"
+  },
+  "reference": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.runset.spice",
+  "top": "sg13cmos5l_bandgap_top",
+  "reference_top": "sg13cmos5l_bandgap_top",
+  "deck_file": "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs",
+  "deck_vars": {},
+  "options": {},
+  "hints_applied": null,
+  "status": "mismatch",
+  "power_connectivity": {
+    "status": "unchecked",
+    "reason": "no subcircuit instance in the runset's extracted netlist declares a power/ground-named pin -- the extraction carries no instance-level power connectivity to check",
+    "power_pins": [],
+    "power_pins_derivation": null,
+    "instance_count": 0,
+    "expected_nets": null,
+    "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
+    "findings": [],
+    "finding_count": 0
+  },
+  "body_verification": null,
+  "device_parameter_coverage": null,
+  "coverage": {
+    "schema_version": 1,
+    "known": true,
+    "checked": [
+      "PNPMPA",
+      "RHIGH",
+      "RPPD",
+      "rhigh",
+      "rppd",
+      "sg13_hv_nmos",
+      "sg13_hv_pmos"
+    ],
+    "skipped": [
+      {
+        "id": "cap_cmim",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "cap_cmomf",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "cap_cmomi",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "dantenna",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevdd_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevdd_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevss_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "diodevss_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "dpantenna",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevdd_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevdd_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevss_2kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "idiodevss_4kv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "inductor",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "inductor3",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "isolbox",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "nmoscl_2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "nmoscl_4",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2l",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "npn13G2v",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "ntap1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "pnpMPA",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "ptap1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal3",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal4",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_metal5",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_topmetal1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "res_topmetal2",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfcmim",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfnmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfnmoshv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfpmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rfpmoshv",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "rsil",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "schottky_nbl1",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_hv_svaricap",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_lv_nmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_lv_pmos",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_moscap_n",
+        "reason": "declared_not_recognized"
+      },
+      {
+        "id": "sg13_moscap_p",
+        "reason": "declared_not_recognized"
+      }
+    ],
+    "inapplicable": [],
+    "unknown": [],
+    "nothing_checked": false,
+    "nothing_checked_reasons": [],
+    "declared_device_classes": {
+      "layout": [
+        "cap_cmim",
+        "cap_cmomf",
+        "cap_cmomi",
+        "dantenna",
+        "diodevdd_2kv",
+        "diodevdd_4kv",
+        "diodevss_2kv",
+        "diodevss_4kv",
+        "dpantenna",
+        "idiodevdd_2kv",
+        "idiodevdd_4kv",
+        "idiodevss_2kv",
+        "idiodevss_4kv",
+        "inductor",
+        "inductor3",
+        "isolbox",
+        "nmoscl_2",
+        "nmoscl_4",
+        "npn13G2",
+        "npn13G2l",
+        "npn13G2v",
+        "ntap1",
+        "pnpMPA",
+        "ptap1",
+        "res_metal1",
+        "res_metal2",
+        "res_metal3",
+        "res_metal4",
+        "res_metal5",
+        "res_topmetal1",
+        "res_topmetal2",
+        "rfcmim",
+        "rfnmos",
+        "rfnmoshv",
+        "rfpmos",
+        "rfpmoshv",
+        "rhigh",
+        "rppd",
+        "rsil",
+        "schottky_nbl1",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos",
+        "sg13_hv_svaricap",
+        "sg13_lv_nmos",
+        "sg13_lv_pmos",
+        "sg13_moscap_n",
+        "sg13_moscap_p"
+      ],
+      "reference": [
+        "PNPMPA",
+        "RHIGH",
+        "RPPD",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ]
+    },
+    "recognized_device_classes": {
+      "layout": [
+        "rhigh",
+        "rppd",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ],
+      "reference": [
+        "PNPMPA",
+        "RHIGH",
+        "RPPD",
+        "sg13_hv_nmos",
+        "sg13_hv_pmos"
+      ]
+    },
+    "declared_not_recognized": [
+      "cap_cmim",
+      "cap_cmomf",
+      "cap_cmomi",
+      "dantenna",
+      "diodevdd_2kv",
+      "diodevdd_4kv",
+      "diodevss_2kv",
+      "diodevss_4kv",
+      "dpantenna",
+      "idiodevdd_2kv",
+      "idiodevdd_4kv",
+      "idiodevss_2kv",
+      "idiodevss_4kv",
+      "inductor",
+      "inductor3",
+      "isolbox",
+      "nmoscl_2",
+      "nmoscl_4",
+      "npn13G2",
+      "npn13G2l",
+      "npn13G2v",
+      "ntap1",
+      "pnpMPA",
+      "ptap1",
+      "res_metal1",
+      "res_metal2",
+      "res_metal3",
+      "res_metal4",
+      "res_metal5",
+      "res_topmetal1",
+      "res_topmetal2",
+      "rfcmim",
+      "rfnmos",
+      "rfnmoshv",
+      "rfpmos",
+      "rfpmoshv",
+      "rsil",
+      "schottky_nbl1",
+      "sg13_hv_svaricap",
+      "sg13_lv_nmos",
+      "sg13_lv_pmos",
+      "sg13_moscap_n",
+      "sg13_moscap_p"
+    ]
+  },
+  "device_census": {
+    "layout": {
+      "sg13_hv_nmos": 6,
+      "sg13_hv_pmos": 8,
+      "rppd": 2,
+      "rhigh": 1
+    },
+    "reference": {
+      "sg13_hv_pmos": 8,
+      "PNPMPA": 3,
+      "RPPD": 2,
+      "sg13_hv_nmos": 6,
+      "RHIGH": 1
+    },
+    "reference_source": {
+      "PNPMPA": 3,
+      "RHIGH": 1,
+      "RPPD": 2,
+      "SG13_HV_NMOS": 6,
+      "SG13_HV_PMOS": 8
+    },
+    "reference_source_subcircuits": {}
+  },
+  "mismatch_count": 24,
+  "error_count": 21,
+  "category_counts": {
+    "device.unmatched": 9,
+    "net.unmatched": 12,
+    "pin.unmatched": 3
+  },
+  "category_error_counts": {
+    "device.unmatched": 9,
+    "net.unmatched": 12
+  },
+  "counts": {
+    "nets": {
+      "layout": 13,
+      "reference": 15,
+      "matched": 5
+    },
+    "devices": {
+      "layout": 17,
+      "reference": 20,
+      "matched": 14
+    },
+    "pins": {
+      "layout": 0,
+      "reference": 3,
+      "matched": 0
+    }
+  },
+  "warnings": [
+    "the runset extracted 0 pins on layout top 'sg13cmos5l_bandgap_top' while the reference top declares 3; it takes net names only from its own text layers (17 text layers: 8/25 Metal1.text, 10/25 Metal2.text, 20/25 backmetal1_text, 27/25 IND.text, 30/25 Metal3.text, 31/25 nwell_text, 40/25 Substrate.text, 50/25 Metal4.text, 63/0 TEXT.drawing, 67/25 metal5_text, +7 more); the layout carries 80 label(s) on 8/2 Metal1.pin ('e2', 'e3', 'fb', 'sns1', 'sns2', 'vdd', 'vref', 'vss'), which the runset does not read (for layer 8 it reads 8/25 Metal1.text) -- those labels were not read, so no layout net was named and no pin was promoted. Each reference port is then a port.name_mismatch error when the rest of the compare is clean, or a pin.unmatched warning when it is not; this names the cause of those rows and leaves the verdict to the runset (issue #9438, docs/cli/lvs.md 'Zero layout pins under a runset')"
+  ],
+  "device_classes": [
+    "cap_cmim",
+    "cap_cmomf",
+    "cap_cmomi",
+    "dantenna",
+    "diodevdd_2kv",
+    "diodevdd_4kv",
+    "diodevss_2kv",
+    "diodevss_4kv",
+    "dpantenna",
+    "idiodevdd_2kv",
+    "idiodevdd_4kv",
+    "idiodevss_2kv",
+    "idiodevss_4kv",
+    "inductor",
+    "inductor3",
+    "isolbox",
+    "nmoscl_2",
+    "nmoscl_4",
+    "npn13G2",
+    "npn13G2l",
+    "npn13G2v",
+    "ntap1",
+    "pnpMPA",
+    "ptap1",
+    "res_metal1",
+    "res_metal2",
+    "res_metal3",
+    "res_metal4",
+    "res_metal5",
+    "res_topmetal1",
+    "res_topmetal2",
+    "rfcmim",
+    "rfnmos",
+    "rfnmoshv",
+    "rfpmos",
+    "rfpmoshv",
+    "rhigh",
+    "rppd",
+    "rsil",
+    "schottky_nbl1",
+    "sg13_hv_nmos",
+    "sg13_hv_pmos",
+    "sg13_hv_svaricap",
+    "sg13_lv_nmos",
+    "sg13_lv_pmos",
+    "sg13_moscap_n",
+    "sg13_moscap_p"
+  ],
+  "environment": {
+    "engine": "klayout-runset",
+    "engine_version": "0.30.12",
+    "klayout_binary": "klayout",
+    "netgen_binary": null,
+    "layout_sha256": "5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
+    "reference_sha256": "5198274d054db5fc94529711c24cdf425c1c2898f4ec222bfdf446a889cd60e9",
+    "reference_netlist_closure": [
+      {
+        "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.runset.spice",
+        "scope": "repo",
+        "sha256": "5198274d054db5fc94529711c24cdf425c1c2898f4ec222bfdf446a889cd60e9"
+      }
+    ],
+    "extracted_netlist": null
+  },
+  "provenance": {
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
+    "klayout_version": "0.30.12",
+    "pdk": null,
+    "deck": {
+      "name": "sg13cmos5l.lvs",
+      "content_hash": "sha256:0d91cb6e4c4aba974ffb07175614c183faab1cb8c6b7fab483e38d3cfcb5df5c",
+      "released": null
+    },
+    "input": {
+      "content_hash": "sha256:5d896a5d6edbc562c355815865cbc523b243238b58e709cae0033d739ec5187b",
+      "role": "layout"
+    },
+    "klayout_module_version": "0.30.14",
+    "runset": {
+      "deck_file": "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/lvs/sg13cmos5l.lvs",
+      "deck_vars": {},
+      "content_hash": "sha256:0d91cb6e4c4aba974ffb07175614c183faab1cb8c6b7fab483e38d3cfcb5df5c",
+      "klayout_application_version": "0.30.12",
+      "exit_status": 0,
+      "engine_error_lines": [],
+      "strict_top_port_mode": true,
+      "xref_log": [
+        {
+          "severity": "error",
+          "message": "Net $5 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $2 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $25 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $16 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $4 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $15 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $19 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $1 is not matching any net from reference netlist"
+        }
+      ],
+      "comparison_mode": "foundry_runset"
+    }
+  },
+  "mismatches": [
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "layout device '15' (class 'rppd') has no counterpart",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "15",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "layout device '16' (class 'rppd') has no counterpart",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "16",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "layout device '17' (class 'rhigh') has no counterpart",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "17",
+        "reference": null,
+        "class": "rhigh"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X1_Q1' (class 'PNPMPA') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X1_Q1",
+        "class": "PNPMPA"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X1_Q2' (class 'PNPMPA') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X1_Q2",
+        "class": "PNPMPA"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X1_Q3' (class 'PNPMPA') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X1_Q3",
+        "class": "PNPMPA"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X1_R1' (class 'RPPD') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X1_R1",
+        "class": "RPPD"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X1_R2' (class 'RPPD') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X1_R2",
+        "class": "RPPD"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "reference device 'X3_RPU' (class 'RHIGH') has no counterpart",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
+        "reference": "X3_RPU",
+        "class": "RHIGH"
+      },
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$1' / 'VSS' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$1",
+        "reference": "VSS"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$15' / 'IN_P,SNS2' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$15",
+        "reference": "IN_P,SNS2"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$16' / 'VREF' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$16",
+        "reference": "VREF"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$19' / 'VDD' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$19",
+        "reference": "VDD"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$25' / 'DET' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$25",
+        "reference": "DET"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$4' / 'IN_N,SNS1' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$4",
+        "reference": "IN_N,SNS1"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "layout net '$2' has no counterpart",
+      "side": "layout",
+      "net": {
+        "layout": "$2",
+        "reference": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "layout net '$5' has no counterpart",
+      "side": "layout",
+      "net": {
+        "layout": "$5",
+        "reference": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net 'E2' has no counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "E2"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net 'E3' has no counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "E3"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net 'X1.SUB!' has no counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "X1.SUB!"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "reference net 'X3.SUB!' has no counterpart",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "X3.SUB!"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "pin.unmatched",
+      "severity": "warning",
+      "description": "pin 'VDD' of circuit 'sg13cmos5l_bandgap_top' is present only on the reference side, but the runset's own compare graded the pin pair matched (Match)",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "VDD"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "pin.unmatched",
+      "severity": "warning",
+      "description": "pin 'VREF' of circuit 'sg13cmos5l_bandgap_top' is present only on the reference side, but the runset's own compare graded the pin pair matched (Match)",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "VREF"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "pin.unmatched",
+      "severity": "warning",
+      "description": "pin 'VSS' of circuit 'sg13cmos5l_bandgap_top' is present only on the reference side, but the runset's own compare graded the pin pair matched (Match)",
+      "side": "reference",
+      "net": {
+        "layout": null,
+        "reference": "VSS"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    }
+  ],
+  "net_correspondence": [
+    {
+      "layout": "\\$26",
+      "reference": "D1",
+      "pin": false
+    },
+    {
+      "layout": "\\$27",
+      "reference": "D2",
+      "pin": false
+    },
+    {
+      "layout": "\\$23",
+      "reference": "FB|OUT",
+      "pin": false
+    },
+    {
+      "layout": "\\$24",
+      "reference": "PN",
+      "pin": false
+    },
+    {
+      "layout": "\\$34",
+      "reference": "TAIL",
+      "pin": false
+    }
+  ],
+  "mismatches_omitted": false
+}

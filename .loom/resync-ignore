@@ -1,12 +1,5 @@
 # .loom/resync-ignore — paths Loom must not overwrite or delete
 #
-# Repo-owned (#295): the issue #4 tracker-state comment helper and its
-# regression suite have no counterpart in rjwalters/loom defaults/. They back
-# the repo-local #4 tracker workflow (docs/tracker-4-settle-protocol.md).
-# Pinned rather than upstreamed. scripts/lib/forge-helpers.sh stays managed.
-scripts/tracker-state-comment.sh
-scripts/tests/test-tracker-state-comment.sh
-
 # Repo-owned (#738): tests the repair triggers and sticky labels for tracker #4.
 scripts/tests/test-sticky-blocked.sh
 
@@ -45,6 +38,14 @@ scripts/tests/test-sticky-blocked.sh
 #     `Part of [Epic] #N` parent references (#14732/#14750, the rule
 #     champion-common.md's extract_blocker_refs applies); the installed copy
 #     has neither.
+#   Known drift while pinned, 2026-12-07 (#905): upstream v0.20.108 retired
+#     the Terminal Probe Protocol (2AMLogic/loom#16670), so the resync in #904
+#     removes the installed probe-protocol.md, but these three Guide surfaces
+#     are pinned and kept their pointer to it: check-links exit 6 with three
+#     dangling links at #904's head 1c111c14. The `Terminal Probe Protocol`
+#     TOC line and section were deleted by hand to match upstream's guide.md,
+#     which carries no probe text, and the pin holds that edit as it holds the
+#     receipt backport.
 #   Expected red while pinned: a resync refreshes the unpinned upstream
 #     suites under scripts/tests/ but not the guide.md and SKILL.md they
 #     read, so any such suite asserting internals newer than the pinned

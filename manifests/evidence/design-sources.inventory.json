@@ -3,7 +3,7 @@
   "t1_item": 1,
   "comment": "Machine-readable dependency inventory for the actively cited item-1 audit (design-sources.txt). Written by hand from the audit's own hash lines plus the export rcfile; checked by .github/scripts/check_design_source_dependencies.py. Hash equality shows the audited inputs are unchanged, NOT that the export is equivalent. Never regenerate automatically.",
   "attestation": "manifests/evidence/design-sources.txt",
-  "attestation_sha256": "sha256:606c784aa5b05cd049f61cfd7b790587bec0c51a6b9654f02b25559924c2569f",
+  "attestation_sha256": "sha256:42cb8f0cd7a43c4bb0e135338db4fd8601ac18cf8e35aa7dc8c4ae587d911f06",
   "scope": {
     "include": [
       "design/*.sch",
@@ -17,7 +17,7 @@
   "inputs": [
     {
       "path": "design/bandgap_amp.sch",
-      "sha256": "sha256:15867ee4bdc2bf6d0f64e34bece6ba5d1821374f30bd8560e30cfebc64fb071e",
+      "sha256": "sha256:11ff92ee816e4389308763f84484f1fe649569f32e82a35ac7268d748d1700b2",
       "role": "schematic"
     },
     {
@@ -62,7 +62,7 @@
     },
     {
       "path": "design/netlist/bandgap_amp.spice",
-      "sha256": "sha256:6b0e7babcd57265588a6a7da08cd9465d49b52ce3c0e8e6e2ec1e5cdc4d1bd02",
+      "sha256": "sha256:c7009d65ef53d5f3886173170bc2fdfd48f04d383a4755d788d9fc23b52608fe",
       "role": "netlist"
     },
     {
@@ -77,7 +77,7 @@
     },
     {
       "path": "design/netlist/bandgap_top.spice",
-      "sha256": "sha256:586dae89e98d1fed1350be6c53885fd965ce489e2710ddca72077b54c5e2a7be",
+      "sha256": "sha256:01632c63c68fd36a35828dcb13eb1e024b033268f0283792f178b77e7655532a",
       "role": "netlist"
     },
     {

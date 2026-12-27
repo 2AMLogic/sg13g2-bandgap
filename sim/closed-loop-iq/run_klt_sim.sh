@@ -19,7 +19,10 @@
 # the fleet. The DUT is the schematic, carried in the body template.
 #
 # SANITY GATE. One local typ/27C/3.30V corner must land on the newest committed
-# record's value (iq_avg_a 2.80682e-05 A +/- 0.1%).
+# record's value (iq_avg_a 2.70939e-05 A +/- 0.1%). Re-stamped in issue #957 on
+# the resized amplifier (XMN1-XM4 w=40u l=4u): the pre-resize cards through this
+# same wrapper reproduce the old 2.80682e-05 A exactly, and the resized cards
+# read 2.70939e-05 A (-3.47 %).
 #
 # Resumable: a per-variant report that passed AND carries a matching submission
 # identity (#332) is not re-submitted.
@@ -37,7 +40,10 @@ source "${HARNESS_DIR}/supply_bench_runner.sh"
 pex_schematic_dut_setup "${HARNESS_DIR}/enrich_supply_bench_report.py"
 
 ENRICH_BENCH="iq"
-# Sanity anchors: the newest committed record's typ/27C/3.30V row (20261001-092257-4fe07ea).
-ANCHORS=("iq_avg_a=2.80682e-05:2.8e-8" "fb_v=2.49682:0.005")
+# Sanity anchors: the newest committed record's typ/27C/3.30V row. Re-stamped
+# in issue #957 on the resized amplifier (XMN1-XM4 w=40u l=4u); through
+# 20261127-000000-b092b294 they were 2.80682e-05 / 2.49682 (w=10u l=1u).
+# Values only: neither tolerance is widened.
+ANCHORS=("iq_avg_a=2.70939e-05:2.8e-8" "fb_v=2.49638:0.005")
 
 supply_bench_main

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "kind": "generic",
+  "status": "pass",
+  "t1_item": 8,
+  "summary": "Characterization of all specification rows at audited commit 43369827, on the resized amplifier. Adds the #303 trimmed-line campaign: 3 sigma 0.89 to 0.94 % against +/-0.5 % (unmet; pre-layout, with a proposed code rule). Every other figure is the earlier 26 December report's; no simulation was run for this report. PSRR @ DC fails at 8 of 45 points (worst 52.65 dB against >60 dB). Untrimmed yield is insufficient_evidence (6 of 7200 draws timed out at 125 C). Box-method TC and trim range and resolution have no evidence on this amplifier. Item 8 passes for coverage of the specification and traceability to the cited records, not for circuit performance.",
+  "source": "README.md",
+  "provenance": {
+    "klt_version": "0.10.9",
+    "klayout_version": null,
+    "pdk": null,
+    "deck": null,
+    "input": {
+      "content_hash": "sha256:c94af40fd3a108eed4b3ed2edd82a7e05d1027ecf09f8d23e11beed223697b15",
+      "path": "README.md"
+    }
+  }
+}

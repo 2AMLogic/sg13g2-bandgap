@@ -166,12 +166,14 @@ Y_Q3 = 0.0
 #: **even** count so each resistor's two terminals come out on its own
 #: bottom row (odd counts leave end B on top -- see `_draw_poly_res`), which
 #: is what keeps `e2`/`e3`'s drops into the PNP rows below unchanged in
-#: kind. Folding conserves the drawn conductor length exactly
-#: (`_klayout_builder_base.fold_plan`), so neither nominal value moves.
-#: Measured: R1 38.6 x 40.025 um (issue #573 put the fold gap itself on the
-#: 5 nm manufacturing grid, widening R1 from the 1 nm-step fold's
-#: 38.12 x 40.055 -- gap 0.408 -> 0.44, pitch 2.408 -> 2.44), R2
-#: 14.0 x 13.85 um unchanged (its 1 nm-step fold already landed on-grid).
+#: kind. The fold is the PDK's own serpentine convention, sized so the
+#: parameters its LVS runset reports reproduce each resistor's schematic `l`
+#: under the compact model (`layout/serpentine.py`, issue #907 -- the finding
+#: this repo's sibling port made as sg13cmos5l-bandgap #286); the x-footprint
+#: is #173's. Measured: R1 38.6 x 40.0 um (issue #573 put the fold gap
+#: itself on the 5 nm manufacturing grid, widening R1 from the 1 nm-step
+#: fold's 38.12 x 40.055 -- gap 0.408 -> 0.44, pitch 2.408 -> 2.44), R2
+#: 14.0 x 14.05 um.
 R1_LEGS = 16
 R2_LEGS = 6
 

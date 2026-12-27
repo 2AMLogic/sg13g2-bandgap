@@ -27,7 +27,8 @@ box-method TC delta across a temperature grid — this experiment does that.
 ## Why a historical DUT
 
 `sim/closed-loop-vref-pvt-boxtc/testbench/tb_closed_loop_vref_boxtc.spice.tmpl`
-on `main` today is **already** the trim-bearing, aids-free template (issue
+(removed in #896; recoverable from git history) was **already** the
+trim-bearing, aids-free template (issue
 #264 re-pointed it, alongside ten other schematic-DUT benches, at the
 trim-bearing core with the aids dropped — its own committed `records/`
 directory is simply stale relative to that template change, tracked by

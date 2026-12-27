@@ -5,8 +5,9 @@
 * path, so the supply axis cannot ride the request's `alter` channel) and
 * @@MSENSE_W@@ (read from design/netlist/bandgap_startup.spice, same convention
 * as the legacy bench). The DUT half below is carried over verbatim from
-* tb_closed_loop_vref.spice.tmpl (the legacy `run_pvt_sweep.sh` (removed in
-* #519; see git history) bench, kept as the point-definition reference):
+* `tb_closed_loop_vref.spice.tmpl` (the legacy `run_pvt_sweep.sh` (removed in
+* #519; see git history) bench template, removed in #896; recoverable from
+* git history; this body + request pair is the point definition):
 * trim-bearing bandgap_core at trim_code=128, bandgap_amp,
 * bandgap_startup, wired as design/bandgap_top.sch. This is the schematic twin
 * of sim/closed-loop-vref-pvt-pex and shares its driver (sim/harness/
@@ -355,10 +356,10 @@ XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP2 d2 sns1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN3 fb d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
+XMN1 d1 d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN2 d2 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN3 fb d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
+XMN4 pn d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1
 
 * DUT -- design/netlist/bandgap_startup.spice, verbatim. `sns1` and `fb`
 * are shared with the core and amp DUTs above -- the nodes the assembled

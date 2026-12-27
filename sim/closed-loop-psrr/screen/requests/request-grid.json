@@ -1,0 +1,917 @@
+{
+  "engine": "ngspice",
+  "decks": [
+    {
+      "id": "grid_asbuilt_typ_-40c_2p97v",
+      "deck": "decks/grid_asbuilt_typ_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_27c_2p97v",
+      "deck": "decks/grid_asbuilt_typ_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_125c_2p97v",
+      "deck": "decks/grid_asbuilt_typ_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_-40c_3p30v",
+      "deck": "decks/grid_asbuilt_typ_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_27c_3p30v",
+      "deck": "decks/grid_asbuilt_typ_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_125c_3p30v",
+      "deck": "decks/grid_asbuilt_typ_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_-40c_3p63v",
+      "deck": "decks/grid_asbuilt_typ_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_27c_3p63v",
+      "deck": "decks/grid_asbuilt_typ_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_typ_125c_3p63v",
+      "deck": "decks/grid_asbuilt_typ_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_-40c_2p97v",
+      "deck": "decks/grid_asbuilt_bcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_27c_2p97v",
+      "deck": "decks/grid_asbuilt_bcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_125c_2p97v",
+      "deck": "decks/grid_asbuilt_bcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_-40c_3p30v",
+      "deck": "decks/grid_asbuilt_bcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_27c_3p30v",
+      "deck": "decks/grid_asbuilt_bcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_125c_3p30v",
+      "deck": "decks/grid_asbuilt_bcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_-40c_3p63v",
+      "deck": "decks/grid_asbuilt_bcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_27c_3p63v",
+      "deck": "decks/grid_asbuilt_bcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_bcs_125c_3p63v",
+      "deck": "decks/grid_asbuilt_bcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_-40c_2p97v",
+      "deck": "decks/grid_asbuilt_wcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_27c_2p97v",
+      "deck": "decks/grid_asbuilt_wcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_125c_2p97v",
+      "deck": "decks/grid_asbuilt_wcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_-40c_3p30v",
+      "deck": "decks/grid_asbuilt_wcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_27c_3p30v",
+      "deck": "decks/grid_asbuilt_wcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_125c_3p30v",
+      "deck": "decks/grid_asbuilt_wcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_-40c_3p63v",
+      "deck": "decks/grid_asbuilt_wcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_27c_3p63v",
+      "deck": "decks/grid_asbuilt_wcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_wcs_125c_3p63v",
+      "deck": "decks/grid_asbuilt_wcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_-40c_2p97v",
+      "deck": "decks/grid_asbuilt_sf_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_27c_2p97v",
+      "deck": "decks/grid_asbuilt_sf_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_125c_2p97v",
+      "deck": "decks/grid_asbuilt_sf_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_-40c_3p30v",
+      "deck": "decks/grid_asbuilt_sf_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_27c_3p30v",
+      "deck": "decks/grid_asbuilt_sf_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_125c_3p30v",
+      "deck": "decks/grid_asbuilt_sf_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_-40c_3p63v",
+      "deck": "decks/grid_asbuilt_sf_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_27c_3p63v",
+      "deck": "decks/grid_asbuilt_sf_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_sf_125c_3p63v",
+      "deck": "decks/grid_asbuilt_sf_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_-40c_2p97v",
+      "deck": "decks/grid_asbuilt_fs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_27c_2p97v",
+      "deck": "decks/grid_asbuilt_fs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_125c_2p97v",
+      "deck": "decks/grid_asbuilt_fs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_-40c_3p30v",
+      "deck": "decks/grid_asbuilt_fs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_27c_3p30v",
+      "deck": "decks/grid_asbuilt_fs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_125c_3p30v",
+      "deck": "decks/grid_asbuilt_fs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_-40c_3p63v",
+      "deck": "decks/grid_asbuilt_fs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_27c_3p63v",
+      "deck": "decks/grid_asbuilt_fs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_asbuilt_fs_125c_3p63v",
+      "deck": "decks/grid_asbuilt_fs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_-40c_2p97v",
+      "deck": "decks/grid_xmp34-w5_typ_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_27c_2p97v",
+      "deck": "decks/grid_xmp34-w5_typ_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_125c_2p97v",
+      "deck": "decks/grid_xmp34-w5_typ_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_-40c_3p30v",
+      "deck": "decks/grid_xmp34-w5_typ_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_27c_3p30v",
+      "deck": "decks/grid_xmp34-w5_typ_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_125c_3p30v",
+      "deck": "decks/grid_xmp34-w5_typ_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_-40c_3p63v",
+      "deck": "decks/grid_xmp34-w5_typ_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_27c_3p63v",
+      "deck": "decks/grid_xmp34-w5_typ_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_typ_125c_3p63v",
+      "deck": "decks/grid_xmp34-w5_typ_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-w5_bcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_27c_2p97v",
+      "deck": "decks/grid_xmp34-w5_bcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_125c_2p97v",
+      "deck": "decks/grid_xmp34-w5_bcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-w5_bcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_27c_3p30v",
+      "deck": "decks/grid_xmp34-w5_bcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_125c_3p30v",
+      "deck": "decks/grid_xmp34-w5_bcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-w5_bcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_27c_3p63v",
+      "deck": "decks/grid_xmp34-w5_bcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_bcs_125c_3p63v",
+      "deck": "decks/grid_xmp34-w5_bcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-w5_wcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_27c_2p97v",
+      "deck": "decks/grid_xmp34-w5_wcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_125c_2p97v",
+      "deck": "decks/grid_xmp34-w5_wcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-w5_wcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_27c_3p30v",
+      "deck": "decks/grid_xmp34-w5_wcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_125c_3p30v",
+      "deck": "decks/grid_xmp34-w5_wcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-w5_wcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_27c_3p63v",
+      "deck": "decks/grid_xmp34-w5_wcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_wcs_125c_3p63v",
+      "deck": "decks/grid_xmp34-w5_wcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_-40c_2p97v",
+      "deck": "decks/grid_xmp34-w5_sf_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_27c_2p97v",
+      "deck": "decks/grid_xmp34-w5_sf_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_125c_2p97v",
+      "deck": "decks/grid_xmp34-w5_sf_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_-40c_3p30v",
+      "deck": "decks/grid_xmp34-w5_sf_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_27c_3p30v",
+      "deck": "decks/grid_xmp34-w5_sf_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_125c_3p30v",
+      "deck": "decks/grid_xmp34-w5_sf_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_-40c_3p63v",
+      "deck": "decks/grid_xmp34-w5_sf_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_27c_3p63v",
+      "deck": "decks/grid_xmp34-w5_sf_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_sf_125c_3p63v",
+      "deck": "decks/grid_xmp34-w5_sf_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-w5_fs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_27c_2p97v",
+      "deck": "decks/grid_xmp34-w5_fs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_125c_2p97v",
+      "deck": "decks/grid_xmp34-w5_fs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-w5_fs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_27c_3p30v",
+      "deck": "decks/grid_xmp34-w5_fs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_125c_3p30v",
+      "deck": "decks/grid_xmp34-w5_fs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-w5_fs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_27c_3p63v",
+      "deck": "decks/grid_xmp34-w5_fs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-w5_fs_125c_3p63v",
+      "deck": "decks/grid_xmp34-w5_fs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_-40c_2p97v",
+      "deck": "decks/grid_xtail-w20_typ_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_27c_2p97v",
+      "deck": "decks/grid_xtail-w20_typ_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_125c_2p97v",
+      "deck": "decks/grid_xtail-w20_typ_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_-40c_3p30v",
+      "deck": "decks/grid_xtail-w20_typ_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_27c_3p30v",
+      "deck": "decks/grid_xtail-w20_typ_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_125c_3p30v",
+      "deck": "decks/grid_xtail-w20_typ_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_-40c_3p63v",
+      "deck": "decks/grid_xtail-w20_typ_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_27c_3p63v",
+      "deck": "decks/grid_xtail-w20_typ_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_typ_125c_3p63v",
+      "deck": "decks/grid_xtail-w20_typ_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_-40c_2p97v",
+      "deck": "decks/grid_xtail-w20_bcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_27c_2p97v",
+      "deck": "decks/grid_xtail-w20_bcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_125c_2p97v",
+      "deck": "decks/grid_xtail-w20_bcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_-40c_3p30v",
+      "deck": "decks/grid_xtail-w20_bcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_27c_3p30v",
+      "deck": "decks/grid_xtail-w20_bcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_125c_3p30v",
+      "deck": "decks/grid_xtail-w20_bcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_-40c_3p63v",
+      "deck": "decks/grid_xtail-w20_bcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_27c_3p63v",
+      "deck": "decks/grid_xtail-w20_bcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_bcs_125c_3p63v",
+      "deck": "decks/grid_xtail-w20_bcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_-40c_2p97v",
+      "deck": "decks/grid_xtail-w20_wcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_27c_2p97v",
+      "deck": "decks/grid_xtail-w20_wcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_125c_2p97v",
+      "deck": "decks/grid_xtail-w20_wcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_-40c_3p30v",
+      "deck": "decks/grid_xtail-w20_wcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_27c_3p30v",
+      "deck": "decks/grid_xtail-w20_wcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_125c_3p30v",
+      "deck": "decks/grid_xtail-w20_wcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_-40c_3p63v",
+      "deck": "decks/grid_xtail-w20_wcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_27c_3p63v",
+      "deck": "decks/grid_xtail-w20_wcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_wcs_125c_3p63v",
+      "deck": "decks/grid_xtail-w20_wcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_-40c_2p97v",
+      "deck": "decks/grid_xtail-w20_sf_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_27c_2p97v",
+      "deck": "decks/grid_xtail-w20_sf_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_125c_2p97v",
+      "deck": "decks/grid_xtail-w20_sf_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_-40c_3p30v",
+      "deck": "decks/grid_xtail-w20_sf_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_27c_3p30v",
+      "deck": "decks/grid_xtail-w20_sf_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_125c_3p30v",
+      "deck": "decks/grid_xtail-w20_sf_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_-40c_3p63v",
+      "deck": "decks/grid_xtail-w20_sf_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_27c_3p63v",
+      "deck": "decks/grid_xtail-w20_sf_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_sf_125c_3p63v",
+      "deck": "decks/grid_xtail-w20_sf_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_-40c_2p97v",
+      "deck": "decks/grid_xtail-w20_fs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_27c_2p97v",
+      "deck": "decks/grid_xtail-w20_fs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_125c_2p97v",
+      "deck": "decks/grid_xtail-w20_fs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_-40c_3p30v",
+      "deck": "decks/grid_xtail-w20_fs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_27c_3p30v",
+      "deck": "decks/grid_xtail-w20_fs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_125c_3p30v",
+      "deck": "decks/grid_xtail-w20_fs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_-40c_3p63v",
+      "deck": "decks/grid_xtail-w20_fs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_27c_3p63v",
+      "deck": "decks/grid_xtail-w20_fs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xtail-w20_fs_125c_3p63v",
+      "deck": "decks/grid_xtail-w20_fs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_-40c_2p97v",
+      "deck": "decks/grid_xmp34-l2_typ_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_27c_2p97v",
+      "deck": "decks/grid_xmp34-l2_typ_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_125c_2p97v",
+      "deck": "decks/grid_xmp34-l2_typ_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_-40c_3p30v",
+      "deck": "decks/grid_xmp34-l2_typ_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_27c_3p30v",
+      "deck": "decks/grid_xmp34-l2_typ_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_125c_3p30v",
+      "deck": "decks/grid_xmp34-l2_typ_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_-40c_3p63v",
+      "deck": "decks/grid_xmp34-l2_typ_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_27c_3p63v",
+      "deck": "decks/grid_xmp34-l2_typ_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_typ_125c_3p63v",
+      "deck": "decks/grid_xmp34-l2_typ_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-l2_bcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_27c_2p97v",
+      "deck": "decks/grid_xmp34-l2_bcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_125c_2p97v",
+      "deck": "decks/grid_xmp34-l2_bcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-l2_bcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_27c_3p30v",
+      "deck": "decks/grid_xmp34-l2_bcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_125c_3p30v",
+      "deck": "decks/grid_xmp34-l2_bcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-l2_bcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_27c_3p63v",
+      "deck": "decks/grid_xmp34-l2_bcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_bcs_125c_3p63v",
+      "deck": "decks/grid_xmp34-l2_bcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-l2_wcs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_27c_2p97v",
+      "deck": "decks/grid_xmp34-l2_wcs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_125c_2p97v",
+      "deck": "decks/grid_xmp34-l2_wcs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-l2_wcs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_27c_3p30v",
+      "deck": "decks/grid_xmp34-l2_wcs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_125c_3p30v",
+      "deck": "decks/grid_xmp34-l2_wcs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-l2_wcs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_27c_3p63v",
+      "deck": "decks/grid_xmp34-l2_wcs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_wcs_125c_3p63v",
+      "deck": "decks/grid_xmp34-l2_wcs_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_-40c_2p97v",
+      "deck": "decks/grid_xmp34-l2_sf_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_27c_2p97v",
+      "deck": "decks/grid_xmp34-l2_sf_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_125c_2p97v",
+      "deck": "decks/grid_xmp34-l2_sf_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_-40c_3p30v",
+      "deck": "decks/grid_xmp34-l2_sf_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_27c_3p30v",
+      "deck": "decks/grid_xmp34-l2_sf_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_125c_3p30v",
+      "deck": "decks/grid_xmp34-l2_sf_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_-40c_3p63v",
+      "deck": "decks/grid_xmp34-l2_sf_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_27c_3p63v",
+      "deck": "decks/grid_xmp34-l2_sf_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_sf_125c_3p63v",
+      "deck": "decks/grid_xmp34-l2_sf_125c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_-40c_2p97v",
+      "deck": "decks/grid_xmp34-l2_fs_-40c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_27c_2p97v",
+      "deck": "decks/grid_xmp34-l2_fs_27c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_125c_2p97v",
+      "deck": "decks/grid_xmp34-l2_fs_125c_2p97v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_-40c_3p30v",
+      "deck": "decks/grid_xmp34-l2_fs_-40c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_27c_3p30v",
+      "deck": "decks/grid_xmp34-l2_fs_27c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_125c_3p30v",
+      "deck": "decks/grid_xmp34-l2_fs_125c_3p30v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_-40c_3p63v",
+      "deck": "decks/grid_xmp34-l2_fs_-40c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_27c_3p63v",
+      "deck": "decks/grid_xmp34-l2_fs_27c_3p63v.spice",
+      "timeout_s": 300
+    },
+    {
+      "id": "grid_xmp34-l2_fs_125c_3p63v",
+      "deck": "decks/grid_xmp34-l2_fs_125c_3p63v.spice",
+      "timeout_s": 300
+    }
+  ],
+  "options": {
+    "timeout_s": 300
+  },
+  "backend": "batch",
+  "models": {
+    "pdk": "ihp-sg13g2",
+    "pdk_root": "/opt/pdk"
+  },
+  "batch": {
+    "provision_script_path": "/home/ubuntu/GitHub/2am/infra/aws/batch-fleet-provision.sh",
+    "capacity_wait_s": 600
+  }
+}

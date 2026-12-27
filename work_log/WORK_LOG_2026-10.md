@@ -2,6 +2,103 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-25
+
+- **PR #400**: refactor(sim): remove uncalled helpers from enrich_ac_report
+- **Issue #399** (closed): Remove dead helpers _interp_log and _fmt_vdd from enrich_ac_report.py
+- **PR #398**: feat(sim): convert closed-loop-vref-pvt-boxtc to the klt sim fleet harness
+
+### 2026-10-24
+
+- **Issue #385** (closed): Remove dead riser 'bridge' machinery in sg13cmos5l-bandgap_top generate.py
+
+### 2026-10-23
+
+- **PR #393**: docs(sim): list all 18 experiments without run_klt_sim.sh as unconverted
+- **Issue #389** (closed): sim/README: list the 6 other manifest-less experiments with non-run_pvt_sweep runners
+- **PR #388**: ci(sim): fail manifest-less evidence records dated on/after DR-0015
+- **Issue #386** (closed): Follow-on from PR #382: convert legacy corners/-writing sim runners to the artifact store
+- **PR #391**: fix(sim): make PEX klt-sim record step work cold; add partial item-9 audit log
+- **Issue #310** (closed): signoff: execute the deferred cold-start testbench audit for T1 item 9
+- **PR #382**: feat(sim): store new klt-sim evidence in the artifact store, commit manifests
+
+### 2026-10-21
+
+- **PR #365**: Bump Repo Skills 0.24.3 -> 0.24.7
+- **Issue #374** (closed): Condense layout/README.md: resolved-blocker history and triplicated Reproducing sections
+- **PR #375**: docs: condense resolved-blocker history in layout/README.md
+- **PR #369**: refactor(sim): share one driver across the five PEX run_klt_sim.sh runners
+- **Issue #366** (closed): Consolidate five near-identical sim run_klt_sim.sh runners into a shared driver
+- **PR #368**: ci: pin hygiene signoff-manifest Python to 3.14
+- **Issue #367** (closed): CI: hygiene/signoff-manifest fails building klayout wheel on Python 3.15 (red main)
+
+### 2026-10-18
+
+- **PR #361**: refactor: route remaining PEX batch runners through pex_merge_shards
+- **Issue #360** (closed): Consolidate PEX klt-sim batch runners: zout-pex duplicates psrr-pex, three bypass pex_merge_call.sh
+- **PR #353**: feat(lvs): grade bandgap_top with the PDK LVS runset for T1 items 4 and 11
+- **Issue #352** (closed): layout: close T1 items 4 and 11 with a klayout-runset LVS report (PDK runset recognizes NPN13G2)
+
+### 2026-10-17
+
+- **PR #357**: refactor(ci): single-source path containment and sha256 pin check in _ci_common
+- **Issue #356** (closed): Consolidate duplicated sha256-pin validation in CI evidence checkers
+
+### 2026-10-16
+
+- **PR #350**: Bump Repo Skills 0.24.1 -> 0.24.3
+
+### 2026-10-15
+
+- **PR #347**: Bump Repo Skills 0.19.5 -> 0.24.1
+### 2026-10-13
+
+- **PR #346**: sim: convert the four SG13CMOS5L experiments to the klt sim harness (#337)
+- **Issue #337** (closed): sim: convert the four SG13CMOS5L experiments to the klt sim harness (Part of #322)
+- **PR #344**: ci: hoist duplicated checker scaffolding into _ci_common
+- **Issue #342** (closed): Simplify CI checkers: hoist duplicated manifest discovery, report printing and sha256: wrapper into _ci_common
+- **PR #343**: docs(sim): index five missing experiments, enforce index completeness
+- **Issue #341** (closed): docs: add the five unindexed sim/ experiments to sim/README.md and enforce index completeness
+- **PR #340**: sim: reject unresolved local include closures before minting snapshots
+- **Issue #333** (closed): sim: reject unresolved local include closures before minting snapshots
+- **PR #338**: sim: bind resumed batch reports to the exact submitted inputs
+- **Issue #332** (closed): sim: bind resumed batch reports to the exact submitted inputs
+- **PR #334**: sim: repair PEX batch callers missing the mandatory expected-grid arguments
+- **Issue #331** (closed): sim: repair PEX batch callers missing the mandatory expected-grid arguments
+
+### 2026-10-12
+
+- **PR #330**: sim: enforce append-only staged publication in the evidence adapter
+- **Issue #328** (closed): sim: enforce append-only staged publication in the evidence adapter
+- **PR #329**: sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **Issue #327** (closed): sim: reject incomplete and malformed batch shard grids before publishing evidence
+- **PR #326**: ci: detect stale inputs behind the active T1 design-source audit
+- **Issue #324** (closed): ci: detect stale inputs behind the active T1 design-source audit
+- **PR #323**: docs: re-stamp SG13CMOS5L target pin to IHP-Open-PDK dev f7bca326 (Refs #322)
+- **Issue #325** (closed): Guard blocks read-only rg search patterns in Codex
+
+### 2026-10-09
+
+- **PR #316**: ci: detect dependency drift in the active characterization report (#315)
+- **Issue #315** (closed): ci: detect dependency drift in the active characterization summary
+- **PR #314**: design: opt-in netlist drift check (#312)
+- **Issue #312** (closed): design: add a netlist-vs-schematic drift check and fix the regen docs (trim missing, author paths embedded)
+- **PR #311**: sim: bind PEX simulation records to their consumed extraction hashes
+- **Issue #309** (closed): sim: bind PEX simulation records to their consumed extraction hashes
+
+### 2026-10-08
+
+- **PR #307**: measurements: October characterization report bound to T1 item 8 (#300)
+- **Issue #300** (closed): measurements: refresh the aggregated characterization report against the current spec and trim-bearing core, and wrap it for T1 item 8
+
+- **PR #306**: signoff: bind T1 items 1 and 10 to audited artifacts, bump klt pin to 3a75c3ae (#299)
+- **PR #305**: docs(readme): Trim-row disposition now tracked in #303
+- **PR #301**: ci: run solve-quality and harness-transformer self-tests in hygiene
+- **PR #296**: chore: pin tracker-state-comment helper as repo-owned (#295)
+- **Issue #265** (closed): Trimmed-line disposition: DR-0011's +/-0.5% does not hold on #229's aids-free trim-domain MC evidence
+- **Issue #297** (closed): Run the loop-gain solve-quality test in hygiene CI and add harness self-tests
+- **Issue #295** (closed): Orphan helper .loom/scripts/tracker-state-comment.sh: upstream it or pin it
+
 ### 2026-10-04
 
 - **PR #293**: sim(pex): re-run three of the five PEX grids through the klt-sim batch bridge (part of #278)

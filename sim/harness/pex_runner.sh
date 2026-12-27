@@ -8,7 +8,10 @@
 # Source it, from the experiment's run_klt_sim.sh, AFTER setting
 #   EXP    experiment directory name        STEM   testbench file stem
 #   VDDS   (optional) per-supply body variants; leave unset when the bench
-#          sweeps the supply natively (see pex_merge_call.sh)
+#          sweeps the supply natively (see pex_merge_shards.py). Any spelling of
+#          a value names the same shards (3.3, 3.30): gen_pex_batch_requests.py
+#          writes the shard plan (manifest.tsv), and dispatch, fixup, and merge
+#          consume those rows directly (#924)
 #   BODY_TEMPLATE  (optional) the body template -- defaults to the
 #          experiment's own ${EXP_DIR}/testbench/${STEM}.body.spice.tmpl.
 #          Set BEFORE sourcing to make the submission identity below hash
@@ -32,9 +35,9 @@
 # cmos5l_runner.sh (sim/harness/klt_sim_preamble.sh, issue #481): each block
 # is a sourced function that returns non-zero, and this base -- which runs at
 # source time, top level -- turns a failure into its `exit` here. Only what
-# is genuinely PEX-runner-specific stays in this file: the pex_merge_call.sh
-# sourcing, CORNER_LABELS, BATCH_LIB_ROOT, and the PEX --extra/--declare list
-# appended to the shared IDENT_ARGS.
+# is genuinely PEX-runner-specific stays in this file: CORNER_LABELS,
+# BATCH_LIB_ROOT, and the PEX --extra/--declare list appended to the shared
+# IDENT_ARGS.
 # shellcheck source=klt_sim_preamble.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/klt_sim_preamble.sh"
 
@@ -46,7 +49,6 @@ klt_sim_dirs "${BASH_SOURCE[1]}"
 klt_sim_require_klt || exit $?
 
 klt_sim_resolve_pdk || exit $?
-source "${HARNESS_DIR}/pex_merge_call.sh"
 
 klt_sim_require_osdi SG13G2_OSDI_DIR " -- run sim/tools/build-osdi.sh." || exit $?
 
@@ -81,15 +83,29 @@ IDENT_ARGS+=(
 
 klt_sim_work_dir "${MODE}" || exit $?
 
+# The runner's process axis: the generator enumerates its shards in this
+# order (klt_corner_bundle.CORNER_SECTIONS) and the merge checks the request
+# template's own process axis against it.
 CORNER_LABELS=(typ bcs wcs sf fs)
 
 # pex_instantiate_body OSDI_DIR PEX_BODY_REF [KEY=VALUE ...]
-# The body template with @@OSDI_DIR@@, @@PEX_BODY@@ and each @@KEY@@ filled.
+# The body template with @@OSDI_DIR@@, @@PEX_BODY@@ and each @@KEY@@ (split at
+# the first =) filled, through the shared renderer the batch bodies use
+# (sim/harness/seed_deck.py fill_deck, issue #944): literal replacement, and
+# an unfilled @@TOKEN@@ refuses the body before any engine sees it.
 pex_instantiate_body() {
-  local args=(-e "s|@@OSDI_DIR@@|${1}|g" -e "s|@@PEX_BODY@@|${2}|g") kv
-  shift 2
-  for kv in "$@"; do args+=(-e "s|@@${kv%%=*}@@|${kv#*=}|g"); done
-  sed "${args[@]}" "${BODY_TEMPLATE}"
+  python3 - "${HARNESS_DIR}" "${BODY_TEMPLATE}" "$@" <<'PY' || return $?
+import pathlib, sys
+harness, tmpl, osdi, body_ref, *kv = sys.argv[1:]
+sys.path.insert(0, harness)
+from seed_deck import fill_deck
+
+mapping = {"@@OSDI_DIR@@": osdi, "@@PEX_BODY@@": body_ref}
+for pair in kv:
+    key, _, value = pair.partition("=")
+    mapping[f"@@{key}@@"] = value
+sys.stdout.write(fill_deck(pathlib.Path(tmpl).read_text(), mapping, "body"))
+PY
 }
 
 # pex_sanity_local [CORNERS_JSON]  (needs body.spice in WORK)
@@ -126,9 +142,14 @@ PY
 # fleet submission (resumable, #332), and the record-side report fixup that
 # repoints decks at locally resolvable files (the runner's staged include and
 # the image's baked PDK paths do not exist here, and the adapter would ship
-# device-less snapshots). Leaves WORK/report-merged.json.
+# device-less snapshots), then the merge into WORK/report-merged.json. The
+# merge states its grid independently of the shard plan (#327): the request
+# template's processes and temperatures, VDDS (or, unset, the template's
+# native supply rail), while the plan supplies only stems, supply hints and
+# order (#981).
 pex_batch_dispatch() {
-  local label vdd vid v
+  local label vdd stem extra desc
+  local manifest="${WORK}/manifest.tsv"
   klt_sim_require_provision || exit $?
   # The gate: no grid before the local sanity anchor passes.
   echo "run_klt_sim.sh: sanity gate before dispatch"
@@ -143,7 +164,12 @@ pex_batch_dispatch() {
     --pdk "${PDK}" --work "${WORK}"
     --osdi "${BATCH_PDK_ROOT}/${PDK}/libs.tech/ngspice/osdi")
   [[ -n "${VDDS[*]-}" ]] && gen+=(--supplies "${VDDS[@]}")
+  rm -f "${manifest}"
   "${gen[@]}" "$@"
+  if [[ ! -s "${manifest}" ]]; then
+    echo "run_klt_sim.sh: generator wrote no shard plan at ${manifest}" >&2
+    return 1
+  fi
 
   # Each request's body includes the generated PEX body by its bare staged
   # name; klt stages the include closure from the body's own directory.
@@ -156,44 +182,47 @@ pex_batch_dispatch() {
   if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
     si_set_reset
   fi
-  for label in "${CORNER_LABELS[@]}"; do
-    if [[ -n "${VDDS[*]-}" ]]; then
-      for vdd in "${VDDS[@]}"; do
-        vid="-$(echo "${vdd}" | tr '.' 'p')"
-        if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-          si_set_add "request-${label}${vid}.json" "report-${label}${vid}.json" \
-            "${label}/${vdd}V"
-        else
-          si_shard "request-${label}${vid}.json" "report-${label}${vid}.json" \
-            "artifacts-${label}${vid}" "${label}/${vdd}V (3 points, one fleet job)"
-        fi
-      done
-    elif [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
-      si_set_add "request-${label}.json" "report-${label}.json" "${label}"
-    else
-      si_shard "request-${label}.json" "report-${label}.json" "artifacts-${label}" \
-        "${label} (one fleet job)"
+  while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
+    if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
+      echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
+      return 1
     fi
-  done
+    # What both paths call the request: its process, plus its physical supply
+    # for a per-supply variant. Its points and fleet jobs are the request's
+    # own (corners, remote.hosts) and are not restated here (#951).
+    desc="${label}"
+    [[ "${vdd}" == "-" ]] || desc="${label}/${vdd}V"
+    if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
+      si_set_add "request-${stem}.json" "report-${stem}.json" "${desc}"
+    else
+      si_shard "request-${stem}.json" "report-${stem}.json" "artifacts-${stem}" "${desc}"
+    fi
+  done 3< "${manifest}"
   if [[ -n "${PEX_BATCH_MAX_IN_FLIGHT:-}" ]]; then
     si_set_dispatch "${PEX_BATCH_SET_OUTDIR:-batch-set}" "${PEX_BATCH_MAX_IN_FLIGHT}" || true
   fi
 
-  for label in "${CORNER_LABELS[@]}"; do
-    for v in "${VDDS[@]-}"; do
-      vid="${v:+-$(echo "${v}" | tr '.' 'p')}"
-      sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/body-${label}${vid}.spice" \
-        > "${WORK}/body-fixed-${label}${vid}.spice"
-      python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${label}${vid}.json" \
-        "${FIXUP_UNBOUND[@]}" --body "${WORK}/body-fixed-${label}${vid}.spice" \
-        --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
-        --decks-out "${WORK}/decks-fixed-${label}${vid}" \
-        -o "${WORK}/report-${label}${vid}-fixed.json"
-    done
-  done
+  # The regenerated body is only the unbound fallback's source: fixup writes
+  # the fallback copy from it, at the sibling name it always had, when --allow-
+  # unbound takes that branch (#980); a bound shard never reads it.
+  while IFS=$'\t' read -r label vdd stem extra <&3 || [[ -n "${label}${vdd}${stem}${extra}" ]]; do
+    if [[ -z "${label}" || -z "${vdd}" || -z "${stem}" || -n "${extra}" ]]; then
+      echo "run_klt_sim.sh: malformed shard plan row in ${manifest}" >&2
+      return 1
+    fi
+    python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/report-${stem}.json" \
+      "${FIXUP_UNBOUND[@]}" --body "${WORK}/body-fixed-${stem}.spice" \
+      --body-source "${WORK}/body-${stem}.spice" \
+      --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --decks-out "${WORK}/decks-fixed-${stem}" \
+      -o "${WORK}/report-${stem}-fixed.json"
+  done 3< "${manifest}"
 
-  pex_merge_shards "${EXP_DIR}/testbench/${STEM}.request.json.tmpl" "${WORK}" \
-    "${WORK}/report-merged.json"
+  local -a merge_args=(--request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl"
+    --work "${WORK}" --plan "${manifest}" -o "${WORK}/report-merged.json"
+    --labels "${CORNER_LABELS[@]}")
+  [[ -n "${VDDS[*]-}" ]] && merge_args+=(--supplies "${VDDS[@]}")
+  python3 "${HARNESS_DIR}/pex_merge_shards.py" "${merge_args[@]}"
 }
 
 # pex_record_mint REPORT

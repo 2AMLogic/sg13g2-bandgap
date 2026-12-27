@@ -4,7 +4,7 @@
     python3 sim/harness/probe/evidence_step.py --report R --spec S \
         --experiment <scratch root>/sim/<name> --checkout C --record-id I
 
-`run_probe.sh` calls this once per mode, after `klt sim` has written its
+`run_probe.sh` calls this after `klt sim` has written its
 report. It is the probe's assertion 5: the adapter
 (`sim/harness/klt_sim_evidence.py`) publishes that report as a stored record,
 the production record checker accepts it, and the snapshot the record's
