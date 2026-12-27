@@ -106,6 +106,16 @@ class ResistorGuardTest(unittest.TestCase):
             with self.subTest(pdk=pdk, model=model):
                 _convert(LINES[model].format(bm="m=1.0 b=0.0"), pdk)
 
+    def test_mos_multiplier_is_preserved(self):
+        # Parallel devices (the amplifier's m=12 MCOMP) must not collapse to
+        # one unit in the curated reference.
+        card = "XMCOMP out d1 out out sg13_hv_pmos w=10u l=5u ng=1 m={m} mm_ok=1"
+        for pdk in PDKS:
+            with self.subTest(pdk=pdk):
+                single = "MCOMP out d1 out out pfet L=5U W=10U"
+                self.assertEqual(_convert(card.format(m=1), pdk), single)
+                self.assertEqual(_convert(card.format(m=12), pdk), single + " M=12")
+
     def test_runset_resistor_cards(self):
         # The runset reads a substrate node followed immediately by the model.
         self.assertEqual(

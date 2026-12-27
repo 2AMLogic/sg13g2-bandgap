@@ -328,11 +328,16 @@ def _convert_device_line(line: str, pdk: str) -> str:
         )
     elif model_lower in _MOS_CLASS:
         d, g, s, b = nodes
-        return (
+        card = (
             f"{_element_name(instance, 'M')} {d} {g} {s} {b} "
             f"{_MOS_CLASS[model_lower]} "
             f"L={_um(params['l'])} W={_um(params['w'])}"
         )
+        # `m=` parallel devices: the reader multiplies W by `M=`, so the
+        # compare sees the whole array, not one unit. Omitted at 1 to keep
+        # single-device cards (and the report hashes pinning them) unchanged.
+        m = float(params.get("m", "1"))
+        return card if m == 1 else f"{card} M={m:g}"
     elif model_lower == "npn13g2":
         # 4-terminal Q-element (C B E S) -- NetlistSpiceReader
         # accepts this directly (verified interactively: produces a
