@@ -3,7 +3,57 @@
 The compensated schematic delivers 66.481 dB DC PSRR at the original failing
 point, wcs / 2.970 V / 125 °C. Its Tian loop gain crosses unity at 791.5 kHz
 with 66.94° phase margin. These are simulated schematic measurements at one
-corner. The PVT extrema and Vref mismatch spread still require fleet runs.
+corner. The current export has since passed the full PVT grids (next section).
+The Vref mismatch comparison is still incomplete.
+
+## Full PVT grids on the current export (2026-12-27)
+
+Simulated, schematic, ngspice-47 on the Spot batch fleet, PDK `f7bca326`, top
+export SHA-256 `bd2df78b…e6f453`, fixtures at `545c489c`. No point failed,
+errored or was inconclusive. [Per-corner values and job ids](results/2026-12-27-grid-points.csv)
+
+| Check | Points | Limiting value and corner | Target |
+| --- | ---: | --- | --- |
+| DC PSRR | 45/45 | min 65.945 dB, bcs / 2.970 V / 125 °C | > 60 dB |
+| Tian phase margin | 45/45 | min 66.64°, wcs / 2.970 V / −40 °C | > 0° |
+| Tian unity crossing | 45/45 | 790.9 kHz (wcs / 2.970 V / 125 °C) to 1.200 MHz (bcs / 3.630 V / −40 °C) | reported |
+| 1 µV pulse decay | 45/45 | largest late ripple 0.543 nVpp, wcs / 2.970 V / 125 °C; smallest early ripple 0.436 µVpp | late < early |
+| Vref | 45/45 | 1.19319 V (wcs / 2.970 V / 125 °C) to 1.20088 V (bcs / 3.630 V / −40 °C) | reported |
+| Iq | 45/45 | max 41.285 µA, bcs / 3.630 V / 125 °C (8.715 µA margin) | < 50 µA |
+| Endpoint TC | 15/15 | max 25.480 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
+| Box TC | 15/15 | max 27.388 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
+| Self-start release ratio | 45/45 | max 0.00886, wcs / 3.630 V / 125 °C | ≤ 0.2 |
+| Self-start sense error | 45/45 | max 28.15 µV, wcs / 2.970 V / −40 °C | ≤ 20 mV |
+| Feedback headroom | 45/45 | min 0.7016 V, bcs / 3.630 V / 125 °C | ≥ 0.05 V |
+| Startup time | 45/45 | max 200 µs, typ / 2.970 V / −40 °C | < 1 ms |
+
+`klt` warned `batch_ngspice_init_unverified` on the DC PSRR run: the worker
+report does not confirm that ngspice applied `options.ngspice_init`.
+
+The committed layout does not yet implement this amplifier. The redraw is
+tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
+
+
+## Same-seed Vref mismatch comparison (partial)
+
+The shared Spot vCPU budget left all four 2700-unit campaigns incomplete. The
+rows below use only the draws that finished for both designs, with identical
+per-sample seeds (request seed 20261113). Corners without a paired draw are
+absent, including every 3.63 V point. The baseline is `main`'s schematic
+netlisted at the same PDK pin (`a054eb2d`). These rows do not complete the
+criterion. [Paired statistics](results/2026-12-27-mc-partial.csv),
+[job ids and completed draw counts](results/2026-12-27-mc-jobs.csv)
+
+| Population | Supply, temperature | Paired draws of 300 | Baseline σ(Vref) | Revised σ(Vref) |
+| --- | --- | ---: | ---: | ---: |
+| `mos_tt_stat` | 2.970 V, −40 °C | 131 | 15.918 mV | 16.045 mV |
+| `mos_tt_stat` | 2.970 V, 27 °C | 207 | 20.401 mV | 20.582 mV |
+| `mos_tt_mismatch` | 2.970 V, 27 °C | 262 | 51.371 mV | 27.601 mV |
+| `mos_tt_mismatch` | 2.970 V, 125 °C | 76 | 46.311 mV | 32.780 mV |
+
+Both populations also apply `cornerPNP.lib stat` (global) and
+`cornerRES.lib res_stat` (local resistor). The PNP has no local mismatch model,
+and the MoM capacitor spread is not involved since MCOMP is a MOS device.
 
 ## Circuit and comparison
 
@@ -64,8 +114,7 @@ The amplifier cards are unchanged. On 2026-12-27 two single-corner local
 probes of this export at wcs / 2.970 V / 125 C gave 66.454 dB DC PSRR and
 66.96 degrees phase margin at 790.9 kHz (per-unit timeout raised from 60 s to
 240 s on a loaded host). The other figures above have not been re-measured on
-it. A fleet submission of the grids the same day hit the fleet's capacity
-limits and produced no grid results.
+it except as listed in the full-grid table above.
 
 From this repository's root, set `PDK_ROOT` to the combined PDK checkout and
 `CM5_BENCH` to a clone of the downstream repository at the fixture revision.
