@@ -55,8 +55,17 @@ Use ngspice-47, xschem 3.4.7 and klt with series-injection Tian support
 (measured with `0.9.2.dev111+g978f7464fae1`). The IHP-Open-PDK checkout
 at `f7bca32694fe3d58be0cc7d9df4b9f5db7161a14` supplies both sibling PDK
 trees. Build `psp103.osdi` and `r3_cmc.osdi` from that pin using
-`sim/tools/build-osdi.sh`. The selected top export has SHA-256
+`sim/tools/build-osdi.sh`. The spot checks above were measured on the top
+export with SHA-256
 `d605da8be0eb7e1845b432d0fd4950ae46d6862247d36e8a9fe3e5f76dd83af5`.
+The export has since taken the folded R1/R2/RPU cards from `main` and now has
+SHA-256 `bd2df78b32ee9c6c95957c90e28b2938ec2e2c26e826373e0266b24c6ee6f453`.
+The amplifier cards are unchanged. On 2026-12-27 two single-corner local
+probes of this export at wcs / 2.970 V / 125 C gave 66.454 dB DC PSRR and
+66.96 degrees phase margin at 790.9 kHz (per-unit timeout raised from 60 s to
+240 s on a loaded host). The other figures above have not been re-measured on
+it. A fleet submission of the grids the same day hit the fleet's capacity
+limits and produced no grid results.
 
 From this repository's root, set `PDK_ROOT` to the combined PDK checkout and
 `CM5_BENCH` to a clone of the downstream repository at the fixture revision.
