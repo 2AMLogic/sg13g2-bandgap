@@ -145,6 +145,11 @@ def main():
         metavar=("PROCESS", "VDD", "TEMP"),
         help="run one local point instead of submitting the grid",
     )
+    parser.add_argument(
+        "--samples",
+        type=int,
+        help="Monte Carlo draws per point instead of the fixture's count",
+    )
     args = parser.parse_args()
 
     def fixture(path):
@@ -181,6 +186,11 @@ def main():
         ]
         mos_section["section"] = "mos_tt_mismatch"
         request.pop("_comment", None)
+    if args.samples is not None:
+        if "monte_carlo" not in request or args.samples < 2:
+            parser.error("--samples needs a Monte Carlo bench and at least 2 draws")
+        # seed_scope is per point, so these are the first draws of the full campaign.
+        request["monte_carlo"]["n"] = args.samples
     if args.bench in ("tian", "pulse"):
         deck = stability(request, args.bench)
     else:
