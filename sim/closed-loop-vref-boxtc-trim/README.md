@@ -48,24 +48,54 @@ typ/125 °C) — that tran↔op equivalence is the bench's own internal
 cross-check, and its code-128 rows are what `sim/trim-coverage/`'s `.op`
 rows reproduce at the shared points.
 
-## Why a code axis — and why the gated band is ±1 code, not ±64
+## Why a code axis — and what the ±1-code gate does and does not bound
 
 The core's one knob sets both the output level and the TC (the R1/R2
-ratio is the PTAT gain): moving a die off **its own** TC-null adds TC.
-The key physics (see
+ratio is the PTAT gain), so the post-trim TC cannot be read off the
+pre-trim bench: it has to be measured through the ladder, per code. That
+is the code axis.
+
+The gated band is ±1 code around the schematic default (128) because the
+gate is a **local sensitivity check, not a population claim**. What it
+bounds: the box-TC change a **1-code mis-aim of the trim itself** causes —
+±½ LSB of quantization plus the chord-fit aim error (bounded <~0.4 LSB by
+`sim/trim-coverage/`'s measured full-scale curvature) — on deterministic
+corners, against DR-0011's headroom for trim-induced TC drift. The gate
+number is under "Claim gate" below.
+
+What it does **not** bound: the trim-induced TC of a real population. This
+section used to say it did, from the premise that the mismatch
+population's errors are PTAT-shaped, so a correctly-trimmed die sits at
+**its own** TC-null whatever `code*` it lands on, hence within ~1 code of
+the default. Measured, that premise is false: a 1-point trim **converts
+the non-PTAT part of a die's level error into post-trim drift**, +0.0577
+%/code across the population against the +0.0775 %/code deterministic
+detuning slope — see
+[`spec/decision-records/0013-second-trim-degree-of-freedom.md`](../../spec/decision-records/0013-second-trim-degree-of-freedom.md),
+and the note atop
 [`../../design/bandgap_trim_network.md`](../../design/bandgap_trim_network.md)
-§3): the mismatch population's errors are PTAT-shaped (loop-current
-scaling, R1/R2 ratio, ΔVBE), so correcting a die's level with R1 restores
-**its own** null ratio — a correctly-trimmed die sits at its own null
-whatever `code*` it lands on. The trim-induced TC that remains comes from
-the **sub-code mis-aim**: ±½ LSB of quantization plus the chord-fit aim
-error (bounded <~0.4 LSB by `sim/trim-coverage/`'s measured full-scale
-curvature) — i.e. ≤ ~1 code off null.
+marking its §2–§3 TC-null premise superseded. A trimmed die lands at its
+own `code*` tens of codes from 128: the committed trim-domain MC records
+span codes **90…229** (as built,
+`../closed-loop-vref-trim-mc/records/20260930-232155-affdefe`) and
+**94…175** (resized core, re-aimed rule,
+`../closed-loop-vref-trim-mc/records/20261030-162252-3158d1b9`). The
+±1-code gate therefore says nothing about the TC those dies carry.
+
+The population-level evidence is the trim-domain MC,
+[`../closed-loop-vref-trim-mc/`](../closed-loop-vref-trim-mc/README.md):
+it trims each die with its own `code*` and gates 3σ of the maximum
+temperature deviation at 0.5 %. On the resized, re-aimed core it measures
+0.89–0.94 % and **fails** that line
+([`spec/decision-records/0019-core-resize-and-reaimed-trim.md`](../../spec/decision-records/0019-core-resize-and-reaimed-trim.md)).
+This bench does not re-litigate that: the gate cap below and
+`TRIM_BUDGET_PCT` in `sim/harness/trim_mc_klt.py` both still derive from
+DR-0011, unchanged.
 
 | code | grid | role |
 |---|---|---|
-| 127, 128, 129 | full corner × supply × 8 temps | the ±1-code mis-aim band real trims land in — **the claim gate** |
-| 0, 64, 192, 255 | `{typ, bcs, wcs}` × 3.30 V × 8 temps | the TC-vs-code sensitivity slope and its saturation — reported, ungated (a correctly-trimmed die never sits there; a mis-trimmed one is bounded by them) |
+| 127, 128, 129 | full corner × supply × 8 temps | the ±1-code local sensitivity around the default code — **the claim gate** |
+| 0, 64, 192, 255 | `{typ, bcs, wcs}` × 3.30 V × 8 temps | the TC-vs-code sensitivity slope and its saturation — reported, ungated. These rows are where the +0.0775 %/code deterministic detuning slope DR-0012 and DR-0013 quote is read from; real trimmed dies sit across this range (90…229 as built, 94…175 resized and re-aimed), not inside the ±1-code band |
 
 **Claim gate**: the worst ±1-code box-TC delta vs the code-128 baseline,
 over the full corner/supply grid, × the 98 °C span from the 27 °C trim
@@ -73,7 +103,8 @@ point, must stay inside the ~0.175% headroom DR-0011's budget table
 carries for trim-induced TC drift (0.5% − 0.20% TC drift − 0.125%
 quantization) — i.e. a delta cap of 0.175 % × 10⁴ / 98 °C = **17.86
 ppm/°C**, the value every record's `-trimdtc.csv` has carried in its
-`gate_ppm_c` column. (This paragraph used to say "~18.75 ppm/°C"; the
+`gate_ppm_c` column. It is the local bound above, not a bound on a
+trimmed population. (This paragraph used to say "~18.75 ppm/°C"; the
 runner never computed that figure, and `sim/harness/README.md` quotes the
 18.75 spelling in its precision table. The gate is unchanged — #973
 corrected the prose to the enforced value.)
@@ -97,13 +128,17 @@ script — a scoped re-run is a smaller `shard_plan()`.
 **It claims**: `vref`'s box-method TC
 (`1e6·(vmax − vmin)/(165·vref(27 °C))` over the 8-point grid's sampled
 extrema) per (corner, code, supply) group, through the real closed loop
-with the real ladder at each code, and the trim-induced TC delta vs the
-code-128 baseline. NOT a claim against a different target — the ratified
-TC row (< 50 ppm/°C target) is unchanged by this record.
+with the real ladder at each code, and the ±1-code box-TC delta vs the
+code-128 baseline — the local sensitivity bound under "Why a code axis",
+not the trim-induced TC of a trimmed population. NOT a claim against a
+different target — the ratified TC row (< 50 ppm/°C target) is unchanged
+by this record.
 
 **It does not** run mismatch draws (deterministic sections only — the
-per-die trimmed spread is the trim-MC's claim) and is pre-layout, like
-every `closed-loop-*` experiment here.
+per-die trimmed spread, and with it the trim-induced TC of a real
+population, is the trim-domain MC's claim,
+[`../closed-loop-vref-trim-mc/`](../closed-loop-vref-trim-mc/README.md))
+and is pre-layout, like every `closed-loop-*` experiment here.
 
 ## Pass/fail criteria
 
