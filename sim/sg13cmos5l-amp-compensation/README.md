@@ -178,6 +178,13 @@ target at equality and one floating-point value on either side.
 python sim/sg13cmos5l-amp-compensation/test_limits.py
 ```
 
+The statistics script has its own self-test on synthetic envelopes. It needs
+neither the fixtures nor the PDK.
+
+```bash
+python sim/sg13cmos5l-amp-compensation/test_mc_stats.py
+```
+
 For the same-seed comparison, submit `mc` for the selected top export and
 for the committed baseline using `--dut BASELINE.spice`. This reuses the
 downstream seed 20261113, 300 samples at each of nine voltage/temperature

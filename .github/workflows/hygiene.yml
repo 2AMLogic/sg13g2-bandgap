@@ -373,3 +373,6 @@ jobs:
           rev=$(cd sim/sg13cmos5l-amp-compensation && python3 -c 'from run import BENCH_REV; print(BENCH_REV)')
           git -C "$CM5_BENCH" fetch --depth=1 https://github.com/2AMLogic/sg13cmos5l-bandgap.git "$rev"
           python3 sim/sg13cmos5l-amp-compensation/test_limits.py
+
+      - name: SG13CMOS5L amplifier MC statistics
+        run: python3 sim/sg13cmos5l-amp-compensation/test_mc_stats.py
