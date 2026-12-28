@@ -63,11 +63,11 @@ M$13 vdd__t7 pn__t1 fb|out__t6 vdd__t12 pfet L=1U W=10U AS=4P AD=4P PS=20.8U
 M$14 vdd__t8 pn__t2 pn__t3 vdd__t13 pfet L=1U W=10U AS=4P AD=4P PS=20.8U
 + PD=20.8U
 * device instance $15 r0 *1 52,49.025 rppd
-X$15 in_p|sns2__t0 e2__t0 vss__t6 rppd r=10701.999003 L=82.3U W=2U
+X$15 in_p|sns2__t0 e2__t0 vss__t6 rppd r=11070.5150764 L=85.143243U W=2U
 * device instance $16 r0 *1 199.3,33 rppd
-X$16 vref__t0 e3__t0 vss__t7 rppd r=83323.1355932 L=642.6U W=2U
+X$16 vref__t0 e3__t0 vss__t7 rppd r=83910.2391474 L=647.12973U W=2U
 * device instance $17 r0 *1 124.37,108.767 rhigh
-X$17 vdd__t3 det__t2 vss__t8 rhigh r=1994628.33333 L=1407.86U W=1U
+X$17 vdd__t3 det__t2 vss__t8 rhigh r=1997706.71171 L=1410.032973U W=1U
 * device instance d1_t0 r0 *1 0,0 
 Rd1_t0 d1__t0 d1 8.55993202283
 * device instance d1_t1 r0 *1 0,0 

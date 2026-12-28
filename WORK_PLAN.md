@@ -3,36 +3,38 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-25T03:31:18Z (snapshot; compare against live labels)_
+_Generated: 2026-12-28T02:52:40Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-_None._
+- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held)*
 
 ## Very Important
 
 `loom:very-important` (one counts per workspace); every stage takes these first.
 
-- **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
+_None._
 
 ## Important
 
 `loom:important`; taken before unlabelled work.
 
+- **#278**: Re-run the five PEX experiments through the klt sim harness (the remaining half of #275) *(held)*
 - **#381**: layout: regenerate bandgap_top with runset-recognizable devices, resolve the rppd property mismatch, and re-cite T1 items 4 and 11 *(held)*
-- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails
-- **#638**: design: apply the p12-w2 amp input-pair resize (XMP1/XMP2 40u/1u) to design/, re-verify TC/startup/stability/Iq, and re-run post-layout PSRR *(held)*
-- **#879**: Route PR #877 amplifier verification to a batch submit worker *(held)*
-- **#947**: layout: move the DR-0016 evidence pin to a klayout-tools release carrying the bend model (klayout-tools#9428) and re-mint the folded-resistor reports *(held)*
+- **#387**: Re-audit characterization report after PR #383 changed the layout PEX netlists *(held)*
+- **#412**: T1 item 9 (testbenches shipped): finish the cold-start audit #310 left open — klt sim wrappers for Iq/Startup/Trim/PSRR, then attest item 9 *(held)*
+- **#413**: T1 item 7 (post-layout verification): produce and cite a klt pex schematic-vs-extracted delta report for bandgap_top *(held)*
+- **#638**: design: restore PSRR @ DC > 60 dB on the resized-mirror bandgap_amp (p12-w2 alone reads 54.2 dB), re-verify and re-run post-layout *(held)*
+- **#946**: sim: re-run the eight amp-bound records made stale by the NMOS mirror resize (#303) and the fresh bandgap_top PEX (#436) *(held)*
+- **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(held)*
+- **#974**: sim: re-run loop-gain-phase-margin on the resized-mirror bandgap_amp through klt sim *(held)*
 
 ## Ready
 
 Human-approved issues (`loom:issue`) ready for implementation — excluding held (`loom:blocked`/`loom:operator`/`loom:frozen`), `loom:building`, and issues with an open linked PR (native admission `OPEN_PR`; listed under Issues with Open PRs).
 
-- **#955**: Retire the tracker-state comment helper for closed tracker #4
-- **#959**: Retire the klt 0.5.0 batch mode from the sim harness probe (run_probe.sh --batch)
-- **#961**: Retire the single-record vsubs tie sensitivity script and its only-consumer awk summariser
+_None._
 
 ## Issues with Open PRs (Not Dispatchable)
 
@@ -44,9 +46,7 @@ _None._
 
 Issues currently being built (`loom:building`).
 
-- **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation)
 - **#932**: CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites
 
@@ -54,34 +54,38 @@ Issues currently being built (`loom:building`).
 
 PRs waiting on Judge (`loom:review-requested`).
 
-- **#948**: layout: fresh bandgap_top PEX for the resized mirror, folded resistors keyed by terminal net
+- **#986**: sim(loop-gain-phase-margin): wcs/125C/2.97V rejection is a real notch (PM 11.2°, stable), not a corrupted solve; add solve-invariance test + DR-0018 (proposed) (#970)
 
 ## Approved (Awaiting Merge)
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#933**: ci: retry the pinned loom-daemon download in the hygiene job — closes #932
+- **#877**: feat(sg13cmos5l): compensate the mirror-loaded bandgap amplifier
+- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held)*
 
 ## Proposed
 
 Issues carrying `loom:curated`.
 
-- **#303**: design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6) *(curated)*
 - **#322**: Re-stamp SG13CMOS5L PDK pin from klayout-tools (IHP-Open-PDK dev f7bca326) *(curated)* *(held)*
 - **#335**: sim: provision SG13CMOS5L pin on the permitted batch backend (Part of #322) *(curated)* *(held)*
 - **#379**: Adopt the common artifact store for sim evidence (manifests in git, bytes via klt artifact) *(curated)* *(held)*
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures) *(curated)*
 - **#387**: Re-audit characterization report after PR #383 changed the layout PEX netlists *(curated)* *(held)*
-- **#436**: Re-layout and re-extract bandgap_top after NMOS mirror resize (PR #435); PEX generator self-test fails *(curated)*
-- **#440**: Confirm seed-parity of closed-loop-vref-mc fleet draws against a local ngspice run *(curated)* *(held)*
+- **#638**: design: restore PSRR @ DC > 60 dB on the resized-mirror bandgap_amp (p12-w2 alone reads 54.2 dB), re-verify and re-run post-layout *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
 - **#932**: CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites *(curated)*
-- **#947**: layout: move the DR-0016 evidence pin to a klayout-tools release carrying the bend model (klayout-tools#9428) and re-mint the folded-resistor reports *(curated)* *(held)*
+- **#970**: sim: loop-gain solve at wcs/125 °C/2.97 V is rejected on the 40u/4u-mirror bandgap_amp; qualify stability (blocks #638) *(curated)* *(held)*
+- **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(curated)* *(held)*
+- **#988**: Track SG13G2 PEX evidence refresh after the 0.10.9 pin bump (#947) *(curated)* *(held)*
+- **#1002**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
-_None._
+- **#993**: Return the simulation record path directly from the shell selector *(hermit)* *(held)*
+- **#995**: Use the SG13G2 corner map to validate PEX merges *(hermit)* *(held)*
+- **#1003**: Render the schematic DUT width once in the simulation harness *(hermit)*
 
 ## Epics
 
@@ -91,15 +95,16 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 0 |
-| Very important | 1 |
-| Important | 5 |
-| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 3 |
-| In Progress (`loom:building`) | 5 |
-| Held, no other bucket | 9 |
+| Operator merge-risk holds | 1 |
+| Very important | 0 |
+| Important | 9 |
+| Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
+| Issues with open PRs | 0 |
+| In Progress (`loom:building`) | 3 |
+| Held, no other bucket | 4 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 12 |
-| Architect / Hermit proposals | 0 |
+| Approved PRs awaiting merge | 2 |
+| Curated | 13 |
+| Architect / Hermit proposals | 3 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

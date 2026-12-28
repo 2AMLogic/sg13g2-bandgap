@@ -48,7 +48,119 @@ third decimal: all three corners move by ≤0.011 V/V (≤0.17%), i.e. the same
 §"Results" below already names. **Note the table in §"Results" below is the
 older, pre-#134-retune record's reading** (`dVref/dVos ≈ 8.8`, `R1=694.5u`);
 `sim/` evidence is append-only, so that section is left standing as its own
-record's reading — the numbers above are the current ones.
+record's reading. The numbers above were the current ones until the
+resized-amplifier re-run in the next section superseded that record.
+
+## Resized-amplifier re-run (issue #972)
+
+Record **`20261226-040618-1d814893`** re-runs this bench on the resized
+amplifier and supersedes `20261001-085731-e5507b2`. It is the first record
+of this experiment minted through the `klt sim` harness: the nine points
+are three fleet jobs (`klt-sim-dedde6357400` typ, `klt-sim-1acf9362c0f4`
+wcs, `klt-sim-38b79d20c3f2` bcs, one per PVT point, each sweeping the three
+`Vos` values natively through `corners.params.vos`), and its per-point logs
+and netlist snapshots are in the artifact store behind
+`manifests/artifacts/closed-loop-offset-20261226-040618-1d814893.manifest.json`
+(`klt artifact verify`: 18/18 ok). The legacy `run_offset_check.sh` loop
+and `tb_closed_loop_offset.spice.tmpl` are removed; `run_klt_sim.sh` is the
+runner. Build base `1d814893`.
+
+**Amplifier geometry, checked on the stored bytes.** Every one of the nine
+stored netlist snapshots was restored from the artifact store with
+`klt artifact get --all` and its XMTAIL, XMP1-XMP4 and XMN1-XMN4 cards
+compared against `design/netlist/bandgap_amp.spice` at the build base on
+model name and every `w`/`l`/`ng`/`m` parameter: 9/9 match, XMN1-XMN4
+`w=40u l=4u` (the same cards `origin/main` carries at `9eb78905`, so the
+comparison holds on the merge base too). The committed body template is
+held to the same cards by `sim/harness/test_offset_klt.py`, and the sanity
+gate anchors on the resized amplifier's own typ/27C/3.30V `vref`.
+
+**Known limit of this record's netlist snapshots.** Their `.lib` cards are
+`${PDK_ROOT}`-relative, but their `pre_osdi` cards name the fleet runner's
+`/opt/pdk/ihp-sg13g2/...`. To load one with a PDK installed elsewhere,
+point those cards at your own root. The harness now repoints them
+(`fixup_batch_report.py --runner-osdi-root`), so later records do not carry
+the runner path. This record was minted before that fix, and before the
+runner bound its seed citation to the submitted batch; its nine snapshots'
+`.nodeset` values were checked against the cited record
+`20261118-082945-3e600d97` and match.
+
+**Seeds and which amplifier they came from.** The `.nodeset` values are
+`../closed-loop-startup/`'s newest record `20261118-082945-3e600d97`, which
+simulated the PRE-RESIZE amplifier (it predates `1a13e216`). They are an
+initial guess only; nothing here is graded on distance from them. A fresh
+startup run is allowed by #972 but was not needed and is not part of this
+record.
+
+**Harness equivalence, re-established for this bench.** No short-transient
+substitution was used: the analysis is a native `.op` and the measurements
+are `expr` reads of the node vectors, so the `../harness/README.md` `.meas
+op` caveat does not apply. As a direct check, the pre-resize `w=10u l=1u`
+XMN cards were run through this same wrapper and request at
+typ/27C/3.30V/`Vos=0` (one local `.op`): `vref_op_v = 1.047277944982 V`,
+`loop_err_v = 3.9398e-04 V`, against the superseded record's
+`1.047278 V` / `3.940e-04 V` -- the legacy runner's own reading to all of
+its printed digits. The conversion is therefore a pure change of runner;
+the drift below is the amplifier's.
+
+**Drift against `20261001-085731-e5507b2`** at matching conditions
+(run from `sim/closed-loop-offset/`: `python3 ../harness/offset_klt.py
+compare --old-csv records/20261001-085731-e5507b2.csv --new-csv
+records/20261226-040618-1d814893.csv -o drift.md`). The table is computed
+from the two CSVs, which both store 7 significant digits (`.6e`): `vref`
+near 1 V resolves to 1 µV, so the slopes are quoted to four decimals. The
+new record's report JSON keeps the simulator's extra digits (`set
+numdgt=12`), which the table does not use. No
+specification limit, pass criterion or device was retuned.
+
+| point | Vos | old | new | `vref_op_v` old (V) | `vref_op_v` new (V) | drift (V) | `loop_err_v` old (V) | `loop_err_v` new (V) |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| `typ_vos0` | 0 | PASS | PASS | 1.047278 | 1.048814 | +0.001536 | 3.940e-04 | 1.650e-04 |
+| `typ_vospos` | +5 mV | PASS | PASS | 1.080555 | 1.082177 | +0.001622 | 4.162e-04 | 1.727e-04 |
+| `typ_vosneg` | -5 mV | PASS | PASS | 1.013765 | 1.015213 | +0.001448 | 3.712e-04 | 1.570e-04 |
+| `wcs_vos0` | 0 | PASS | PASS | 1.049141 | 1.050424 | +0.001283 | 2.988e-04 | 1.075e-04 |
+| `wcs_vospos` | +5 mV | PASS | PASS | 1.082398 | 1.083766 | +0.001368 | 3.199e-04 | 1.142e-04 |
+| `wcs_vosneg` | -5 mV | PASS | PASS | 1.015581 | 1.016777 | +0.001196 | 2.770e-04 | 1.006e-04 |
+| `bcs_vos0` | 0 | PASS | PASS | 1.040612 | 1.042518 | +0.001906 | 6.460e-04 | 3.609e-04 |
+| `bcs_vospos` | +5 mV | PASS | PASS | 1.073775 | 1.075773 | +0.001998 | 6.733e-04 | 3.729e-04 |
+| `bcs_vosneg` | -5 mV | PASS | PASS | 1.007275 | 1.009088 | +0.001813 | 6.181e-04 | 3.484e-04 |
+
+| point | `dVref/dVos` old (V/V) | `dVref/dVos` new (V/V) | drift (V/V) | drift |
+|---|---:|---:|---:|---:|
+| `typ` | 6.6790 | 6.6964 | +0.0174 | +0.26% |
+| `wcs` | 6.6817 | 6.6989 | +0.0172 | +0.26% |
+| `bcs` | 6.6500 | 6.6685 | +0.0185 | +0.28% |
+
+**Coverage, failed and rejected solves.** Coverage is complete: the same
+nine (PVT point, `Vos`) pairs as the superseded record, 9/9 PASS, none
+missing, none failed, none rejected. The applied offset read back off the
+`Vos` source (`vos_op_v`) equals the requested one at every point (the
+three `Vos=0` rows read |`vos_op_v`| <= 8e-16 V). The loop closes tighter
+on the resized mirror: `loop_err_v` is 0.10-0.37 mV against 0.28-0.67 mV,
+as expected from the larger NMOS mirror's higher gain, and still more than
+50x inside the 20 mV bound.
+
+**Solve quality.** Four of the nine points -- all three `bcs` rows and
+`wcs_vosneg` -- carry an informational `dc_homotopy_recovery` diagnostic
+in the run's report: ngspice reached the operating point through dynamic
+gmin stepping rather than a plain Newton solve. It recovered on every such
+point -- the result is a converged `.op` that meets the loop-closure
+criterion -- and it is a solver path, not a change to the circuit or the
+criteria. The superseded record's own logs show the same behaviour (gmin
+stepping on all three `bcs` rows plus `wcs_vospos`), so it belongs to this
+bench's cold/hot rows far from their seeds, not to the harness or the
+resize. The `bcs_vospos` log's OSDI debug warnings on the trim ladder's
+`xru255` unit resistor (`V(i2,c) ... greater than specified by vmax`) are
+likewise in the superseded record's log. The three `typ` rows and
+`wcs_vos0`/`wcs_vospos` converged without any of it.
+
+**Reading.** The offset sensitivity this experiment exists to measure
+moves by +0.017 to +0.019 V/V (+0.26-0.28%) on the resized amplifier, and
+`vref` at every point sits 1.2-2.0 mV higher. The sensitivity stays flat
+across PVT to within 0.5%, so the qualitative conclusion of §"Results"
+(that `vref` is ~6.7x an amplifier input offset, versus the 8.8x of the
+older pre-#134-retune reading) is unchanged; only the coefficient's third
+decimal moved.
 
 ## What this testbench claims, and what it does not
 
@@ -149,7 +261,9 @@ reusing `../closed-loop-psrr/`'s exact check would fail every non-zero
 `Vos` point by design and prove nothing. Instead, a point is `PASS` only
 if:
 
-1. **`.op` converges** (`ngspice` exit 0, no model-load error).
+1. **`.op` converges** and every probed quantity comes back (`klt sim`
+   grades the corner `pass`; through the legacy runner this was `ngspice`
+   exit 0 with no model-load error).
 2. **The loop is still genuinely closed around its own (possibly
    `Vos`-shifted) equilibrium**: `|v(sns2) - v(sns1_amp)| <= 0.02 V` —
    confirms the amplifier's own high gain is still forcing its two real
@@ -158,9 +272,16 @@ if:
    points in this run land far inside this bound (worst case 0.68 mV,
    `loop_err_v` column) — more than an order of magnitude tighter than
    the 20 mV tolerance, consistent with the ~45-47 dB DC loop gain
-   `../loop-gain-phase-margin/` independently measured for this design.
+   `../loop-gain-phase-margin/` independently measured for this design. On
+   the resized mirror it is 0.16-0.37 mV (§"Resized-amplifier re-run").
 3. **`vref` lands in a plausible in-range band** (`0.3 V <= vref <= vdd`)
    — not railed to a supply or to 0 V.
+
+Since the `klt sim` conversion these three are the request's own
+`limits` (`testbench/closed_loop_offset.request.json.tmpl`), unchanged in
+value, so the run's own report grades them; `loop_err_v` is formed inside
+the engine from the two node vectors rather than by subtracting two printed
+values.
 
 ## Results (this repo's own committed record)
 
@@ -206,9 +327,21 @@ matter for this design's eventual application.
 ```bash
 export PDK_ROOT=/path/to/ihp-open-pdk
 export PDK=ihp-sg13g2
-sim/tools/build-osdi.sh              # one-time: build the OSDI models
-sim/closed-loop-offset/run_offset_check.sh
+sim/tools/build-osdi.sh                                      # one-time: build the OSDI models
+sim/closed-loop-offset/run_klt_sim.sh --sanity               # one local corner, vs the sanity anchor
+sim/closed-loop-offset/run_klt_sim.sh --batch                # the 9-point grid, on the batch fleet
+KLT_SIM_WORK=<the --batch work dir> \
+  sim/closed-loop-offset/run_klt_sim.sh --record             # mint evidence from the enriched report
 ```
+
+`--batch` runs the sanity gate first, then submits the three requests to the
+fleet (resumable: a shard whose report carries a matching submission
+identity is not re-submitted, #332) and leaves an enriched report in its
+work dir; `--record` stores the per-point logs and netlist snapshots in the
+artifact store and writes `records/<id>.{md,csv}`, the `-report.json`
+envelope and `manifests/artifacts/closed-loop-offset-<id>.manifest.json`
+(`../README.md` "Stored evidence"). The grid is never run as a local
+`ngspice -b` loop (`../harness/README.md`).
 
 Requires a committed `../closed-loop-startup/records/*.csv` to exist (see
 "DC bias" above) — already true in this repo; no separate

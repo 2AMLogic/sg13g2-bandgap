@@ -690,6 +690,24 @@ class RunnerTests(unittest.TestCase):
         for banned in ("ngspice -b", "xargs -P", "parallel", "nohup", "setsid", "--magnitude"):
             self.assertNotIn(banned, text)
 
+    def test_runner_leaves_the_fallback_body_to_fixup(self):
+        """Issue #980: the manifest's fixed-body column is the unbound
+        fallback's destination and its body column the regenerated source.
+        The runner writes no fallback ahead of fixup -- nothing is piped
+        through sed into it -- and hands fixup the two under their own flags,
+        never swapped. (The loop itself runs end to end in
+        test_harness_runners.TrimRunnerFixupTests.)"""
+        text = RUNNER.read_text()
+        self.assertIn('--body "${WORK}/${fbody}" \\', text)
+        self.assertIn('--body-source "${WORK}/${body}" \\', text)
+        self.assertNotIn('--body "${WORK}/${body}"', text)
+        self.assertNotIn('--body-source "${WORK}/${fbody}"', text)
+        self.assertNotRegex(text, r"\bsed\b")
+        self.assertNotIn('> "${WORK}/${fbody}"', text)
+        shard = bt.shard_plan()[0]
+        self.assertEqual((shard.body, shard.fixed_body),
+                         (f"body-{shard.sid}.spice", f"body-fixed-{shard.sid}.spice"))
+
     def test_legacy_loop_and_templates_are_gone(self):
         """The legacy pair still carried the pre-resize amplifier (#946); the
         body + request pair is the point definition now."""

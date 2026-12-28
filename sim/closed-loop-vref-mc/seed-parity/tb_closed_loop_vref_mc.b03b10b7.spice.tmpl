@@ -1,14 +1,15 @@
 * sg13g2-bandgap -- bandgap_core + bandgap_amp + bandgap_startup
-* closed-loop deterministic input-referred-offset sensitivity testbench
-* (issue #88, follow-on to #86/#58). Generated from
-* sim/closed-loop-offset/testbench/tb_closed_loop_offset.spice.tmpl
-* by sim/closed-loop-offset/run_offset_check.sh -- do not edit a generated
+* closed-loop untrimmed vref MISMATCH MONTE CARLO testbench (issue #215,
+* T1 tracker #4 item 6 evidence, follow-on to #86/#88). Generated from
+* sim/closed-loop-vref-mc/testbench/tb_closed_loop_vref_mc.spice.tmpl by
+* sim/closed-loop-vref-mc/run_mc.sh -- do not edit a generated
 * netlist-snapshots/*.spice file directly, edit this template and re-run
-* the check. Full methodology rationale is in
-* sim/closed-loop-offset/README.md.
+* the campaign. Full methodology rationale is in
+* sim/closed-loop-vref-mc/README.md.
 *
-* Generated for: point=@@POINT_LABEL@@ corner=@@CORNER_LABEL@@
-* temp=@@TEMP_C@@C vdd=@@VDD@@V vos=@@VOS@@V
+* Generated for: point=@@POINT_LABEL@@ mode=@@MISMATCH_MODE@@
+* corner=@@CORNER_LABEL@@ temp=@@TEMP_C@@C vdd=@@VDD@@V draw=@@DRAW_INDEX@@
+* rndseed=@@SEED@@
 * DUT git sha (design/netlist/bandgap_core.spice,
 * design/netlist/bandgap_amp.spice and design/netlist/bandgap_startup.spice
 * this was copied from):
@@ -16,38 +17,57 @@
 * PDK: @@PDK@@ @@PDK_ROOT@@ (see sim/pdk.json for the pinned release)
 * OSDI models: @@OSDI_DIR@@ (built by sim/tools/build-osdi.sh)
 *
-* --------------------------------------------------------- offset probe
-* This is NOT a Monte Carlo / statistical mismatch claim (out of scope --
-* see README and design/README.md's issue #58 section). It is a
-* deterministic input-referred-offset PROBE: a DC voltage source Vos is
-* inserted in series between the shared "sns1" node (bandgap_core's own
-* output) and a new node "sns1_amp" that ONLY design/bandgap_amp.spice's
-* XMP2 gate (in_n, the inverting input -- see design/bandgap_amp.sch's own
-* header "polarity" derivation) is tied to, everywhere else this
-* co-simulation is identical to sim/closed-loop-vref-pvt/'s own topology
-* (single shared fb node, loop not broken). This is the standard way to
-* model an amplifier's own input-referred offset voltage: in series with
-* one input. Sweeping Vos to +VOS and -VOS and comparing the resulting
-* vref against the Vos=0 baseline measures this design's own vref
-* SENSITIVITY to an amplifier input offset (dVref/dVos) -- useful
-* regardless of what this amplifier's OWN real offset happens to be
-* (unknown without Monte Carlo mismatch data this repo does not have).
+* ------------------------------------------------------------- MC method
+* This is the SAME co-simulated closed-loop topology
+* sim/closed-loop-vref-pvt/ and sim/closed-loop-offset/ both use (all three
+* DUTs copied verbatim, wired exactly as design/bandgap_top.sch specifies,
+* loop NOT broken, no offset probe here -- unlike closed-loop-offset's
+* deterministic Vos sensitivity probe, this testbench draws a RANDOM device
+* mismatch sample per run). Two ingredients make one draw:
+*   1. `.options rndseed=@@SEED@@` -- placed at SPICE-netlist level, BEFORE
+*      any `.lib`/device is parsed, NOT inside `.control`. Verified by
+*      direct experiment (not assumed): ngspice's mismatch-model `agauss()`
+*      expressions are evaluated once, at netlist-parse time, so a `set
+*      rndseed=N` issued later from inside `.control` (after parsing has
+*      already happened) has NO effect on them -- confirmed by two separate
+*      `.control`-only-seeded runs of the same netlist producing DIFFERENT
+*      draws. `.options rndseed=N` at the top level, by contrast, is read
+*      before parsing and reproduces bit-for-bit across separate ngspice
+*      invocations with the same seed (also verified directly).
+*   2. The `_mismatch` corner-lib sections (`hbt_typ_mismatch`,
+*      `mos_tt_mismatch`, `res_typ_mismatch`, and their bcs/wcs siblings) --
+*      SG13G2's per-device `agauss()`-based statistical variation models,
+*      as opposed to the plain (`hbt_typ`, `mos_tt`, `res_typ`, ...)
+*      deterministic sections every PVT-sweep testbench in this tree uses.
+*      The NEGATIVE CONTROL runs of this same template select the plain
+*      (non-`_mismatch`) sections instead -- with `.options rndseed=@@SEED@@`
+*      still varying draw to draw, so that run demonstrates (not just
+*      assumes) that varying the seed against non-statistical models
+*      produces EXACTLY ZERO spread, the way sky130-sar-adc/sim/mc-smoke/
+*      does for its own negative control.
 *
 * ------------------------------------------------------- DC bias: nodeset
-* Same .nodeset-seeding technique sim/loop-gain-phase-margin/ and
-* sim/closed-loop-psrr/ both use, and for the same reason (this circuit
-* has more than one DC equilibrium, and a bare .op has no guaranteed way
-* to land in the intended one) -- seeded from sim/closed-loop-startup's
-* own committed per-corner converged transient endpoint for the REAL
-* (Vos=0) circuit. This is only a Newton-Raphson initial-guess HINT, not
-* an enforced constraint, so it remains a useful head start even though
-* the actual Vos!=0 runs are expected to converge to a DIFFERENT
-* equilibrium than the seed (that shift IS the effect under test) --
-* unlike sim/closed-loop-psrr/, this testbench does NOT gate pass/fail on
-* "op landed near its seed" for that reason (see README "Pass/fail
-* criteria" -- the check here is that the loop is still genuinely closed
-* around its OWN new equilibrium, not that it reproduces the Vos=0 one).
-.nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns1_amp)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
+* Same .nodeset-seeding technique sim/closed-loop-offset/,
+* sim/loop-gain-phase-margin/ and sim/closed-loop-psrr/ all use, and for the
+* same reason (this circuit has more than one DC equilibrium, and a bare
+* .op has no guaranteed way to land in the intended one) -- seeded from
+* sim/closed-loop-startup's own committed per-corner converged transient
+* endpoint for the REAL (nominal, non-mismatch) circuit at this same
+* corner/temp/vdd. This is only a Newton-Raphson initial-guess HINT, not an
+* enforced constraint: a real mismatch draw is expected to converge NEAR
+* but not exactly AT this seed (that shift is the effect under test), and
+* this testbench's own pass criteria (see run_mc.sh) do not gate on
+* reproducing the seed, only on the loop still being genuinely closed
+* around its own new equilibrium. Using a single DC .op per draw (instead
+* of sim/closed-loop-vref-pvt's full startup-ramp transient) is what makes
+* an N>=300-draw campaign tractable: empirically, .op here (with the OSDI
+* models already resident) runs in a small fraction of a second of ngspice
+* CPU time per draw, vs. tens of seconds for a full 3 ms startup-ramp
+* transient at the same corner -- the difference between an
+* O(minutes)-total campaign and an O(hours)-total one for the same N.
+.nodeset v(fb)=@@FB_SEED@@ v(sns1)=@@SNS1_SEED@@ v(sns2)=@@SNS2_SEED@@ v(vref)=@@VREF_SEED@@
+
+.options rndseed=@@SEED@@
 
 * DUT REFRESH (issue #264) -- the core DUT below is the TRIM-BEARING
 * bandgap_core: R1 is segmented to its base l=37.2u into node tn0, and
@@ -69,20 +89,16 @@
 .options temp=@@TEMP_C@@ tnom=27
 
 * FIXTURE -- vdd is a fixed DC source (no ramp, no AC): this testbench
-* measures a DC operating-point shift under a deterministic offset probe,
-* not a startup transient or a small-signal frequency response.
+* measures a DC operating-point mismatch draw, not a startup transient.
 Vvdd vdd 0 dc @@VDD@@
 Vvss vss 0 dc 0
 Vsub sub! vss dc 0
 
 * DUT -- design/netlist/bandgap_core.spice, verbatim (loop NOT broken). M2/M3
 * decomposed into per-leg-distinct counts (1/2/3) of dominant-plus-trim-
-* finger sg13_hv_pmos instances (issue #149, T1 tracker #4 item 4 cause (d)
-* -- breaks the M1/M2/M3 LVS graph automorphism at the schematic level;
-* each branch's total mirror W/L stays 10u/1u nominally -- see
+* finger sg13_hv_pmos instances (issue #149 -- see
 * sim/closed-loop-vref-pvt/testbench/tb_closed_loop_vref.spice.tmpl's own
-* header for the fuller rationale and the {1,2,3} split's not-quite-exact
-* electrical caveat, not repeated here).
+* header for the fuller rationale, not repeated here).
 XM1 sns1 fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XQ1 sns1 sns1 vss vss npn13G2 Nx=1
 XM2A sns2 fb vdd vdd sg13_hv_pmos w=9u l=1u ng=1 m=1
@@ -368,12 +384,12 @@ RS7 t127 out {1e-3 + 1e12*(floor(trim_code/128)-2*floor(trim_code/256))} m=1
 **** end user architecture code
 .ends
 
-* DUT -- design/netlist/bandgap_amp.spice, verbatim, EXCEPT XMP2's gate
-* (in_n, the inverting input) is tied to "sns1_amp" instead of "sns1" --
-* see "offset probe" above. in_p <- sns2 (non-inverting) is untouched.
+* DUT -- design/netlist/bandgap_amp.spice, verbatim. in_p <- sns2
+* (non-inverting), in_n <- sns1 (inverting) -- unmodified topology, no
+* offset probe (unlike sim/closed-loop-offset/'s own template).
 XMTAIL tail fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
-XMP2 d2 sns1_amp tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
+XMP2 d2 sns1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
 XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
 XMN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
@@ -381,19 +397,9 @@ XMN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
 XMN3 fb d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
 XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
 
-* FIXTURE -- the offset probe itself: a DC source in series between the
-* real sns1 node and the amp-only sns1_amp node. A 0V Vos (the baseline
-* point) reduces this to a plain wire, reproducing
-* sim/closed-loop-vref-pvt/'s own unmodified topology exactly.
-Vos sns1_amp sns1 dc @@VOS@@
-
 * DUT -- design/netlist/bandgap_startup.spice, verbatim. `sns1` and `fb`
 * are shared with the core and amp DUTs above -- the nodes the assembled
-* block actually connects. Note: XMSENSE's gate is tied to the REAL sns1
-* (not sns1_amp) -- the startup circuit is not part of the "amplifier"
-* the offset probe models, so it is left on the unperturbed node, same as
-* design/bandgap_top.sch's own wiring intends (XMSENSE senses the core's
-* actual sns1, not an amplifier-internal offset-shifted copy of it).
+* block actually connects.
 *
 * FIXTURE -- Vmkfb is a 0V ammeter in series with XMKFB's drain (same
 * fixture every closed-loop experiment in this tree uses). A 0V source is
@@ -409,14 +415,15 @@ pre_osdi @@OSDI_DIR@@/psp103_nqs.osdi
 pre_osdi @@OSDI_DIR@@/mosvar.osdi
 pre_osdi @@OSDI_DIR@@/r3_cmc.osdi
 op
-* Parsed by run_offset_check.sh from these exact "v(node) = value" lines
-* (ngspice has no ".meas op" analysis type -- "print" is this tree's
-* standard way to pull a DC operating-point value out of a .control
-* block).
+* Parsed by run_mc.sh from these exact "v(node) = value" / "i(vmkfb) =
+* value" lines (ngspice has no ".meas op" analysis type -- "print" is this
+* tree's standard way to pull a DC operating-point value out of a
+* .control block, same convention sim/closed-loop-offset/ uses).
 print v(fb)
 print v(sns1)
-print v(sns1_amp)
 print v(sns2)
 print v(vref)
+print v(det)
+print i(Vmkfb)
 .endc
 .end

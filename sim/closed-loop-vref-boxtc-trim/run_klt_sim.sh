@@ -144,11 +144,15 @@ bt_batch() {
   si_set_dispatch "${KLT_SIM_BOXTCT_SET_OUTDIR:-batch-set}" "${KLT_SIM_BOXTCT_MAX_IN_FLIGHT}" || true
 
   # Record-side fixup: repoint each report's decks at locally resolvable files.
+  # The manifest's fixed-body column is the unbound fallback's destination:
+  # fixup writes it from the regenerated body, only when --allow-unbound takes
+  # that branch (#980); a bound shard never reads the regenerated one.
   while IFS=$'\t' read -r sid kind label vdd seed req rep art body fbody frep decks codes temps; do
-    sed "s|\"${BATCH_PDK_ROOT}/|\"${PDK_ROOT}/|g" "${WORK}/${body}" > "${WORK}/${fbody}"
     python3 "${HARNESS_DIR}/fixup_batch_report.py" "${WORK}/${rep}" \
       "${FIXUP_UNBOUND[@]}" --body "${WORK}/${fbody}" \
+      --body-source "${WORK}/${body}" \
       --runner-pdk-root "${BATCH_PDK_ROOT}" --local-pdk-root "${PDK_ROOT}" \
+      --runner-osdi-root "${BATCH_OSDI_ROOT}" \
       --decks-out "${WORK}/${decks}" -o "${WORK}/${frep}"
   done < "${WORK}/manifest.tsv"
 

@@ -1,27 +1,43 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "engine": "klayout",
   "layout": {
     "path": "layout/bandgap_startup/bandgap_startup.gds",
     "scope": "repo"
   },
-  "reference": "bandgap_startup.lvs_reference.spice",
+  "reference": {
+    "path": "layout/bandgap_startup/bandgap_startup.lvs_reference.spice",
+    "scope": "repo"
+  },
   "top": "bandgap_startup",
   "reference_top": ".TOP",
-  "parameter_tolerance": null,
+  "reference_conversion": {
+    "form": "plain-element",
+    "device_bulk": {
+      "rhigh": "VSS"
+    }
+  },
+  "parameter_tolerance": 0.002,
   "options": {
     "combine_devices": false,
     "combine_devices_per_circuit": null,
-    "combine_devices_max_attempts": 5,
+    "combine_devices_max_attempts": 25,
     "flatten_layout": false,
     "flatten_reference": false,
     "netgen_setup": null,
-    "parameter_tolerance": null,
-    "compare_parameters": null,
+    "parameter_tolerance": 0.002,
+    "compare_parameters": {
+      "rhigh": [
+        "R",
+        "L",
+        "W"
+      ]
+    },
     "power_connectivity": null,
     "anchor_top_level_pins": null,
     "strict_top_level_pin_count": false,
     "compare_mos_flavour": false,
+    "ignore_mos_bulk": false,
     "supply_nets": [
       "GND",
       "VCC",
@@ -30,11 +46,12 @@
       "VPWR",
       "VSS"
     ],
-    "finfet_bulk": null
+    "finfet_bulk": null,
+    "normalize_stacks": false
   },
   "hints_applied": null,
   "constant_nets_applied": null,
-  "status": "mismatch",
+  "status": "match",
   "power_connectivity": {
     "status": "unchecked",
     "reason": "reference.form is 'plain-element', whose reference netlist carries its own power/ground pins and nets -- they take part in the ordinary compare, so this check (which exists to cover the signal-only 'gate-level-verilog' form) does not apply",
@@ -43,6 +60,9 @@
     "instance_count": 0,
     "expected_nets": null,
     "unchecked_expected_pins": [],
+    "excluded_pins": [],
+    "well_pin_method": null,
+    "substrate_pin_method": null,
     "findings": [],
     "finding_count": 0
   },
@@ -51,27 +71,54 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
+    "inspected_count": 2,
     "findings": [],
     "finding_count": 0
   },
+  "top_level_pin_anchoring": {
+    "enabled": false,
+    "anchored_pin_count": 0
+  },
   "device_parameter_coverage": [
+    {
+      "class": "nfet",
+      "device_kind": "mos",
+      "layout_devices": 2,
+      "reference_devices": 2,
+      "compared": [
+        "L",
+        "W"
+      ],
+      "not_compared": [
+        {
+          "parameter": "AS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "AD",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "PD",
+          "reason": "secondary"
+        }
+      ]
+    },
     {
       "class": "rhigh",
       "device_kind": "resistor",
       "layout_devices": 1,
       "reference_devices": 1,
       "compared": [
-        "R"
+        "R",
+        "L",
+        "W"
       ],
       "not_compared": [
-        {
-          "parameter": "L",
-          "reason": "secondary"
-        },
-        {
-          "parameter": "W",
-          "reason": "secondary"
-        },
         {
           "parameter": "A",
           "reason": "secondary"
@@ -79,37 +126,80 @@
         {
           "parameter": "P",
           "reason": "secondary"
+        },
+        {
+          "parameter": "BENDS",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "BEND_SPACE",
+          "reason": "secondary"
+        },
+        {
+          "parameter": "RUN_L",
+          "reason": "secondary"
         }
       ]
     }
   ],
-  "mismatch_count": 7,
-  "error_count": 4,
+  "mismatches_omitted": false,
+  "mismatch_count": 5,
+  "error_count": 0,
   "category_counts": {
     "device.bulk_reconciled": 1,
     "device.geometry_not_compared": 1,
-    "device.property": 4,
+    "device.parameter_tolerated": 2,
     "topology": 1
   },
-  "category_error_counts": {
-    "device.property": 4
-  },
+  "category_error_counts": {},
   "counts": {
     "nets": {
       "layout": 5,
       "reference": 5,
-      "matched": 2
+      "matched": 5
     },
     "devices": {
       "layout": 3,
       "reference": 3,
-      "matched": 2
+      "matched": 3
     },
     "pins": {
       "layout": 5,
       "reference": 0,
       "matched": 5
     }
+  },
+  "pin_set_difference": {
+    "deck_synthesized_layout_pins": [],
+    "layout_only_pins": [
+      "DET",
+      "FB",
+      "SNS1",
+      "VDD",
+      "VSS"
+    ],
+    "layout_only_pins_count": 5,
+    "layout_only_pins_truncated": false,
+    "reference_only_pins": [],
+    "reference_only_pins_count": 0,
+    "reference_only_pins_truncated": false
+  },
+  "ignored_layers": [
+    {
+      "layer": 8,
+      "datatype": 1,
+      "shapes": 9
+    },
+    {
+      "layer": 128,
+      "datatype": 1,
+      "shapes": 1
+    }
+  ],
+  "warnings": [],
+  "sg13g2_passive_pairing": {
+    "status": "all_devices_paired",
+    "findings": []
   },
   "device_classes": [
     "nfet",
@@ -120,7 +210,8 @@
     "cap_cmomf",
     "resistor",
     "dantenna",
-    "dpantenna"
+    "dpantenna",
+    "inductor"
   ],
   "environment": {
     "engine": "klayout",
@@ -128,22 +219,31 @@
     "netgen_binary": null,
     "layout_sha256": "82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757",
     "reference_sha256": "03278ee874a41804e60729743f192f12d932103604fdf48ed36f49089e582a1b",
+    "reference_netlist_closure": [
+      {
+        "path": "layout/bandgap_startup/bandgap_startup.lvs_reference.spice",
+        "scope": "repo",
+        "sha256": "03278ee874a41804e60729743f192f12d932103604fdf48ed36f49089e582a1b"
+      }
+    ],
     "extracted_netlist": null
   },
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
     "deck": {
       "name": "sg13g2",
-      "content_hash": "sha256:1c95db40596afc5412e216009bcf0b775d1d74895b32738447eccbc76336dd15",
+      "content_hash": "sha256:bcfa8067d9f73bdf8a5918df39d0209799a1b422e7191274f401bd5e8b01d208",
       "released": true
     },
     "input": {
       "content_hash": "sha256:82ea0a2b8c79ebe835eac794d1ae3afd874d63f1b6a4ddebe8931fe7c5fda757",
       "role": "layout"
     },
-    "klayout_version_mismatch": true
+    "klayout_version_mismatch": false
   },
   "mismatches": [
     {
@@ -180,7 +280,7 @@
     {
       "category": "device.geometry_not_compared",
       "severity": "warning",
-      "description": "device class 'rhigh' is a resistor class, whose ['A', 'L', 'P', 'W'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
+      "description": "device class 'rhigh' is a resistor class, whose ['A', 'BENDS', 'BEND_SPACE', 'P', 'RUN_L'] parameter(s) KLayout declares *secondary*: kdb.NetlistComparer compares primary parameters only, so none of them took part in this compare and each is NOT verified -- this resistor's geometry could differ between the two sides by any amount and this run would still report 'match'. The compared parameter(s) were ['R', 'L', 'W']. Name them in options.compare_parameters to compare them (see docs/cli/lvs.md, 'device.geometry_not_compared')",
       "side": "both",
       "net": null,
       "device": {
@@ -192,13 +292,16 @@
       "details": {
         "device_kind": "resistor",
         "compared_parameters": [
-          "R"
+          "R",
+          "L",
+          "W"
         ],
         "not_compared_parameters": [
           "A",
-          "L",
+          "BENDS",
+          "BEND_SPACE",
           "P",
-          "W"
+          "RUN_L"
         ],
         "layout_devices": 1,
         "reference_devices": 1
@@ -208,9 +311,9 @@
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'r' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'r' differs by 0.08977%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -220,18 +323,21 @@
       },
       "property": {
         "name": "r",
-        "layout": 1994628.3333333335,
+        "layout": 1997706.711711712,
         "reference": 1999501.666667
       },
-      "details": null,
+      "details": {
+        "relative_delta": 0.0008977011548482549,
+        "tolerance": 0.002
+      },
       "circuit": null,
       "instance": null,
       "subcircuit": null
     },
     {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'l_um' differs",
+      "category": "device.parameter_tolerated",
+      "severity": "warning",
+      "description": "matched device parameter 'l_um' differs by 0.08978%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -241,52 +347,13 @@
       },
       "property": {
         "name": "l_um",
-        "layout": 1407.8600000000001,
+        "layout": 1410.032972972973,
         "reference": 1411.3000000000002
       },
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'a' differs",
-      "side": "both",
-      "net": null,
-      "device": {
-        "layout": "\\$3",
-        "reference": "PU",
-        "class": "rhigh"
+      "details": {
+        "relative_delta": 0.0008977729944215244,
+        "tolerance": 0.002
       },
-      "property": {
-        "name": "a",
-        "layout": 1407.86,
-        "reference": 0.0
-      },
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.property",
-      "severity": "error",
-      "description": "matched device parameter 'p' differs",
-      "side": "both",
-      "net": null,
-      "device": {
-        "layout": "\\$3",
-        "reference": "PU",
-        "class": "rhigh"
-      },
-      "property": {
-        "name": "p",
-        "layout": 2817.7200000000003,
-        "reference": 0.0
-      },
-      "details": null,
       "circuit": null,
       "instance": null,
       "subcircuit": null
@@ -311,13 +378,118 @@
   ],
   "net_correspondence": [
     {
+      "layout": "DET",
+      "layout_id": 2,
+      "layout_structural_id": "$1.d,$2.g,$3.b",
+      "layout_circuit": "bandgap_startup",
+      "layout_anchor": {
+        "cell": "bandgap_startup",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 18.2,
+          "bottom": -0.25,
+          "right": 21.1,
+          "top": 0.25
+        }
+      },
+      "reference": "DET",
+      "reference_id": 1,
+      "reference_structural_id": "KFB.g,PU.b,SENSE.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
       "layout": "FB",
+      "layout_id": 0,
+      "layout_structural_id": "$2.d",
+      "layout_circuit": "bandgap_startup",
+      "layout_anchor": {
+        "cell": "bandgap_startup",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": 19.15,
+          "bottom": 0.37,
+          "right": 20.85,
+          "top": 0.55
+        }
+      },
       "reference": "FB",
+      "reference_id": 4,
+      "reference_structural_id": "KFB.d",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "SNS1",
+      "layout_id": 1,
+      "layout_structural_id": "$1.g",
+      "layout_circuit": "bandgap_startup",
+      "layout_anchor": {
+        "cell": "bandgap_startup",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -5.1,
+          "bottom": -0.25,
+          "right": 5.1,
+          "top": 0.25
+        }
+      },
       "reference": "SNS1",
+      "reference_id": 2,
+      "reference_structural_id": "SENSE.g",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "VDD",
+      "layout_id": 3,
+      "layout_structural_id": "$3.a",
+      "layout_circuit": "bandgap_startup",
+      "layout_anchor": {
+        "cell": "bandgap_startup",
+        "layer": 5,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -0.1,
+          "bottom": 4.6,
+          "right": 1.1,
+          "top": 5.0
+        }
+      },
+      "reference": "VDD",
+      "reference_id": 0,
+      "reference_structural_id": "PU.a",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
+      "pin": true
+    },
+    {
+      "layout": "VSS",
+      "layout_id": 4,
+      "layout_structural_id": "$1.b,$1.s,$2.b,$2.s,$3.w",
+      "layout_circuit": "bandgap_startup",
+      "layout_anchor": {
+        "cell": "bandgap_startup",
+        "layer": 6,
+        "datatype": 0,
+        "bbox_um": {
+          "left": -4.85,
+          "bottom": -0.55,
+          "right": 4.85,
+          "top": -0.37
+        }
+      },
+      "reference": "VSS",
+      "reference_id": 3,
+      "reference_structural_id": "KFB.b,KFB.s,PU.w,SENSE.b,SENSE.s",
+      "reference_circuit": "_TOP",
+      "reference_anchor": null,
       "pin": true
     }
   ]

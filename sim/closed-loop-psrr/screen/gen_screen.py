@@ -34,7 +34,7 @@ re-derived here.
     W=$(mktemp -d)
     sim/closed-loop-psrr/screen/gen_screen.py prepare screen --work "$W"
     ( cd "$W" && klt sim --batch-set request-screen-*.json --max-in-flight 4 \\
-        --wait-for-capacity 600 --resume --format json -o artifacts ) 2> klt-stderr.log
+        --wait-for-capacity 600 --format json -o artifacts ) 2> klt-stderr.log
     sim/closed-loop-psrr/screen/gen_screen.py collect screen --work "$W"
 
 `collect` writes results/<stage>.tsv beside this file (one row per deck, the
@@ -45,7 +45,14 @@ bytes graded). A deck whose engine run failed is an `error` row. `combine`
 writes one request out of the grid's errored units and the pert and mc lists;
 `collect --run combined` reads pert and mc from its report, and
 `collect grid --retry --run combined` overlays the re-run units on the errored
-rows of the existing results/grid.tsv, keeping every other row.
+rows of the existing results/grid.tsv, keeping every other row. A list the
+fleet's whole-job ceiling cannot hold is run as several single-job requests
+(`split` writes them), and `collect --run a,b,c` reads the stage from those
+reports: each must be a run of its own request-<label>.json, and a unit several
+returned is the one that passed, else the last run's; the placeholder a killed
+job lists for a deck it has no result for does not count. A unit `klt sim --resume`
+carried over from an earlier run is refused: its report does not say which job
+or environment produced it.
 `summary` prints the README's tables from those TSVs. `check-decks` re-runs
 acceptance criterion 4 (each rendered deck's amplifier differs from the pinned
 inputs/bandgap_amp.spice only in the named sizes) over a prepared work
@@ -630,6 +637,37 @@ def model_evidence_problems(was: dict, now: dict) -> list[str]:
     return problems
 
 
+def executed(rep: dict) -> dict:
+    """A report's environment in the shape of a table sidecar."""
+    environment = rep.get("environment") or {}
+    return {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
+
+
+def require_same_models(job: str, was: dict, now: dict, other: str) -> None:
+    """Refuse to pool two runs not shown to share the engine, the installed PDK
+    and the executed model files. Missing evidence refuses like a difference."""
+    a, b = model_identity(was), model_identity(now)
+    differ = [k for k in a if a[k] is None or a[k] != b[k]]
+    if differ:
+        raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run {other}'s {', '.join(differ)} "
+                         f"({[b[k] for k in differ]} against {[a[k] for k in differ]}) -- nothing written")
+    unproven = model_evidence_problems(was, now)
+    if unproven:
+        raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid on or pooled with {other}: {'; '.join(unproven)} "
+                         "-- nothing written")
+
+
+def consumed_jobs(stamp: dict) -> set:
+    """Every fleet job a sidecar already took results from: the original run,
+    each of its slices, and every retry. A unit a job returned was weighed when
+    that job was read, so reading it again is the same attempt, not a new one."""
+    entries = [stamp, *stamp.get("runs", [])]
+    for retry in stamp.get("retries", []):
+        entries += [retry, *retry.get("runs", [])]
+    return {e["remote"]["job_id"] for e in entries
+            if isinstance(e.get("remote"), dict) and e["remote"].get("job_id")}
+
+
 def original_stamp(env_path: Path, table_bytes: bytes, table: Path, reference: dict) -> dict:
     """The provenance of the table a retry is about to overlay, validated
     before any row is replaced."""
@@ -669,6 +707,18 @@ def run_identity(work: Path, label: str, rep: dict) -> str:
         raise SystemExit(f"gen_screen.py: the report of job {job} is not a run of {path.name} "
                          "-- nothing written")
     return job
+
+
+def executed_units(rep: dict) -> dict[str, dict]:
+    """The report's units a job actually has a result for. `klt sim` also lists
+    every deck a killed or failed job never ran, or left no verified record
+    of, as an `error` placeholder: named in `unit_recovery.unrecovered_ids`,
+    and without the deck hash an executed unit carries. That is no attempt."""
+    remote = (rep.get("environment") or {}).get("remote")
+    recovery = remote.get("unit_recovery") if isinstance(remote, dict) else None
+    unrecovered = set((recovery or {}).get("unrecovered_ids", []))
+    return {u["id"]: u for u in rep.get("units", [])
+            if u["id"] not in unrecovered and u.get("deck_sha256") is not None}
 
 
 def publish(path: Path, text: str) -> None:
@@ -724,34 +774,62 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     reference, seed_rows = prepared_reference(manifest)
     env_path = out.with_suffix(".environment.json")
     original = original_stamp(env_path, table_bytes, out, reference) if a.retry else None
-    rows, missing, refused, env = [], [], [], None
+    # The fleet runs that hold the stage: `--run` names one or more labels, each a
+    # request-<label>.json under the work dir with a report of its own (a list the
+    # fleet's whole-job ceiling cut into several single jobs); without it, the
+    # one run per manifest entry. Every run must be a run of its own request.
+    labels = list(dict.fromkeys(a.run.split(","))) if a.run else [e["stem"] for e in manifest]
+    runs: dict[str, tuple[Path, dict, dict[str, dict]]] = {}
+    for label in labels:
+        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
+        run_identity(work, label, rep)
+        runs[label] = (rep_dir, rep, executed_units(rep))
+    wanted_ids = [s["id"] for e in manifest for s in e["units"] if not a.retry or s["id"] in wanted]
+    # A unit several runs have a result for (one that errored and was re-run) is
+    # the one that passed, else the last run's; two passing results are refused
+    # as in one report. Only the rows being collected are chosen between: a
+    # report may hold other decks, such as a control several retries re-ran.
+    home: dict[str, tuple[str, dict]] = {}
+    for label, (_, _, by_id) in runs.items():
+        for uid, u in by_id.items():
+            if uid not in wanted_ids:
+                continue
+            if uid in home and home[uid][1].get("status") == "pass" and u.get("status") == "pass":
+                raise SystemExit(f"gen_screen.py: {uid} passed in both {home[uid][0]} and {label} "
+                                 "-- nothing written")
+            if uid not in home or home[uid][1].get("status") != "pass":
+                home[uid] = (label, u)
+    # Only the runs that supply a row are pooled, so only they are held to a
+    # common engine and models: the original's on a retry, else the first run's.
+    supplying = {home[uid][0] for uid in wanted_ids if uid in home}
+    contributing = [label for label in labels if label in supplying]
+    # A unit `--resume` carried over sits under this report's environment, not
+    # the one of the job that ran it, and names neither.
+    cached = [uid for uid in wanted_ids if uid in home and home[uid][1].get("resumed")]
+    if cached:
+        raise SystemExit(f"gen_screen.py: {len(cached)} {a.stage} units were resumed from an earlier run, whose "
+                         f"job and environment the report does not record (first: {cached[:3]}) -- nothing "
+                         "written; run their request again without --resume")
+    if a.retry:
+        used = consumed_jobs(original)
+        for label in contributing:
+            job = runs[label][1].get("environment", {}).get("remote", {}).get("job_id")
+            if job in used:
+                raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried, or an earlier "
+                                 "attempt at them -- nothing written")
+            require_same_models(job, original, executed(runs[label][1]), "the original")
+    else:
+        for label in contributing[1:]:
+            first, rep = runs[contributing[0]][1], runs[label][1]
+            require_same_models(rep["environment"]["remote"]["job_id"], executed(first), executed(rep),
+                                f"job {first['environment']['remote']['job_id']}")
+    env = runs[contributing[0]][1].get("environment") if contributing else None
+    rows, missing, refused = [], [], []
     for entry in manifest:
         specs = [s for s in entry["units"] if not a.retry or s["id"] in wanted]
-        if not specs:
-            continue
-        label = a.run or entry["stem"]
-        rep_dir, rep = _report_for(Path(a.artifacts).resolve(), label)
-        job = run_identity(work, label, rep)
-        if a.retry and job == original["remote"]["job_id"]:
-            raise SystemExit(f"gen_screen.py: job {job} produced the rows being retried -- nothing written")
-        env = env or rep.get("environment")
-        if a.retry:
-            environment = rep.get("environment") or {}
-            was = model_identity(original)
-            ran = {"engine": environment.get("engine_version"), "remote": environment.get("remote")}
-            now = model_identity(ran)
-            differ = [k for k in was if was[k] is None or was[k] != now[k]]
-            if differ:
-                raise SystemExit(f"gen_screen.py: job {job} cannot be shown to run the original's "
-                                 f"{', '.join(differ)} ({[now[k] for k in differ]} against "
-                                 f"{[was[k] for k in differ]}) -- nothing written")
-            unproven = model_evidence_problems(original, ran)
-            if unproven:
-                raise SystemExit(f"gen_screen.py: job {job} cannot be overlaid: {'; '.join(unproven)} "
-                                 "-- nothing written")
-        by_id = {u["id"]: u for u in rep.get("units", [])}
         for spec in specs:
-            u = by_id.get(spec["id"])
+            label, u = home.get(spec["id"], (None, None))
+            rep_dir = runs[label][0] if label else Path(a.artifacts).resolve()
             log = rep_dir / u["stdout"] if u and u.get("stdout") else None
             if u is None or log is None or not log.is_file():
                 missing.append(spec["id"])
@@ -772,7 +850,7 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
                          verdict_problems=";".join(d.get("code", "") for d in u.get("diagnostics", [])))
             hbt, mos, res = sections(spec["corner"], spec["mismatch"])
             rows.append({
-                "stage": a.stage, "unit": spec["id"], "request": a.run or entry["stem"],
+                "stage": a.stage, "unit": spec["id"], "request": label or entry["stem"],
                 "candidate": spec["cand"],
                 "edits": spec["spec"], "corner": spec["corner"], "temp_c": spec["temp"],
                 "vdd_v": f"{spec['vdd']:.2f}", "hbt_section": hbt, "mos_section": mos, "res_section": res,
@@ -787,7 +865,7 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     if missing:
         total = len(wanted) if a.retry else sum(len(e["units"]) for e in manifest)
         raise SystemExit(f"gen_screen.py: {len(missing)} of {total} {a.stage} units never came back "
-                         f"(first: {missing[:3]}) -- nothing written; re-submit with --resume")
+                         f"(first: {missing[:3]}) -- nothing written; run their request again")
     cells = {r["unit"]: [fmt(r.get(k)) for k in ROWS] for r in rows}
     table = [cells.get(r["unit"]) or [r[k] for k in ROWS] for r in base] if a.retry else list(cells.values())
     buf = io.StringIO()
@@ -796,6 +874,9 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     writer.writerows(table)
     stamp = {"klt": (env or {}).get("klt_version"), "engine": (env or {}).get("engine_version"),
              "remote": (env or {}).get("remote")}
+    if len(runs) > 1 or a.retry:  # several jobs, or a retry: name each request, in --run order
+        stamp["runs"] = [{"request": label, "remote": runs[label][1].get("environment", {}).get("remote")}
+                         for label in runs]
     if a.retry:  # the original run's stamp stays; say which run replaced which rows
         stamp = {**original, "retries": [*original.get("retries", []), {**stamp, "units": [r["unit"] for r in rows]}]}
     else:
@@ -804,6 +885,69 @@ def _collect(a: argparse.Namespace, out: Path) -> None:
     bad = [r for r in rows if r["unit_status"] != "pass"]
     what = f"replaced {len(rows)} of {len(table)} rows in" if a.retry else f"wrote {len(rows)} rows ->"
     print(f"{what} {out} ({len(bad)} engine failures)")
+
+
+#: Draws the first combined job (klt-sim-1ae1e332e62e) returned as unit
+#: timeouts. Its other recovered mc units passed.
+FIRST_JOB_TIMEOUTS = ("mc_xmp34-w5_bcs_125c_2p97v_d055", "mc_xmp34-w5_bcs_125c_2p97v_d079",
+                      "mc_xmp34-w5_bcs_125c_2p97v_d088", "mc_xmp34-w5_bcs_125c_3p30v_d006")
+
+#: The finalist x corner points each re-issued slice of the mc list covered.
+MC_SLICES = {
+    "combined-mc1": ("xtail-w20_bcs_125c_2p97v",),
+    "combined-mc2": ("xmp34-l2_bcs_125c_3p30v",),
+    "combined-mc3": ("xmp34-w5_bcs_125c_3p30v", "xtail-w20_bcs_125c_3p30v"),
+    "combined-mc4": ("xmp34-w5_bcs_125c_2p97v", "xmp34-l2_bcs_125c_2p97v"),
+}
+
+
+def recovered_ids(node) -> list:
+    """The `unit_recovery.recovered_ids` of a killed job, wherever the sidecar
+    nests it."""
+    if isinstance(node, dict):
+        if "recovered_ids" in node:
+            return node["recovered_ids"]
+        node = list(node.values())
+    if isinstance(node, list):
+        for child in node:
+            found = recovered_ids(child)
+            if found:
+                return found
+    return []
+
+
+def slices(a: argparse.Namespace) -> None:
+    """Rebuild the requests the committed run submitted, from committed files:
+    the historical combined list, and its mc slices (the combined list's mc
+    decks the first job did not pass, by point)."""
+    work = Path(a.work).resolve()
+    text = (HERE / "requests" / "request-combined.json").read_text()
+    req = json.loads(text)
+    recovered = recovered_ids(json.loads((HERE / "results" / "pert.environment.json").read_text()))
+    if not recovered:
+        raise SystemExit("gen_screen.py: results/pert.environment.json lists no recovered units")
+    passed = set(recovered) - set(FIRST_JOB_TIMEOUTS)
+    (work / "request-combined.json").write_text(text)
+    for label, points in MC_SLICES.items():
+        decks = [d for d in req["decks"] if d["id"] not in passed
+                 and any(d["id"].startswith(f"mc_{point}_") for point in points)]
+        (work / f"request-{label}.json").write_text(json.dumps({**req, "decks": decks}, indent=2) + "\n")
+        print(f"{label}: {len(decks)} decks")
+
+
+def split(a: argparse.Namespace) -> None:
+    """A prepared stage's request as several, each small enough to be one job."""
+    work = Path(a.work).resolve()
+    req = json.loads((work / f"request-{a.stage}.json").read_text())
+    if a.size < 1:
+        raise SystemExit("gen_screen.py: --size must be at least 1")
+    labels = []
+    for start in range(0, len(req["decks"]), a.size):
+        label = f"{a.stage}-{len(labels) + 1}"
+        decks = req["decks"][start:start + a.size]
+        (work / f"request-{label}.json").write_text(json.dumps({**req, "decks": decks}, indent=2) + "\n")
+        labels.append(label)
+    print(",".join(labels))
 
 
 def combine(a: argparse.Namespace) -> None:
@@ -1004,50 +1148,99 @@ def summary(a: argparse.Namespace) -> None:
         mc_summary(read(res / "mc.tsv"))
 
 
+def unit_tag(unit: str) -> str:
+    """The part of a deck id after its PVT point: `d012`, `neg003`, `plain`."""
+    return unit.split("_", 5)[-1]
+
+
+def mc_point(mine: list[dict]) -> dict:
+    """One finalist x corner point of the mc table, split into its parts. A
+    row is an attempt (the collector writes none without one); a valid draw
+    is a reading. Parity and the negative control compare the graded
+    readings, not the streams: ngspice stamps each analysis with the wall
+    clock."""
+    draws = [r for r in mine if DRAW_ID.search(r["unit"])]
+    graded = [r for r in draws if is_valid(r)]
+    neg = [r for r in mine if NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")]
+    ran = [r for r in neg if is_valid(r)]
+    seeded = [r for r in ran if NEG_ID.search(r["unit"])]
+    plain = [r for r in ran if r["unit"].endswith("_plain")]
+    pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
+    if len(pair) == 2 and all(is_valid(r) for r in pair):
+        parity = "identical" if fingerprint(pair[0]) == fingerprint(pair[1]) else "DIFFERENT"
+    else:
+        parity = None
+    return {"draws": draws, "graded": graded, "invalid": [r for r in draws if not is_valid(r)],
+            "neg": neg, "ran": ran, "seeded": seeded, "plain": plain, "parity": parity,
+            "readings": len({fingerprint(r) for r in ran})}
+
+
+def mc_table(groups: dict[tuple, list[dict]]) -> None:
+    """The candidate x corner points side by side, never pooled: what each
+    one's draws read and whether its controls held."""
+    print("| candidate | corner | valid draws | PSRR @ DC over valid draws (dB) | mean ± sd (dB) | at or below 60 dB | invalid draws | parity | negative control |")
+    print("|---|---|---:|---|---|---:|---|---|---|")
+    for (cand, corner, temp, vdd), mine in groups.items():
+        p = mc_point(mine)
+        vals = [fnum(r, "psrr_dc_db") for r in p["graded"]]
+        spread = f"{min(vals):.2f}–{max(vals):.2f}" if vals else "no valid reading"
+        mean = (f"{statistics.fmean(vals):.2f} ± {statistics.stdev(vals):.2f}" if len(vals) > 1
+                else (f"{vals[0]:.2f} ± n/a" if vals else "n/a"))
+        below = f"{sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}"
+        bad = (", ".join(f"`{unit_tag(r['unit'])}` ({failure_kind(r).split(' (')[0]})" for r in p["invalid"])
+               or "none")
+        control = (f"{len(p['ran'])} of {len(p['neg'])} decks, {p['readings']} distinct "
+                   f"reading{'s' if p['readings'] != 1 else ''}")
+        if len(p["ran"]) < NEGCTRL_DRAWS + 1:
+            control += ", INCOMPLETE"
+        print(f"| `{cand}` | `{corner}`/{temp} °C/{vdd} V | {len(vals)} of {len(p['draws'])} | {spread} | {mean} | "
+              f"{below} | {bad} | {p['parity'] or 'not established'} | {control} |")
+
+
 def mc_summary(rows: list[dict]) -> None:
     """One block per candidate and PVT point: draws, completeness and controls
     are never pooled across points."""
     groups: dict[tuple, list[dict]] = {}
     for r in rows:
         groups.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), []).append(r)
+    mc_table(groups)
     for (cand, corner, temp, vdd), mine in groups.items():
-        draws = [r for r in mine if DRAW_ID.search(r["unit"])]
-        graded = [r for r in draws if is_valid(r)]
-        vals = [fnum(r, "psrr_dc_db") for r in graded]
+        p = mc_point(mine)
+        draws, graded, vals = p["draws"], p["graded"], [fnum(r, "psrr_dc_db") for r in p["graded"]]
         print(f"### `{cand}` at `{corner}`/{temp} °C/{vdd} V\n")
         if draws:
             first = draws[0]
-            print(f"- draws: N = {len(vals)} graded of {len(draws)} (invalid: {failures(draws)}), "
+            print(f"- draws: {len(draws)} attempted, {len(vals)} valid (invalid: {failures(draws)}), "
                   f"seeds {first['seed']}–{draws[-1]['seed']} (`.options rndseed={first['seed']} + i`), "
                   f"sections `{first['hbt_section']}` / `{first['mos_section']}` / `{first['res_section']}`")
+        if p["invalid"]:
+            print("- invalid draws, not readings: " + "; ".join(
+                f"`{unit_tag(r['unit'])}` {failure_kind(r)}" for r in p["invalid"]))
         if draws and not vals:
-            print("- PSRR @ DC over the draws: no valid reading")
+            print("- PSRR @ DC over the valid draws: no valid reading")
         if vals:
             q = statistics.quantiles(vals, n=100) if len(vals) > 1 else [vals[0]] * 99
             sd = f"{statistics.stdev(vals):.2f} dB" if len(vals) > 1 else "n/a"
-            print(f"- PSRR @ DC over the draws: mean {statistics.fmean(vals):.2f} dB, sd {sd}, "
-                  f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB, max {max(vals):.2f} dB, "
-                  f"5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
+            low = min(graded, key=lambda r: fnum(r, "psrr_dc_db"))
+            print(f"- PSRR @ DC over the valid draws: mean {statistics.fmean(vals):.2f} dB, sd {sd}, "
+                  f"median {statistics.median(vals):.2f} dB, min {min(vals):.2f} dB (`{unit_tag(low['unit'])}`), "
+                  f"max {max(vals):.2f} dB, 5th/95th percentiles {q[4]:.2f} / {q[94]:.2f} dB")
             print(f"- draws at or below 60 dB: {sum(v <= SPEC_LIMIT_DB for v in vals)} of {len(vals)}; "
                   f"verdicts over all draws {tally(draws)}; max |fb_op − fb_ref| "
                   f"{max((d for r in graded if math.isfinite(d := fnum(r, 'fb_delta_v'))), default=math.nan):.4f} V")
-        # Parity and the negative control compare the graded readings, not
-        # the streams: ngspice stamps each analysis with the wall clock.
-        pair = [r for suffix in ("_d000", "_d000-rep") for r in mine if r["unit"].endswith(suffix)]
-        if len(pair) == 2 and all(is_valid(r) for r in pair):
-            same = fingerprint(pair[0]) == fingerprint(pair[1])
-            print(f"- parity: draw 0 under a second unit id reads {'identically' if same else 'DIFFERENTLY'}")
-        else:
+        if p["parity"] is None:
             print("- parity: not established (draw 0 or its duplicate is missing or invalid)")
-        neg = [r for r in mine if NEG_ID.search(r["unit"]) or r["unit"].endswith("_plain")]
-        ran = [r for r in neg if is_valid(r)]
-        plain = [r for r in ran if r["unit"].endswith("_plain")]
-        line = (f"- negative control: {len(ran)} graded of {len(neg)} decks against the plain sections, "
-                f"{len({fingerprint(r) for r in ran})} distinct readings (must be 1)")
-        if len(ran) < NEGCTRL_DRAWS + 1:
-            line += f"; INCOMPLETE, {NEGCTRL_DRAWS + 1} required (invalid: {failures(neg)})"
-        if plain:
-            line += f"; deterministic value here {fnum(plain[0], 'psrr_dc_db'):.5f} dB"
+        else:
+            print(f"- parity: draw 0 under a second unit id reads {'identically' if p['parity'] == 'identical' else 'DIFFERENTLY'}")
+        line = (f"- negative control: {len(p['ran'])} graded of {len(p['neg'])} decks against the plain sections, "
+                f"{p['readings']} distinct readings (must be 1)")
+        if len(p["ran"]) < NEGCTRL_DRAWS + 1:
+            line += f"; INCOMPLETE, {NEGCTRL_DRAWS + 1} required (invalid: {failures(p['neg'])})"
+        if len(p["ran"]) == NEGCTRL_DRAWS + 1:
+            line += (f": {len(p['seeded'])} seeded and {len(p['plain'])} unseeded, "
+                     + ("all read the same" if p["readings"] == 1 else "they differ"))
+        if p["plain"]:
+            line += f"; deterministic value here {fnum(p['plain'][0], 'psrr_dc_db'):.5f} dB"
         print(line + "\n")
 
 
@@ -1105,7 +1298,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--artifacts", default=None, help="default: <work>/artifacts")
     p.add_argument("--out", default=None)
     p.add_argument("--run", default=None, help="read <artifacts>/<run>/report.json (e.g. combined) "
-                   "instead of the stage's own")
+                   "instead of the stage's own; comma-separate several labels when the list ran as "
+                   "several jobs, each a request-<label>.json under --work")
     p.add_argument("--retry", action="store_true", help="replace only the errored rows of the existing results")
     p.set_defaults(fn=collect)
 
@@ -1113,6 +1307,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--work", required=True)
     p.add_argument("--grid-results", default=str(HERE / "results" / "grid.tsv"))
     p.set_defaults(fn=combine)
+
+    p = sub.add_parser("split", help="write a prepared stage as single-job requests; prints their labels")
+    p.add_argument("stage", choices=STAGES)
+    p.add_argument("--work", required=True)
+    p.add_argument("--size", type=int, default=212, help="decks per request (212: one mc point at --n 200)")
+    p.set_defaults(fn=split)
+
+    p = sub.add_parser("slices", help="rebuild the committed run's combined request and its mc slices")
+    p.add_argument("--work", required=True)
+    p.set_defaults(fn=slices)
 
     p = sub.add_parser("summary", help="print the README tables from results/*.tsv")
     p.add_argument("--results", default=str(HERE / "results"))

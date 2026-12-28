@@ -494,6 +494,18 @@ class SharedSeamTests(unittest.TestCase):
                 self.assertNotIn(section, text)
         self.assertIn('--sanity-backend "${backend}"', text)
 
+    def test_runner_leaves_the_fallback_body_to_fixup(self):
+        """Issue #980: the manifest's body column is the unbound fallback's
+        destination. The runner writes no fallback ahead of fixup -- nothing
+        is piped through sed into it -- and hands fixup that destination as
+        --body beside the regenerated body as --body-source. (The loop itself
+        runs end to end in test_harness_runners.TrimRunnerFixupTests.)"""
+        text = RUNNER.read_text(encoding="utf-8")
+        self.assertIn('--body "${WORK}/${body}" \\', text)
+        self.assertIn('--body-source "${WORK}/body-${sid}.spice"', text)
+        self.assertNotRegex(text, r"\bsed\b")
+        self.assertNotIn('> "${WORK}/${body}"', text)
+
     def test_only_pass_rows_are_kept_keyed_by_corner_temp_vdd(self):
         with tempfile.TemporaryDirectory() as d:
             csv_path = Path(d) / "s.csv"

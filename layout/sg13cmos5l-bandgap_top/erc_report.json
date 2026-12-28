@@ -4,6 +4,7 @@
     "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds",
     "scope": "repo"
   },
+  "top": "sg13cmos5l_bandgap_top",
   "spec": "layout/sg13cmos5l-bandgap_top/erc-supply-spec.json",
   "pdk": null,
   "findings_only": false,
@@ -41,15 +42,15 @@
     },
     {
       "gate_id": "gate1",
-      "net": "e2,in_p,sns2",
+      "net": "in_p,sns2",
       "gate_area_um2": 20.0,
       "antenna_verdict": "unchecked",
       "levels": [
         {
           "layer": "GatPoly",
-          "step_area_um2": 209.515,
-          "cumulative_area_um2": 209.515,
-          "antenna_ratio": 10.47575,
+          "step_area_um2": 44.035,
+          "cumulative_area_um2": 44.035,
+          "antenna_ratio": 2.20175,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -57,9 +58,9 @@
         },
         {
           "layer": "Metal1",
-          "step_area_um2": 366.8758,
-          "cumulative_area_um2": 576.3908,
-          "antenna_ratio": 28.81954,
+          "step_area_um2": 308.56,
+          "cumulative_area_um2": 352.595,
+          "antenna_ratio": 17.62975,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -69,34 +70,6 @@
     },
     {
       "gate_id": "gate2",
-      "net": "det,vdd",
-      "gate_area_um2": 1.0,
-      "antenna_verdict": "unchecked",
-      "levels": [
-        {
-          "layer": "GatPoly",
-          "step_area_um2": 1437.547,
-          "cumulative_area_um2": 1437.547,
-          "antenna_ratio": 1437.547,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        },
-        {
-          "layer": "Metal1",
-          "step_area_um2": 104.9812,
-          "cumulative_area_um2": 1542.5282,
-          "antenna_ratio": 1542.5282,
-          "antenna_ratio_max": null,
-          "antenna_ratio_source": null,
-          "verdict": "unchecked",
-          "remedy": null
-        }
-      ]
-    },
-    {
-      "gate_id": "gate3",
       "net": "fb,out",
       "gate_area_um2": 40.0,
       "antenna_verdict": "unchecked",
@@ -124,7 +97,7 @@
       ]
     },
     {
-      "gate_id": "gate4",
+      "gate_id": "gate3",
       "net": "d1",
       "gate_area_um2": 20.0,
       "antenna_verdict": "unchecked",
@@ -152,7 +125,7 @@
       ]
     },
     {
-      "gate_id": "gate5",
+      "gate_id": "gate4",
       "net": "d2",
       "gate_area_um2": 20.0,
       "antenna_verdict": "unchecked",
@@ -180,7 +153,7 @@
       ]
     },
     {
-      "gate_id": "gate6",
+      "gate_id": "gate5",
       "net": "pn",
       "gate_area_um2": 20.0,
       "antenna_verdict": "unchecked",
@@ -200,6 +173,34 @@
           "step_area_um2": 21.247,
           "cumulative_area_um2": 56.607,
           "antenna_ratio": 2.83035,
+          "antenna_ratio_max": null,
+          "antenna_ratio_source": null,
+          "verdict": "unchecked",
+          "remedy": null
+        }
+      ]
+    },
+    {
+      "gate_id": "gate6",
+      "net": "det",
+      "gate_area_um2": 1.0,
+      "antenna_verdict": "unchecked",
+      "levels": [
+        {
+          "layer": "GatPoly",
+          "step_area_um2": 2.741,
+          "cumulative_area_um2": 2.741,
+          "antenna_ratio": 2.741,
+          "antenna_ratio_max": null,
+          "antenna_ratio_source": null,
+          "verdict": "unchecked",
+          "remedy": null
+        },
+        {
+          "layer": "Metal1",
+          "step_area_um2": 18.118,
+          "cumulative_area_um2": 20.859,
+          "antenna_ratio": 20.859,
           "antenna_ratio_max": null,
           "antenna_ratio_source": null,
           "verdict": "unchecked",
@@ -471,46 +472,134 @@
       "erc.floating_gate:[\"gate6\"]",
       "erc.missing_tie:[\"nwell_tap_vdd\"]",
       "erc.net_connectivity:[\"vdd\"]",
-      "erc.net_connectivity:[\"vss\"]"
+      "erc.net_connectivity:[\"vss\"]",
+      "erc.supply_short",
+      "erc.supply_short.substrate"
     ],
     "skipped": [],
     "inapplicable": [],
     "unknown": [],
     "nothing_checked": false,
     "nothing_checked_reasons": [],
+    "missing_tie_checked": true,
     "checked_by_assertion": [],
     "checked_by_well_assertion": [],
     "layers_in_stream_without_declaration": [
       "8/25",
-      "14/0",
-      "28/0",
-      "44/0",
-      "63/0",
-      "111/0",
-      "128/0"
+      "63/0"
     ],
-    "well_assertion_coverage": []
+    "well_assertion_coverage": [],
+    "well_selection_coverage": []
   },
   "ties_disclosure": null,
   "provenance": {
-    "klt_version": "0.8.0",
+    "klt_version": "0.10.9",
+    "klt_git_commit": "af4268097dde4c1abbd3bc862dd3fa95b6c5e952",
+    "klt_reinstall_spec": "klayout-tools==0.10.9",
     "klayout_version": "0.30.14",
     "pdk": null,
-    "deck": null,
+    "deck": {
+      "name": "sg13cmos5l",
+      "content_hash": "sha256:fabcfa5293acf50dcf62c6212dc74ad5af1a0830143e93a93615b0a19a63690d",
+      "released": true
+    },
     "input": {
       "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
       "role": "layout"
     },
     "spec": {
-      "content_hash": "sha256:7fccd5a5538236bb9b0cbb831d1b2128b902570a252c97751a888f190896e6bf"
+      "content_hash": "sha256:61a74704d6556e2b0fcc9539d1ae9fabf0ca2795f568d6fd6ee42ea525d0644b"
     },
-    "devices": [],
+    "devices": [
+      {
+        "name": "rppd",
+        "body_layer": "5/0",
+        "on": "GatPoly",
+        "body_area_um2": 1449.8,
+        "source": "deck",
+        "superseded_by": null
+      },
+      {
+        "name": "rhigh",
+        "body_layer": "5/0",
+        "on": "GatPoly",
+        "body_area_um2": 1407.86,
+        "source": "deck",
+        "superseded_by": null
+      }
+    ],
     "net_exclusions": [],
     "label_layers": [
       {
         "name": "Metal1",
         "label_layer": "8/2",
         "label_text_count": 80
+      }
+    ],
+    "substrate_bodies": [
+      {
+        "kind": "well",
+        "id": "-1700,28040,1700,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "-5620,58480,185620,61520",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
+      },
+      {
+        "kind": "well",
+        "id": "122050,28040,125450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "128050,28040,131450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "134050,28040,137450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "140050,28040,143450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "146050,28040,149450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "152050,28040,155450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "158050,28040,161450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "164050,28040,167450,31960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "215900,-1960,219300,1960",
+        "ties": []
+      },
+      {
+        "kind": "well",
+        "id": "9380,98480,75620,121520",
+        "ties": [
+          "nwell_tap_vdd"
+        ]
       }
     ]
   }

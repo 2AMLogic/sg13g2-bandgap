@@ -11,5 +11,11 @@
     "device_bulk": {
       "rhigh": "VSS"
     }
+  },
+  "options": {
+    "parameter_tolerance": 0.002,
+    "compare_parameters": {
+      "rhigh": ["R", "L", "W"]
+    }
   }
 }

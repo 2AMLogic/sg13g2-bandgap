@@ -266,11 +266,12 @@ then). Still unconverted (every experiment without `run_klt_sim.sh`):
 `startup-trip-point-pex`
 (all `run_pvt_sweep.sh` writers; `loop-gain-phase-margin` also has a
 `klt sim` trim-axis runner, `run_klt_trim_axis.sh`, but it stores no
-artifact manifest and so is equally unable to mint new records), plus three
+artifact manifest and so is equally unable to mint new records), plus two
 that use other runners and are equally unable to mint new records:
-`closed-loop-offset` (`run_offset_check.sh`),
-`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`),
-`trim-knob-jacobian` (`run_knob_jacobian.sh`).
+`closed-loop-vref-boxtc-pretrim-aidsfree` (`run_one_point.sh`).
+`trim-knob-jacobian` left this list in #975: its `run_knob_jacobian.sh`
+loop was replaced by `run_klt_sim.sh`, whose first stored record is the
+resized-amplifier re-run.
 
 The writer **fails closed**: with `$KLT_ARTIFACT_BROKER` unset, `klt`
 lacking `artifact put` (it needs klayout-tools `7e3561f` or later), or an
@@ -427,11 +428,11 @@ A record says which harness produced it: the `klt sim` path adds a
 `- **Harness**:` field naming the request and the backend. Read
 [`harness/README.md`](harness/README.md) before writing a new `klt sim`
 experiment — it carries the four-file recipe, the one-corner self-test
-(`harness/probe/run_probe.sh`, which reproduces a committed record to 3 µV
-locally and on the batch fleet via `--batch`), the `klt sim` capability
-gaps this PDK runs into and how they are worked around, and the batch-fleet
-status for SG13G2 grids (unblocked for the probe; the five-corner grids
-wait on the runner image's klt pin).
+(`harness/probe/run_probe.sh`, which is local-only and reproduces a
+committed record to 3 µV), the `klt sim` capability gaps this PDK runs
+into and how they are worked around, and the batch-fleet status for
+SG13G2 grids (its batch-fleet section, #277, and "Status of the five PEX
+re-runs", #278).
 
 ## Spec ratification: which issue tracks it
 
@@ -766,7 +767,10 @@ whichever of those trackers owns them.
   this experiment. See that README's "Evidence volume" section for why its
   `records/` carries one extra `-draws.csv` file beyond the
   `<record-id>.md`/`.csv`/`netlist-snapshots/`/`corners/` shape every other
-  experiment here uses.
+  experiment here uses. Its [`seed-parity/`](closed-loop-vref-mc/seed-parity/README.md)
+  sub-study (issue #967) mints no record: single local `.op` probes that read
+  back the per-device mismatch values one seed produces, so that another
+  platform can be compared with the committed Linux x86_64 read-outs.
 - **[`closed-loop-vref-pvt-boxtc/`](closed-loop-vref-pvt-boxtc/README.md)**
   — the **box-method TC** measurement (issue #222) the two-key review of
   the TC row demanded: the same co-simulated closed-loop topology and a

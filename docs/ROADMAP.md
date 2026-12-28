@@ -8,7 +8,7 @@ relaxed to get there, and every tool gap met on the way filed upstream. The
 README's maturity ladder continues past that to a shuttle seat and measured
 silicon.
 
-Status as of 2026-12-21, `main` @ `8a9fbda9`. This file orders the work. The
+Status as of 2026-12-26, `main` @ `9eb78905`. This file orders the work. The
 verdict of record is the committed `klt signoff` report,
 [`manifests/sg13g2-bandgap.signoff.json`](../manifests/sg13g2-bandgap.signoff.json);
 tracker #420 maps its items to issues, and
@@ -16,7 +16,7 @@ tracker #420 maps its items to issues, and
 
 ## Where it stands
 
-`klt signoff` (klayout-tools 0.8.0): **tier none, 5 of 11 T1 items met.**
+`klt signoff` (klayout-tools 0.10.9): **tier none, 5 of 11 T1 items met.**
 
 | Item | Status | Evidence, or what is missing |
 |---|---|---|
@@ -27,7 +27,7 @@ tracker #420 maps its items to issues, and
 | 5 Corner verification | unmet, `check_failed` | the `psrr-dc` row fails at 8 of 45 points on the resized amplifier |
 | 6 Monte Carlo | unmet, `undersized_sample` | 6 of 7,200 draws timed out, so the yield report is `insufficient_evidence`; the trimmed ±0.5 % line is a declared gap (#303) |
 | 7 Post-layout | unmet, `no_evidence` | PEX netlists and PEX sim records exist; no `klt pex` delta report (#413) |
-| 8 Characterization report | met | `measurements/2026-12-25-characterization-report/` |
+| 8 Characterization report | met | `measurements/2026-12-26-characterization-report/` |
 | 9 Testbenches shipped | unmet, `no_evidence` | cold-start audit is partial (`manifests/evidence/testbench-audit-2026-10-partial.md`, #412) |
 | 10 Repo hygiene | met | `manifests/evidence/hygiene.json` |
 | 11 Power delivery | unmet, `lvs_did_not_pass` | waits on item 4's LVS |
@@ -50,11 +50,16 @@ and trimmed lines have no evidence on this design, and the untrimmed yield is
 
 Landed since 2026-11-13: `klt sim` wrappers for the remaining spec-row benches
 (#414), the 120-point box-TC refresh (#402), the N=1,200 untrimmed Monte Carlo
-campaign (#635), the PSRR attribution (#631), and the folded resistors redrawn
-in the PDK's serpentine convention (#907). That last change exposed the
-curated deck's missing bend model (klayout-tools#9428): curated LVS now reads
-`mismatch` on `bandgap_startup` as well as `bandgap_core` and `bandgap_top`,
-each waived in `layout/report-regression-waivers.json`.
+campaign (#635), the PSRR attribution (#631), the folded resistors redrawn
+in the PDK's serpentine convention (#907), and the evidence pin moved to
+`klayout-tools==0.10.9` (#947, decision record 0018). #907 had exposed the
+0.8.0 deck's missing bend model (klayout-tools#9428); under the new pin the
+folded resistors extract within 0.09 % of their cards, a declared 0.2 %
+design tolerance absorbs the residual, both waiver files are empty, and
+curated LVS reads `match` on `bandgap_amp` and `bandgap_startup` and
+`mismatch` on `bandgap_core` and `bandgap_top` (the bipolar-recognition
+cause, plus on core `R2`'s pairing gap, klayout-tools#11339). No PEX bench
+has run on the re-minted extractions (#988).
 
 The SG13CMOS5L port stands as the README's Chipalooza section describes it.
 Work on it continues here (#875, #916, #322); see the open questions.
@@ -120,7 +125,9 @@ Every substantive open item is parked or held. These are the ones in motion.
   blocker is the operator decision on #436.
 - **PR #383 (closes #380)**: held as a tool probe by operator ruling
   (2026-10-27, corrected 2026-10-29) until a klayout-tools release containing
-  klayout-tools#4445 is the pinned one; CI pins 0.8.0, which predates it. The
+  klayout-tools#4445 is the pinned one; CI pinned 0.8.0, which predates it; since #947 it pins
+  `0.10.9`, which contains that merge — whether that releases the hold is
+  the operator's call. The
   ruling's other condition, worker `ngspice` ≥ 44, was reported met on the PR
   on 2026-11-14. **#381, #278, #387, #413, #412** all sit behind this PR.
 - **PR #877 (#875, SG13CMOS5L amplifier gain and compensation)**: the full PVT
@@ -155,8 +162,9 @@ Every substantive open item is parked or held. These are the ones in motion.
 2. After PR #435 lands at 0.89–0.94 % (3σ) against the ±0.5 % line: is
    decision record 0014 (one-point trim, no second knob) revisited, or does
    the design look for the remaining factor of two inside it?
-3. When does the evidence pin of decision record 0016 move off klayout-tools
-   0.8.0? PR #383 waits on a later release, and so does one option in #436.
+3. Answered 2026-12-26: decision record 0018 moves the evidence pin to
+   klayout-tools 0.10.9 (#947), the release PR #383's hold names. Open only
+   in that the hold's release is an operator decision.
 4. What is the SG13CMOS5L port driving toward in this repository? The README
    describes its stages as done, there is no signoff manifest for it, and
    design work on it is still open here (#875, #322).

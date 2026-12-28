@@ -514,6 +514,34 @@ class FixupTests(TempDirCase):
             text, '.lib "/home/u/pdk/ihp-sg13g2/libs.tech/ngspice/models/cornerMOSlv.lib" mos_tt\n'
         )
 
+    def test_quoted_model_path_rewritten_once_when_local_root_is_under_runner_root(self) -> None:
+        runner = self.tmp / "pdk"
+        local = runner / "releases" / "pinned"
+        model = self.write("pdk/releases/pinned/chip/model.osdi", "")
+        card = f'pre_osdi "{runner}/chip/model.osdi"\n'
+        want = f'pre_osdi "{model}"\n'
+        for osdi_root in (None, str(runner)):
+            self.assertEqual(fbr.repoint_body(card, str(runner), str(local), osdi_root), want)
+        # the fallback body and a deck carrying the card go through the same pass
+        body = fbr.fallback_body(self.write("source.spice", card), self.tmp / "fixed.spice",
+                                 str(runner), str(local))
+        self.assertEqual(body.read_text(), want)
+        deck = self.write("deck.cir", card)
+        report = self.write_json("report.json", {"corners": [
+            {"corner_id": "c", "artifacts": {"deck": str(deck)}}]})
+        out = fbr.fixup(report, body, str(runner), str(local), self.tmp / "decks")
+        self.assertEqual(Path(out["corners"][0]["artifacts"]["deck"]).read_text(), want)
+
+    def test_model_operand_is_rewritten_whole_when_local_root_has_whitespace(self) -> None:
+        local = "/home/u/PDK releases"
+        for card, want in (
+            ("pre_osdi /opt/pdk/a.osdi", f'pre_osdi "{local}/a.osdi"'),
+            ('pre_osdi "/opt/pdk/my models/a.osdi"', f'pre_osdi "{local}/my models/a.osdi"'),
+            ("  PRE_OSDI '/opt/pdk/a.osdi'", f"  PRE_OSDI '{local}/a.osdi'"),
+        ):
+            with self.subTest(card):
+                self.assertEqual(fbr.repoint_body(card + "\n", "/opt/pdk", local), want + "\n")
+
     def test_other_includes_untouched(self) -> None:
         deck = '.include "/somewhere/else.cir"\n.include "/opt/pdkx/foo.lib"\n'
         _, text = self.run_fixup(deck)

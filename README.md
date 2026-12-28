@@ -8,20 +8,27 @@ open-source xschem + ngspice flow.
 
 **The schematic has been captured and simulated across PVT.** The committed
 DRC reports for `bandgap_amp`, `bandgap_core`, `bandgap_startup`, and
-`bandgap_top` each show zero violations under the pinned `klt 0.8.0`
-SG13G2 deck. The top-level DRC waiver list is empty. The pinned deck
-omits the contact-enclosure and off-grid checks that flagged the earlier
-markers. Checks with a development deck confirmed that the core Metal1
-landing fix (#572) cleared all 18 enclosure markers and the startup
-resistor fold fix (#573) cleared all four off-grid markers.
+`bandgap_top` each show zero violations under the pinned `klt 0.10.9`
+SG13G2 deck (decision record 0018, #947; 0.8.0 before it). The top-level
+DRC waiver list is empty. The 0.8.0 deck omitted the contact-enclosure and
+off-grid checks that flagged the earlier markers; the 0.10.9 deck carries
+both families and reads them at 0, confirming under the pin what a
+development deck had shown: the core Metal1 landing fix (#572) cleared all
+18 enclosure markers and the startup resistor fold fix (#573) cleared all
+four off-grid markers.
 [Layout verdicts](layout/README.md#verdicts).
 
-**LVS remains open.** The curated deck reports `match`
-on `bandgap_amp`, `mismatch` on `bandgap_startup`, `bandgap_core` and
-`bandgap_top` (issue #907, 2026-12-08: the PDK-convention serpentine fold made
-the deck's missing bend model, klayout-tools#9428, visible on the folded
-resistors, so `bandgap_startup` no longer reaches `match`; each regression is
-waived in `layout/report-regression-waivers.json`). The PDK runset reports `mismatch` on `bandgap_top` and
+**LVS remains open.** The curated deck reports `match` on `bandgap_amp`
+and `bandgap_startup`, `mismatch` on `bandgap_core` and `bandgap_top`.
+Under the `klt 0.10.9` pin (record 0018, #947) the folded resistors extract
+within 0.09 % of their schematic cards and a declared 0.2 % design tolerance
+absorbs the residual, so `bandgap_top` carries only the permanent
+bipolar-recognition cause and `bandgap_core` that cause plus `R2`, which the
+comparer pairs only on exactly equal `r`/`L`
+([klayout-tools#11339](https://github.com/2AMLogic/klayout-tools/issues/11339));
+no LVS regression is waived. Before #947, the 0.8.0 deck's missing bend
+model (klayout-tools#9428) read every folded resistor short of its card
+and `bandgap_startup` did not reach `match`. The PDK runset reports `mismatch` on `bandgap_top` and
 recognizes no MOS or HBT devices (#380, #381).
 The evidence-ladder verdict of record is
 [`manifests/sg13g2-bandgap.signoff.json`](manifests/sg13g2-bandgap.signoff.json):
@@ -38,8 +45,9 @@ including pre- and post-layout (PEX) PVT sweeps and committed `klt drc` /
 `klt lvs` reports. The current open blockers are LVS — the `bandgap_top`
 PDK-runset report that T1 item 4 cites recognises no MOS or HBT at all
 (#380, #381), and the curated deck's `bandgap_core` `mismatch` is its three
-`NPN13G2` devices (plus, since #907's 2026-12-08 re-mint, the deck's bend-blind
-reading of the folded `R1`/`R2`, klayout-tools#9428), which it cannot recognise because SiGe HBT recognition
+`NPN13G2` devices (plus, since the 0.10.9 re-mint of #947, `R2` staying
+unpaired on the comparer's exact-equality pairing, klayout-tools#11339),
+which it cannot recognise because SiGe HBT recognition
 was investigated and permanently declined upstream
 ([klayout-tools#1242](https://github.com/2AMLogic/klayout-tools/pull/1242)) —
 and the core resizing and trim re-aiming needed to meet the ratified trimmed
@@ -118,7 +126,8 @@ so the honest per-row status is:
 > fails at 8 of 45 points, the untrimmed yield is `insufficient_evidence`, and
 > the box-method TC, Trim and trimmed ±0.5% rows have no evidence. Iq, Startup
 > and the nominal output reference pass. See the
-> [25 December report](measurements/2026-12-25-characterization-report/README.md).
+> [26 December report](measurements/2026-12-26-characterization-report/README.md),
+> which carries the 25 December figures on the same records.
 
 - **Temp coefficient, Supply, Iq, Startup** — target met on
   currently-committed evidence, and found technically sound (EE key) and
@@ -156,7 +165,7 @@ so the honest per-row status is:
 - **PSRR @ DC** misses the `> 60 dB` target at 8 of 45 schematic operating
   points, all at 3.63 V, worst **52.65 dB** at `bcs`/125 °C. No post-layout
   PSRR grid has run on the current extraction.
-  [Characterization report](measurements/2026-12-25-characterization-report/README.md#current-results-on-the-resized-amplifier)
+  [Characterization report](measurements/2026-12-26-characterization-report/README.md#current-results-on-the-resized-amplifier)
   · [Design issue #631](https://github.com/2AMLogic/sg13g2-bandgap/issues/631).
 - **Output reference — re-cast by decision record
   [`0011`](spec/decision-records/0011-output-reference-row-disposition.md)
@@ -230,11 +239,12 @@ pre- and post-layout (PEX);
 the three leaf cells and the assembled top all report DRC `clean`/0
 under the pinned SG13G2 deck, with zero top-level DRC waivers. The
 curated-deck LVS reports show
-`match` on `bandgap_amp` and `mismatch` on `bandgap_startup`,
-`bandgap_core` and `bandgap_top` (#907, 2026-12-08: the re-mint on the
-PDK-convention fold reads startup 7 findings / 4 error-severity, core 15 / 12,
-top 14 / 10 — the deck's bend-blind `R`/`L` on the folded resistors,
-klayout-tools#9428, waived; the paragraph below describes `bandgap_core` and
+`match` on `bandgap_amp` and `bandgap_startup`, `mismatch` on
+`bandgap_core` and `bandgap_top` (#947, 2026-12-26, under the `klt 0.10.9`
+pin with a 0.2 % design tolerance: startup `match`/0, core 15 findings /
+10 error-severity, top 14 / 4 — the bend model reads the folded resistors
+within 0.09 % of their cards and nothing is waived; the paragraph below
+describes `bandgap_core` and
 `bandgap_top` as of the pre-#907 re-mint: `bandgap_core` — its three
 unrecognised `NPN13G2` devices,
 klayout-tools#1242, permanent — and `bandgap_top`, whose re-mint
