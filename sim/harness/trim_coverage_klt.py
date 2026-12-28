@@ -49,7 +49,12 @@ from enrich_pvt_report import (  # noqa: E402
     recount_report,
     write_enriched_report,
 )
-from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row  # noqa: E402
+from seed_deck import (  # noqa: E402
+    fill_deck,
+    load_seeds,
+    seed_row,  # noqa: F401  (test_trim_coverage_klt asserts this binding)
+    seeded_body as body_text,
+)
 
 CODES = (0, 1, 2, 4, 8, 16, 32, 64, 128, 129, 255)
 VDDS = (2.97, 3.30, 3.63)
@@ -80,14 +85,6 @@ def point_id(label: str, code: int, temp: float, vdd: float) -> str:
 def expected_points() -> list[str]:
     return [point_id(label, code, temp, vdd)
             for label, vdd, temp, codes in shard_plan() for code in codes]
-
-
-def body_text(template: str, osdi: str, label: str, vdd: float, temp: int,
-              msense_w: str, seeds: dict, seed_csv: str) -> str:
-    row = seed_row(seeds, label, temp, f"{vdd:.2f}", seed_csv)
-    mapping = {"@@OSDI_DIR@@": osdi, "@@VDD@@": f"{vdd}", "@@MSENSE_W@@": msense_w}
-    mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    return fill_deck(template, mapping, "body")
 
 
 def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
