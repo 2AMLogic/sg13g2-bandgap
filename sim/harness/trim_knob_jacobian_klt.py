@@ -97,6 +97,10 @@ VREF_TARGET_V = 1.050
 #: independence was checked (typ) and where it is open.
 SEED_TEMP_C = 27
 SEED_VDD = 3.30
+#: The sanity point's `corners.params`: the base knob, as the request template
+#: spells it. Integers, where `knob_param_rows` renders the grid's rows as
+#: floats; the two spellings are not normalised.
+SANITY_PARAMS = {"trim_code": [128], "gctat": [0], "ggain": [0]}
 #: The stated whole-job wall bound of one fleet request (`batch.job_timeout_s`):
 #: seven seeded `.op` units solve in seconds each; this is well inside the
 #: fleet's 3600 s whole-job ceiling, which the serial bound would exceed on paper.
@@ -216,10 +220,13 @@ def body_text(template: str, osdi: str, label: str,
 def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
                          a: argparse.Namespace, *, label: str,
                          family: str, body_name: str, req_name: str,
-                         knobs: tuple[str, ...] | None = None) -> None:
-    """Write one fleet-shaped body + request for (label, vdd, temp, family):
-    the body against the runner image's OSDI root, ending in the per-process
-    `.lib` bridge, and the request pointing at it. The one writer behind
+                         temps: tuple[float, ...], vdds: tuple[float, ...],
+                         params: dict) -> None:
+    """Write one fleet-shaped body + request for (label, family): the body
+    against the runner image's OSDI root, ending in the per-process `.lib`
+    bridge, and the request pointing at it -- rendered once, with its final
+    axes (`temps` x `vdds`) and parameter rows (`params`), so no grid-shaped
+    request ever exists at a one-point request's name. The one writer behind
     `prepare --mode batch` and the batch-backed sanity point."""
     hbt, mos, res = bundle.CORNER_SECTIONS[label]
     models_dir = f"{a.batch_pdk_root}/{a.pdk}/libs.tech/ngspice/models"
@@ -237,39 +244,32 @@ def _write_batch_request(work: Path, req_tmpl: str, body_tmpl: str, seeds: dict,
 """
     body = work / body_name
     body.write_text(text)
-    req = json.loads(fill_deck(req_tmpl, {
-        "@@BODY@@": str(body), "@@CORNER_BUNDLE@@": "UNUSED-BATCH"}, "request"))
-    req["backend"] = "batch"
-    req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
-    req["corners"]["process"] = [hbt]
-    req["corners"]["temperature_c"] = list(TEMPS)
-    req["corners"]["supply_v"] = {"Vvdd": list(VDDS)}
-    req["corners"]["params"] = knob_param_rows(family, knobs)
-    # The caller's whole-job bound (#5544): a fleet job's units run concurrently,
-    # so the serial bound (timeout_s x 7 units + 120 s = 6420 s) would exceed the
-    # fleet's 3600 s ceiling on paper and draw a shard-the-request warning for
-    # seven seeded .op points that solve in seconds each. Stated, not raised:
-    # the harness still kills a job that actually runs past it.
-    req["batch"] = {"provision_script_path": a.provision, "job_timeout_s": JOB_TIMEOUT_S}
-    (work / req_name).write_text(fill_deck(json.dumps(req, indent=2), {}, "request") + "\n")
+    (work / req_name).write_text(_fill_request(req_tmpl, body, "UNUSED-BATCH", a, hbt=hbt,
+                                               temps=temps, vdds=vdds, params=params))
 
 
-def _fill_request(path: Path, req_tmpl: str, body: Path, models_lib: str,
-                  a: argparse.Namespace, *, hbt: str, temp: int, vdds: tuple[float, ...],
+def _fill_request(req_tmpl: str, body: Path, models_lib: str, a: argparse.Namespace, *,
+                  hbt: str, temps: tuple[float, ...], vdds: tuple[float, ...],
                   params: dict, local: bool = False) -> str:
-    """The sanity point's request: the template with its corners rewritten to
-    one unit (typ, the trim temperature, `vdds`, one `params` row). The batch
-    form carries the fleet's models/provision keys; the local form points at
-    the host's corner bundle."""
+    """One request as text: the template with its netlist and models lib
+    filled and its corners rewritten to `hbt`, `temps`, `vdds` and the
+    parameter rows `params` -- one unit per combination. The one renderer of
+    every request this module writes. The batch form carries the fleet's
+    models/provision keys; the local form points at the host's corner bundle."""
     req = json.loads(fill_deck(req_tmpl, {"@@BODY@@": str(body), "@@CORNER_BUNDLE@@": models_lib},
                                "request"))
     req["corners"]["process"] = [hbt]
-    req["corners"]["temperature_c"] = [temp]
+    req["corners"]["temperature_c"] = list(temps)
     req["corners"]["supply_v"] = {"Vvdd": list(vdds)}
     req["corners"]["params"] = params
     if not local:
         req["backend"] = "batch"
         req["models"] = {"pdk": a.pdk, "lib": "libs.tech/ngspice/models/cornerHBT.lib"}
+        # The caller's whole-job bound (#5544): a fleet job's units run concurrently,
+        # so the serial bound (timeout_s x 7 units + 120 s = 6420 s) would exceed the
+        # fleet's 3600 s ceiling on paper and draw a shard-the-request warning for
+        # seven seeded .op points that solve in seconds each. Stated, not raised:
+        # the harness still kills a job that actually runs past it.
         req["batch"] = {"provision_script_path": a.provision, "job_timeout_s": JOB_TIMEOUT_S}
     return fill_deck(json.dumps(req, indent=2), {}, "request") + "\n"
 
@@ -283,22 +283,16 @@ def prepare(a: argparse.Namespace) -> None:
     if a.mode == "sanity":
         if a.sanity_backend == "batch":
             _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label="typ",
-                                 family="main", knobs=("base",),
-                                 body_name="body-sanity-batch.spice", req_name="request.json")
-            # still ONE unit: the anchor supply only
-            (work / "request.json").write_text(_fill_request(
-                work / "request.json", req_tmpl, work / "body-sanity-batch.spice",
-                "UNUSED-BATCH", a, hbt=bundle.CORNER_SECTIONS["typ"][0], temp=TEMP_TRIM_C,
-                vdds=(SEED_VDD,),
-                params={"trim_code": [128], "gctat": [0], "ggain": [0]}))
+                                 family="main", body_name="body-sanity-batch.spice",
+                                 req_name="request.json", temps=(TEMP_TRIM_C,), vdds=(SEED_VDD,),
+                                 params=SANITY_PARAMS)
             return
         body = work / "body.spice"
         body.write_text(body_text(body_tmpl, a.osdi_dir, "typ",
                                   a.msense_w, seeds, a.seed_csv, "main"))
         (work / "request.json").write_text(_fill_request(
-            work / "request.json", req_tmpl, body, a.bundle, a, hbt="typ", temp=TEMP_TRIM_C,
-            vdds=(SEED_VDD,), params={"trim_code": [128], "gctat": [0], "ggain": [0]},
-            local=True))
+            req_tmpl, body, a.bundle, a, hbt="typ", temps=(TEMP_TRIM_C,), vdds=(SEED_VDD,),
+            params=SANITY_PARAMS, local=True))
         return
 
     rows: list[str] = []
@@ -307,7 +301,8 @@ def prepare(a: argparse.Namespace) -> None:
             sid = shard_id(label, family)
             _write_batch_request(work, req_tmpl, body_tmpl, seeds, a, label=label,
                                  family=family, body_name=f"body-{sid}.spice",
-                                 req_name=f"request-{sid}.json")
+                                 req_name=f"request-{sid}.json", temps=TEMPS, vdds=VDDS,
+                                 params=knob_param_rows(family))
             rows.append("\t".join([
                 sid, label, family, f"request-{sid}.json",
                 f"report-{sid}.json", f"artifacts-{sid}", f"body-fixed-{sid}.spice",
