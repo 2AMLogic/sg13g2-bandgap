@@ -23,6 +23,13 @@ and trim_coverage_klt use `fill_deck` for both body and request templates.
 pex_runner.sh uses it for local sanity bodies and requests. These request
 renderers check for unresolved placeholders again after applying their
 request overrides.
+
+`seeded_body` is the one body mapping behind `body_text` in offset_klt and
+trim_coverage_klt (issue #1007: two copies of the same substitutions could
+drift, and the same corner would start from different voltages): an exact
+two-decimal (label, temp, vdd) seed row, the OSDI root, the XMSENSE width and
+the supply as written to the deck. Its arguments are the benches' eight, so
+the alias keeps their call sites unchanged.
 """
 from __future__ import annotations
 
@@ -92,3 +99,15 @@ def fill_deck(text: str, mapping: dict[str, str], kind: str = "deck") -> str:
     if left:
         raise SystemExit(f"{kind} template has unfilled placeholders: {left}")
     return text
+
+
+def seeded_body(template: str, osdi: str, label: str, vdd: float, temp: int,
+                msense_w: str, seeds: dict, seed_csv: str) -> str:
+    """The seeded body for one (label, vdd, temp) point of offset_klt and
+    trim_coverage_klt. The CSV lookup is the two-decimal `f"{vdd:.2f}"` the
+    seed records key on (3.30); the deck's @@VDD@@ is the bare `f"{vdd}"`
+    (3.3) -- two spellings on purpose (issue #1007)."""
+    row = seed_row(seeds, label, temp, f"{vdd:.2f}", seed_csv)
+    mapping = {"@@OSDI_DIR@@": osdi, "@@VDD@@": f"{vdd}", "@@MSENSE_W@@": msense_w}
+    mapping.update({token: row[field] for token, field in SEED_FIELDS})
+    return fill_deck(template, mapping, "body")

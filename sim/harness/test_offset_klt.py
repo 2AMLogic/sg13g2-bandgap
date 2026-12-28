@@ -20,6 +20,7 @@ import fixup_batch_report as fbr  # noqa: E402
 import klt_sim_evidence as kse  # noqa: E402
 import submission_identity as si  # noqa: E402
 import offset_klt as ok  # noqa: E402
+import seed_deck  # noqa: E402
 
 HARNESS_DIR = Path(__file__).resolve().parent
 SIM_DIR = HARNESS_DIR.parent
@@ -127,6 +128,12 @@ class GridTests(unittest.TestCase):
     def test_missing_seed_row_refused(self):
         with self.assertRaises(SystemExit):
             ok.body_text(BODY_TMPL, "/o", "typ", 3.30, 27, "10u", {}, "s.csv")
+
+    def test_body_text_is_seed_decks(self):
+        """Issue #1007: the nodeset substitution is seed_deck's, not a copy
+        here -- the same corner must start from the same voltages in every
+        bench."""
+        self.assertIs(ok.body_text, seed_deck.seeded_body)
 
 
 class CommittedBenchTests(unittest.TestCase):
