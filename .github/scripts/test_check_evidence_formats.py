@@ -396,6 +396,19 @@ def case_stale_lvs_reference(root: Path):
     return "lvs_report.json [reference netlist]"
 
 
+def case_stale_lvs_runset_reference(root: Path):
+    # `lvs_report.runset.json` does not match `*_report.json`; it must still
+    # be freshness-checked against its own reference.
+    cell = root / "layout/synth_cell"
+    own = cell / "synth_cell.lvs_reference.spice"
+    runset_ref = cell / "synth_cell.lvs_reference.runset.spice"
+    runset_ref.write_bytes(own.read_bytes())
+    report = (cell / "lvs_report.json").read_text()
+    (cell / "lvs_report.runset.json").write_text(report.replace(own.name, runset_ref.name))
+    runset_ref.write_bytes(runset_ref.read_bytes() + b"* edited\n")
+    return "lvs_report.runset.json [reference netlist]"
+
+
 def case_lvs_reference_object_form(root: Path):
     # klt >= 0.9 emits `reference` as a {"path", "scope": "repo"} object with
     # a repo-relative path instead of a cell-relative filename string (issue
@@ -1222,6 +1235,7 @@ def case_leaf_binding_waived_is_loud_note(root: Path):
 
 CASES = [
     ("undamaged fixture passes", case_valid),
+    ("stale LVS runset report reference", case_stale_lvs_runset_reference),
     ("stored (manifest-only) record passes", case_stored_record_passes),
     ("legacy record minted on/after the DR-0015 cutoff", case_post_cutoff_legacy_record_fails),
     ("legacy record minted before the DR-0015 cutoff", case_pre_cutoff_legacy_record_passes),

@@ -176,6 +176,20 @@ class CommittedRunsetReferenceTest(unittest.TestCase):
                 self.assertEqual(committed.read_text(), "\n".join(lines) + "\n")
 
 
+    def test_cmos5l_poly_resistor_bodies_are_tied_to_vss(self):
+        # RB's body must not be a single-use local net: the bench grounds
+        # `sub!`, and the layout draws the substrate as vss.
+        root = self.ROOT / "layout" / "sg13cmos5l-bandgap_top"
+        cards = (root / "sg13cmos5l-bandgap_top.lvs_reference.runset.spice").read_text()
+        bodies = {
+            line.split()[0]: line.split()[3]
+            for line in cards.splitlines()
+            if line.startswith("R")
+        }
+        self.assertEqual(bodies["Rx2_RB"], "vss")
+        self.assertEqual(set(bodies.values()), {"vss"})
+
+
 class InternalNetScopeTest(unittest.TestCase):
     CALLS = [("i1", ["vdd"], "child_a"), ("i2", ["vdd"], "child_b")]
     SUBCKTS = {

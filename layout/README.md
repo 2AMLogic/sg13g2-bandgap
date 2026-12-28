@@ -3686,6 +3686,14 @@ Each is a layout/schematic decision with its own record to write, not a
 label; none was touched here, and `status: "mismatch"` is reported as the
 runset gave it.
 
+**Re-mint for the compensated amplifier (PR #877).** The counts and causes
+above describe the previous amplifier's reference. `lvs_report.runset.json` is
+now minted (same `klt 0.10.9`, runset and GDS) against the current reference,
+whose `sub!` poly-resistor bodies are tied to `vss`: `mismatch`, 54 findings /
+52 error-severity, devices 3 matched of 17 layout / 23 reference. The layout
+still draws the previous amplifier (#1002), and the causes have not been
+re-derived against this report.
+
 ### ERC supply spec — structural power delivery (T1 item 11, issue #225)
 
 `erc-supply-spec.json` (this directory) declares `vdd` and `vss` as

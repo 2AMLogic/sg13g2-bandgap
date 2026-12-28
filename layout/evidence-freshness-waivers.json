@@ -6,14 +6,14 @@
       "check": "reference netlist",
       "recorded_hash": "sha256:02e9e5336ae0dd26e9f9c875b07e0238d39d346ced112544f6748c969993c86c",
       "issue": "#1002",
-      "reason": "PR #877 changed the bandgap_amp schematic and regenerated the LVS reference; the drawn layout still implements the previous amplifier. This report's match applies to that previous netlist only. Redraw and re-mint tracked in #1002."
+      "reason": "PR #877 changed the bandgap_amp schematic and regenerated the LVS reference; the drawn layout still implements the previous amplifier. This report compared the previous netlist and records mismatch with 8 findings; it says nothing about the current one. Redraw and re-mint tracked in #1002."
     },
     {
       "report": "layout/sg13cmos5l-bandgap_top/lvs_report.json",
       "check": "reference netlist",
       "recorded_hash": "sha256:14fdb4b4c8aefbc782d50123094eaaeec40214ab92fc1afec2445f2c811319ca",
       "issue": "#1002",
-      "reason": "PR #877 changed the bandgap_amp schematic and regenerated the LVS reference; the drawn layout still implements the previous amplifier. This report's match applies to that previous netlist only. Redraw and re-mint tracked in #1002."
+      "reason": "PR #877 changed the bandgap_amp schematic and regenerated the LVS reference; the drawn layout still implements the previous amplifier. This report compared the previous netlist and records mismatch with 16 findings; it says nothing about the current one. Redraw and re-mint tracked in #1002."
     }
   ]
 }
