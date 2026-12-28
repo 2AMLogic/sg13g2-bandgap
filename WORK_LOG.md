@@ -13,6 +13,15 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-28
+
+- **Issue #932** (closed): CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites
+- **PR #933**: ci: retry the pinned loom-daemon download in the hygiene job
+- **Issue #1006** (closed): Write the trim-knob Jacobian fleet sanity request once
+- **PR #1008**: refactor(sim/trim-knob-jacobian): render the fleet sanity request once (#1006)
+- **Issue #268** (closed): sim: correct the box-TC trim bench's claim that the ±1-code gate bounds real trimmed dies
+- **PR #1005**: docs(sim/closed-loop-vref-boxtc-trim): the ±1-code gate is a local sensitivity check, not a population bound
+
 ### 2026-12-26
 
 - **Issue #303** (closed): design: resize the core against mismatch and re-aim the trim; ±4.5 % is declined (operator ruling 2026-10-08, T1 items 5 and 6)
@@ -593,19 +602,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 - **Issue #242** (closed): README: embed the fleet burndown chart (one line)
 - **Issue #426** (closed): Remove legacy run_pvt_sweep.sh loops in the 13 experiments that already have run_klt_sim.sh
 - **PR #428**: docs: describe run_pvt_sweep.sh as a point-definition reference, not an entry point
-
-### 2026-10-28
-
-- **PR #421**: sim: add klt sim wrapper for schematic closed-loop-psrr
-- **PR #418**: sim: add klt sim wrappers for closed-loop-iq and closed-loop-startup
-- **Issue #4** (closed): Track the gap to T1 sim-validated / bronze (klayout-tools design-evidence tiers)
-- **PR #417**: feat: add SG13G2 bandgap_top ERC evidence and cite it for T1 item 11
-- **Issue #411** (closed): T1 item 11 (power delivery): commit a klt erc supply spec and report for the SG13G2 bandgap_top instead of citing the SG13CMOS5L port's ERC
-
-### 2026-10-27
-
-- **PR #409**: ci: pin klayout-tools to PyPI 0.8.0 and regenerate signoff verdict
-- **Issue #408** (closed): Bump klayout-tools pin 7ee09483b748 → 0.8.0
-- **PR #406**: docs: classify archived-pin mm_ok netlist delta in drift check
-- **Issue #405** (closed): SG13CMOS5L committed netlists drift from schematics at the dev PDK pin
 
