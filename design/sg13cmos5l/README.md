@@ -161,8 +161,10 @@ MOS Miller capacitor and measured operating points.
 The historical PVT records retain their original DUT and model provenance.
 [SG13CMOS5L PDK pins](../../sim/pdk-sg13cmos5l.json)
 
-The `** sch_path:` / `** sym_path:` header lines embed checkout-specific
-absolute paths. `check_netlist_drift.sh` ignores `**` lines, but a byte-exact
+xschem writes checkout-specific absolute paths into the `** sch_path:` /
+`** sym_path:` header lines. In `netlist/bandgap_amp.spice` and
+`netlist/bandgap_top.spice` those lines were rewritten by hand to
+repository-relative paths after netlisting. `check_netlist_drift.sh` ignores `**` lines, but a byte-exact
 `klt netlist --check` cannot report in-sync on another checkout; that is a tool
 gap tracked upstream as 2AMLogic/klayout-tools#4214.
 

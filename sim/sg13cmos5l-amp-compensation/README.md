@@ -36,20 +36,51 @@ tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 
 ## Same-seed Vref mismatch comparison (partial)
 
-The shared Spot vCPU budget left all four 2700-unit campaigns incomplete. The
-rows below use only the draws that finished for both designs, with identical
-per-sample seeds (request seed 20261113). Corners without a paired draw are
-absent, including every 3.63 V point. The baseline is `main`'s schematic
-netlisted at the same PDK pin (`a054eb2d`). These rows do not complete the
-criterion. [Paired statistics](results/2026-12-27-mc-partial.csv),
-[job ids and completed draw counts](results/2026-12-27-mc-jobs.csv)
+Both designs use identical per-sample seeds (request seed 20261113). Rows use
+only the draws that finished for both. The baseline is `main`'s schematic
+netlisted at the same PDK pin (`a054eb2d`). The shared Spot vCPU budget still
+left all four 2700-unit campaigns incomplete: **3.630 V at 27 °C and 125 °C has
+no paired draw in either population**, and only the rows marked 300 are complete. These rows do not complete the criterion.
 
-| Population | Supply, temperature | Paired draws of 300 | Baseline σ(Vref) | Revised σ(Vref) |
-| --- | --- | ---: | ---: | ---: |
-| `mos_tt_stat` | 2.970 V, −40 °C | 131 | 15.918 mV | 16.045 mV |
-| `mos_tt_stat` | 2.970 V, 27 °C | 207 | 20.401 mV | 20.582 mV |
-| `mos_tt_mismatch` | 2.970 V, 27 °C | 262 | 51.371 mV | 27.601 mV |
-| `mos_tt_mismatch` | 2.970 V, 125 °C | 76 | 46.311 mV | 32.780 mV |
+σ is the sample standard deviation of Vref in mV. The ratio is revised σ over
+baseline σ, with a 95 % percentile bootstrap interval that resamples draws as
+pairs.
+
+| Population | Supply, temperature | Paired draws of 300 | Baseline σ | Revised σ | Ratio [95 % interval] |
+| --- | --- | ---: | ---: | ---: | --- |
+| `mos_tt_mismatch` | 2.970 V, −40 °C | 300 | 51.513 | 23.319 | 0.453 [0.416, 0.493] |
+| `mos_tt_mismatch` | 2.970 V, 27 °C | 300 | 50.663 | 26.925 | 0.531 [0.484, 0.586] |
+| `mos_tt_mismatch` | 2.970 V, 125 °C | 245 | 52.288 | 33.808 | 0.647 [0.585, 0.713] |
+| `mos_tt_mismatch` | 3.300 V, −40 °C | 17 | 40.911 | 26.829 | 0.656 [0.467, 0.921] |
+| `mos_tt_mismatch` | 3.300 V, 27 °C | 300 | 50.353 | 25.493 | 0.506 [0.466, 0.551] |
+| `mos_tt_mismatch` | 3.300 V, 125 °C | 190 | 53.266 | 31.296 | 0.588 [0.536, 0.652] |
+| `mos_tt_mismatch` | 3.630 V, −40 °C | 169 | 48.686 | 23.945 | 0.492 [0.440, 0.552] |
+| `mos_tt_stat` | 2.970 V, −40 °C | 300 | 15.723 | 15.849 | 1.008 [1.008, 1.008] |
+| `mos_tt_stat` | 2.970 V, 27 °C | 207 | 20.401 | 20.582 | 1.009 [1.008, 1.009] |
+| `mos_tt_stat` | 2.970 V, 125 °C | 169 | 26.174 | 26.428 | 1.010 [1.009, 1.010] |
+| `mos_tt_stat` | 3.300 V, −40 °C | 186 | 15.080 | 15.175 | 1.006 [1.006, 1.007] |
+| `mos_tt_stat` | 3.300 V, 27 °C | 152 | 20.154 | 20.320 | 1.008 [1.007, 1.009] |
+| `mos_tt_stat` | 3.300 V, 125 °C | 279 | 28.045 | 28.313 | 1.010 [1.009, 1.010] |
+| `mos_tt_stat` | 3.630 V, −40 °C | 59 | 15.870 | 15.957 | 1.005 [1.004, 1.006] |
+
+Over the rows present, the revised design's σ is 0.45 to 0.66 times the
+baseline's under MOS local mismatch, and every interval is below 1. Under the
+global MOS section it is 1.005 to 1.010 times: slightly larger, with no
+reduction. The comparison is between the two whole designs (mirror
+connection, tail bias, compensation and NMOS size all differ), so it does not
+show how much of the change comes from the 40 µm / 4 µm resize alone.
+
+[Paired statistics](results/2026-12-28-mc-paired.csv),
+[per-draw values](results/2026-12-28-mc-samples.csv),
+[job ids and passing unit counts](results/2026-12-28-mc-jobs.csv).
+Unfinished units are lost shards, not simulation failures. The 2026-12-27 files
+are the earlier, smaller collection of the same campaigns. To recompute from
+the four run directories:
+
+```bash
+python sim/sg13cmos5l-amp-compensation/mc_stats.py OUT_PREFIX \
+  mos_tt_stat=MC_BASE,MC_REV mos_tt_mismatch=MC_MOS_BASE,MC_MOS_REV
+```
 
 Both populations also apply `cornerPNP.lib stat` (global) and
 `cornerRES.lib res_stat` (local resistor). The PNP has no local mismatch model,
@@ -75,10 +106,13 @@ reduces its bias demand.
 
 The larger NMOS devices retain the same W/L and increase gate area sixteenfold.
 They cost 11.31° of phase margin in this comparison. Their potential mismatch
-benefit remains to be measured. The capacitor uses the HV transistor model.
+benefit is not isolated by the comparison above. The capacitor uses the HV transistor model.
 As a sensitivity check, reducing MCOMP multiplicity from 12 to 9 gave 63.73°
 at 1.051 MHz. Increasing it to 15 gave 68.91° at 633.8 kHz. These two points bracket
-±25% drawn compensation area at this corner. The statistical distribution of
+±25% drawn compensation area at this corner. The screen does not cover the
+n-well-to-substrate junction that MCOMP's well (tied to `out`, about 600 µm²
+of gate area above it) adds on `out`: the simulated netlist has no such junction,
+and extraction after the redraw (#1002) is what will include it. The statistical distribution of
 capacitance remains uncharacterized.
 
 ## Measured operating points
