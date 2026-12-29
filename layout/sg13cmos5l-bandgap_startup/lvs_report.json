@@ -211,12 +211,12 @@
     "engine_version": "0.30.14",
     "netgen_binary": null,
     "layout_sha256": "a4e95caffa2384e8268f25c23dca90c2a22ce6ca35fd49db091532137a82b5f0",
-    "reference_sha256": "7f95fdc494ecbd440ea1d2ef113dd7a43bc1ee468ee8c11af07737ea8007cda5",
+    "reference_sha256": "685ab7c014d92c72e923f51a3f84bc47d7d1caacc5a6aab56f382e95ef9d8281",
     "reference_netlist_closure": [
       {
         "path": "layout/sg13cmos5l-bandgap_startup/sg13cmos5l-bandgap_startup.lvs_reference.spice",
         "scope": "repo",
-        "sha256": "7f95fdc494ecbd440ea1d2ef113dd7a43bc1ee468ee8c11af07737ea8007cda5"
+        "sha256": "685ab7c014d92c72e923f51a3f84bc47d7d1caacc5a6aab56f382e95ef9d8281"
       }
     ],
     "extracted_netlist": null

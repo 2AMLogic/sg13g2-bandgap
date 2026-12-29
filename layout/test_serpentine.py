@@ -69,17 +69,31 @@ VARIANTS = (
 )
 
 _CARD = re.compile(r"^X(?P<name>\w+)\s+\S+\s+\S+\s+\S+\s+(?:rppd|rhigh)\s+(?P<params>.*)$")
+_NOMINAL = re.compile(r"^(?P<name>[A-Z0-9]+)_W, (?P=name)_L\s*=\s*[\d.]+,\s*(?P<l>[\d.]+)\s*$")
 _LEGS = re.compile(r"^(?P<name>[A-Z0-9]+)_LEGS\s*=\s*(?P<legs>\d+)\s*$")
 
 
-def schematic_cards(*netlists: str) -> dict[str, tuple[float, float]]:
+def generator_lengths(*generators: str) -> dict[str, float]:
+    """``name -> nominal l`` for every ``<NAME>_W, <NAME>_L`` pair in the generators."""
+    lengths = {}
+    for rel in generators:
+        for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
+            match = _NOMINAL.match(line)
+            if match:
+                lengths[match["name"]] = float(match["l"])
+    return lengths
+
+
+def schematic_cards(netlists, nominals) -> dict[str, tuple[float, float]]:
     """``name -> (w, nominal l)`` for every resistor card in the committed netlists.
 
     Two card shapes exist. A straight-bar card (``w=.. l=..``) carries the
     nominal ``l`` itself. A pre-folded card (``ps=.. w=.. l=.. b=N``, the
     ``(l, b, ps)`` restatement LVS pairs against) carries the per-leg stripe
-    ``l``, so its nominal is the PDK model's ``leff`` for that ``(w, l, b, ps)``,
-    rounded to the 0.1 um a straight-bar card states.
+    ``l``, so its nominal is the length its generator folds (``<NAME>_L``);
+    :meth:`SerpentineTest.test_prefolded_cards_are_what_the_generators_draw`
+    holds the card to that plan. Rounding the card's ``leff`` would not recover
+    it: the grid residual can exceed 0.05 um (CMOS5L ``RPU``: 1411.374).
     Parameters are read by name, so their order on the card does not matter.
     """
     cards = {}
@@ -93,11 +107,7 @@ def schematic_cards(*netlists: str) -> dict[str, tuple[float, float]]:
                 float(params[key].rstrip("u")) if key in params else default
             )
             w, l, b, ps = num("w"), num("l"), int(num("b", 0)), num("ps", 0.0)
-            # The restatement preserves the straight-bar nominal to the 0.1 um the
-            # schematic states it in (647.0004 -> 647.0); the 0.1 % tolerance below
-            # still holds the model's leff to it.
-            nominal = round(model_leff_um(w, l, b, ps), 1) if b > 0 else l
-            cards[match["name"]] = (w, nominal)
+            cards[match["name"]] = (w, nominals[match["name"]] if b > 0 else l)
     return cards
 
 
@@ -120,7 +130,7 @@ def resistors() -> list[tuple[str, str, float, float, int, float]]:
     """
     out = []
     for variant, netlists, generators in VARIANTS:
-        cards = schematic_cards(*netlists)
+        cards = schematic_cards(netlists, generator_lengths(*generators))
         legs = generator_legs(*generators)
         for name, pitch in PITCH_173[variant].items():
             out.append((variant, name, *cards[name], legs.get(name, 1), pitch))
@@ -188,6 +198,35 @@ class SerpentineTest(unittest.TestCase):
             for y in (y_lo, y_hi):
                 self.assertTrue(on_grid(y - Y0), (y, "off the manufacturing grid"))
         return plan, geom, rep
+
+    def test_prefolded_cards_are_what_the_generators_draw(self):
+        """Issue #1020: each CMOS5L card states the (l, b, ps) the runset reads
+        off the drawn, on-grid fold, with leff within tolerance of nominal."""
+        _, netlists, generators = VARIANTS[1]
+        nominals, legs = generator_lengths(*generators), generator_legs(*generators)
+        seen = set()
+        for rel in netlists:
+            for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
+                match = _CARD.match(line)
+                if not match:
+                    continue
+                name = match["name"]
+                seen.add(name)
+                with self.subTest(resistor=name):
+                    params = dict(tok.split("=", 1) for tok in match["params"].split())
+                    w, l, ps = (float(params[k].rstrip("u")) for k in ("w", "l", "ps"))
+                    b = int(params["b"])
+                    nominal, n = nominals[name], legs[name]
+                    plan = fold_plan(w, nominal, n, GAP_MIN)
+                    rep = runset_res_params(
+                        poly_res_core_geometry(X0, Y0, w, n, plan), w, n, plan
+                    )
+                    self.assertAlmostEqual(l, rep["l"], places=9)
+                    self.assertAlmostEqual(ps, rep["ps"], places=9)
+                    self.assertEqual(b, rep["b"])
+                    self.assertTrue(on_grid(l - w) and on_grid(ps))
+                    self.assertLessEqual(abs(leff_rel(w, l, b, ps, nominal)), TOL_REL)
+        self.assertEqual(seen, {"R1", "R2", "RPU"})
 
     def test_every_folded_resistor_reproduces_its_nominal(self):
         self.assertEqual([(v, n) for v, n, *_ in RESISTORS],
