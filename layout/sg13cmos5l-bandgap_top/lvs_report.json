@@ -293,12 +293,12 @@
     "engine_version": "0.30.14",
     "netgen_binary": null,
     "layout_sha256": "6a5b431c668776a382d3ed4043e0b2c39eafca3e1dbbbeb86863bf8f843ffd57",
-    "reference_sha256": "afea80bbe8028e337ee716c71f60c524a4451601b3a8fa68cf2d039c6c1e517b",
+    "reference_sha256": "bcb2ded116f75d3a8c784d09543c7562923e13ac01fc8428618074eca8fe3de1",
     "reference_netlist_closure": [
       {
         "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.spice",
         "scope": "repo",
-        "sha256": "afea80bbe8028e337ee716c71f60c524a4451601b3a8fa68cf2d039c6c1e517b"
+        "sha256": "bcb2ded116f75d3a8c784d09543c7562923e13ac01fc8428618074eca8fe3de1"
       }
     ],
     "extracted_netlist": null
@@ -469,7 +469,7 @@
     {
       "category": "device.parameter_tolerated",
       "severity": "warning",
-      "description": "matched device parameter 'r' differs by 0.08977%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
+      "description": "matched device parameter 'r' differs by 0.09685%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -480,10 +480,10 @@
       "property": {
         "name": "r",
         "layout": 1997706.711711712,
-        "reference": 1999501.7000000002
+        "reference": 1999643.3
       },
       "details": {
-        "relative_delta": 0.0008977178105366139,
+        "relative_delta": 0.0009684668702103509,
         "tolerance": 0.002
       },
       "circuit": null,
@@ -493,7 +493,7 @@
     {
       "category": "device.parameter_tolerated",
       "severity": "warning",
-      "description": "matched device parameter 'l_um' differs by 0.08978%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
+      "description": "matched device parameter 'l_um' differs by 0.09686%, within the requested options.parameter_tolerance -- the reference value was snapped to the layout value for the comparison, so this dimension of the compare was verified only to that tolerance, not exactly (see docs/cli/lvs.md, 'device.parameter_tolerated')",
       "side": "both",
       "net": null,
       "device": {
@@ -504,10 +504,10 @@
       "property": {
         "name": "l_um",
         "layout": 1410.032972972973,
-        "reference": 1411.3000000000002
+        "reference": 1411.4
       },
       "details": {
-        "relative_delta": 0.0008977729944215244,
+        "relative_delta": 0.0009685610224082517,
         "tolerance": 0.002
       },
       "circuit": null,

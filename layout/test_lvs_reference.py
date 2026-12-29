@@ -55,17 +55,18 @@ class ResistorGuardTest(unittest.TestCase):
                         self.assert_rejects(template.format(bm=bm), pdk, *expected)
 
     def test_cmos5l_serpentine_cards_use_model_effective_length(self):
-        # The committed SG13CMOS5L (l, b, ps) cards (#914) convert to the
-        # reference lines the straight-length cards always produced.
+        # The committed SG13CMOS5L (l, b, ps) cards (#914, restated on the 5 nm
+        # grid by #1020) convert at their model length to 0.1 um. R1/R2 give the
+        # straight-length cards' lines; RPU's grid residual rounds to 1411.4.
         cards = {
-            "XR1 vref e3 sub! rppd ps=0.408u w=2u l=38.028u m=1 b=15": (
+            "XR1 vref e3 sub! rppd ps=0.44u w=2u l=38u m=1 b=15": (
                 "R1 vref e3 83893.4 rppd L=647U W=2U"
             ),
-            "XR2 sns2 e2 sub! rppd ps=0.4u w=2u l=12.048u m=1 b=5": (
+            "XR2 sns2 e2 sub! rppd ps=0.4u w=2u l=12.05u m=1 b=5": (
                 "R2 sns2 e2 11064.9 rppd L=85.1U W=2U"
             ),
-            "XRPU vdd det sub! rhigh ps=0.412u w=1u l=42.657u m=1 b=31": (
-                "RPU vdd det 1999501.7 rhigh L=1411.3U W=1U"
+            "XRPU vdd det sub! rhigh ps=0.54u w=1u l=42.535u m=1 b=31": (
+                "RPU vdd det 1999643.3 rhigh L=1411.4U W=1U"
             ),
         }
         for card, expected in cards.items():
@@ -133,9 +134,9 @@ class ResistorGuardTest(unittest.TestCase):
         # pnpMPA's a/p are written in metres as its reader takes them.
         self.assertEqual(
             _convert(
-                "XR1 vref e3 sub! rppd ps=0.408u w=2u l=38.028u m=1 b=15", "sg13cmos5l-runset"
+                "XR1 vref e3 sub! rppd ps=0.44u w=2u l=38u m=1 b=15", "sg13cmos5l-runset"
             ),
-            "R1 vref e3 sub! rppd w=2u l=38.028u m=1 b=15 ps=0.408u",
+            "R1 vref e3 sub! rppd w=2u l=38u m=1 b=15 ps=0.44u",
         )
         self.assertEqual(
             _convert(

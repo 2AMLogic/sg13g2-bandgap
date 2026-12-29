@@ -6,7 +6,7 @@
 * converter cannot handle this circuit's mixed MOS/BJT/resistor
 * device set either).
 * PDK: sg13cmos5l
-RPU vdd det 1999501.7 rhigh L=1411.3U W=1U
+RPU vdd det 1999643.3 rhigh L=1411.4U W=1U
 MSENSE det sns1 vss vss nfet L=0.5U W=10U
 MKFB fb det vss vss nfet L=0.5U W=2U
 .end

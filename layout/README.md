@@ -3740,6 +3740,17 @@ amplifier: `mismatch`, 18 findings / 18 error-severity (7 `device.unmatched` +
 three `pnpMPA` (cause 1) and `R1`/`R2` on both sides (cause 2). The table and causes above are the #937-era record
 against the previous amplifier.
 
+**Re-mint on the on-grid cards (#1020).** `R1`/`R2`/`RPU` are restated as
+the fold this layout draws (`38u`/`0.44u`, `12.05u`/`0.4u`,
+`42.535u`/`0.54u`), which removes cause 2. `lvs_report.runset.json` (same
+`klt 0.10.9` and runset, GDS unchanged) is now `mismatch`, 8 findings / 8
+error-severity (3 `device.unmatched`, all `pnpMPA`, + 5 `net.unmatched`),
+devices 20 matched of 20 layout / 23 reference, nets 9/14, pins 3/3. The
+curated reference now carries `RPU` as `L=1411.4U` (the card's model length,
+1411.374 um, to 0.1 um); the two curated reports were re-minted with
+unchanged verdicts, and `RPU`'s tolerated delta on the top moves 0.090 % to
+0.097 % (tolerance 0.2 %). The paragraph below is the #1002 state.
+
 **`NB` has its own cause: `RB`'s fold.** The net findings do not all come
 from the `pnpMPA` and `R1`/`R2`. The runset reads the folded `RB` as
 `l=22.325u b=41 ps=0.44u` (leg geometry), while the reference card states the

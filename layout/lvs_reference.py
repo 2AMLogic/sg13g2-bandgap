@@ -363,9 +363,9 @@ def _convert_device_line(line: str, pdk: str) -> str:
         b = int(float(params.get("b", "0")))
         if b > 0:
             ps_um = float(params.get("ps", "0").rstrip("uU"))
-            # Cards carry the stripe to 1 nm; the references carry the
-            # model length to 0.1 um (the precision the circuit sizing is
-            # quoted at), so round there rather than leak sub-0.1 um noise.
+            # Cards carry the drawn stripe on the 5 nm grid (#1020); the
+            # references carry its model length to 0.1 um (CMOS5L RPU:
+            # 1411.374 -> 1411.4), so sub-0.1 um noise does not leak.
             l_um = round(serpentine.model_leff_um(w_um, l_um, b, ps_um), 1)
         r_ohm = _RES_OHMS[model_lower](w_um, l_um)
         r_fmt = ".1f" if pdk == "sg13cmos5l" else ".6f"
