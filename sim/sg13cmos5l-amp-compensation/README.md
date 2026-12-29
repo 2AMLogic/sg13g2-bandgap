@@ -36,11 +36,13 @@ tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 
 ## Same-seed Vref mismatch comparison (partial)
 
-Both designs use identical per-sample seeds (request seed 20261113). Rows use
-only the draws that finished for both. The baseline is `main`'s schematic
-netlisted at the same PDK pin (`a054eb2d`). The shared Spot vCPU budget still
-left all four 2700-unit campaigns incomplete: **3.630 V at 27 °C and 125 °C has
-no paired draw in either population**, and only the rows marked 300 are complete. These rows do not complete the criterion.
+Both designs use identical per-sample seeds (request seed 20261113), the same
+fixtures and PDK pin, and the same model sections. Rows use only the draws that
+finished for both. The baseline DUT (SHA-256 `a054eb2d…`) is the pre-#877
+schematic with `mm_ok=1`; the revised DUT is `bd2df78b…`. Of the 18 rows, 15
+have pairs and 7 have all 300. **3.630 V / 125 °C has no pair in either
+population, and 3.630 V / 27 °C has none under `mos_tt_stat`.** These rows do
+not complete the criterion.
 
 σ is the sample standard deviation of Vref in mV. The ratio is revised σ over
 baseline σ, with a 95 % percentile bootstrap interval that resamples draws as
@@ -50,37 +52,70 @@ pairs.
 | --- | --- | ---: | ---: | ---: | --- |
 | `mos_tt_mismatch` | 2.970 V, −40 °C | 300 | 51.513 | 23.319 | 0.453 [0.416, 0.493] |
 | `mos_tt_mismatch` | 2.970 V, 27 °C | 300 | 50.663 | 26.925 | 0.531 [0.484, 0.586] |
-| `mos_tt_mismatch` | 2.970 V, 125 °C | 245 | 52.288 | 33.808 | 0.647 [0.585, 0.713] |
-| `mos_tt_mismatch` | 3.300 V, −40 °C | 17 | 40.911 | 26.829 | 0.656 [0.467, 0.921] |
+| `mos_tt_mismatch` | 2.970 V, 125 °C | 300 | 51.731 | 33.468 | 0.647 [0.591, 0.705] |
+| `mos_tt_mismatch` | 3.300 V, −40 °C | 131 | 45.181 | 24.084 | 0.533 [0.464, 0.612] |
 | `mos_tt_mismatch` | 3.300 V, 27 °C | 300 | 50.353 | 25.493 | 0.506 [0.466, 0.551] |
-| `mos_tt_mismatch` | 3.300 V, 125 °C | 190 | 53.266 | 31.296 | 0.588 [0.536, 0.652] |
-| `mos_tt_mismatch` | 3.630 V, −40 °C | 169 | 48.686 | 23.945 | 0.492 [0.440, 0.552] |
+| `mos_tt_mismatch` | 3.300 V, 125 °C | 300 | 51.828 | 30.801 | 0.594 [0.551, 0.645] |
+| `mos_tt_mismatch` | 3.630 V, −40 °C | 300 | 48.559 | 24.201 | 0.498 [0.460, 0.541] |
+| `mos_tt_mismatch` | 3.630 V, 27 °C | 96 | 51.159 | 26.840 | 0.525 [0.454, 0.607] |
+| `mos_tt_mismatch` | 3.630 V, 125 °C | 0 | not measured | not measured | not measured |
 | `mos_tt_stat` | 2.970 V, −40 °C | 300 | 15.723 | 15.849 | 1.008 [1.008, 1.008] |
 | `mos_tt_stat` | 2.970 V, 27 °C | 207 | 20.401 | 20.582 | 1.009 [1.008, 1.009] |
-| `mos_tt_stat` | 2.970 V, 125 °C | 169 | 26.174 | 26.428 | 1.010 [1.009, 1.010] |
+| `mos_tt_stat` | 2.970 V, 125 °C | 245 | 27.299 | 27.563 | 1.010 [1.009, 1.010] |
 | `mos_tt_stat` | 3.300 V, −40 °C | 186 | 15.080 | 15.175 | 1.006 [1.006, 1.007] |
 | `mos_tt_stat` | 3.300 V, 27 °C | 152 | 20.154 | 20.320 | 1.008 [1.007, 1.009] |
 | `mos_tt_stat` | 3.300 V, 125 °C | 279 | 28.045 | 28.313 | 1.010 [1.009, 1.010] |
 | `mos_tt_stat` | 3.630 V, −40 °C | 59 | 15.870 | 15.957 | 1.005 [1.004, 1.006] |
+| `mos_tt_stat` | 3.630 V, 27 °C | 0 | not measured | not measured | not measured |
+| `mos_tt_stat` | 3.630 V, 125 °C | 0 | not measured | not measured | not measured |
 
-Over the rows present, the revised design's σ is 0.45 to 0.66 times the
+Over the rows present, the revised design's σ is 0.45 to 0.65 times the
 baseline's under MOS local mismatch, and every interval is below 1. Under the
 global MOS section it is 1.005 to 1.010 times: slightly larger, with no
 reduction. The comparison is between the two whole designs (mirror
 connection, tail bias, compensation and NMOS size all differ), so it does not
 show how much of the change comes from the 40 µm / 4 µm resize alone.
 
-[Paired statistics](results/2026-12-28-mc-paired.csv),
-[per-draw values](results/2026-12-28-mc-samples.csv),
-[job ids and passing unit counts](results/2026-12-28-mc-jobs.csv).
-Unfinished units are lost shards, not simulation failures. The 2026-12-27 files
-are the earlier, smaller collection of the same campaigns. To recompute from
-the four run directories:
+[Paired statistics](results/2026-12-29-mc-paired.csv),
+[per-draw values](results/2026-12-29-mc-samples.csv),
+[job ids and passing unit counts](results/2026-12-29-mc-jobs.csv).
+No job that reported had a failed simulation; units without a result are shards
+that were never launched or never reported, mostly refused by the fleet's shared
+vCPU and instance caps. The 2026-12-27 and 2026-12-28 files are earlier,
+smaller collections. Every draw in the 2026-12-28 per-draw file has the same
+seed and Vref values in the 2026-12-29 file.
+
+### Collecting the jobs
+
+The 2026-12-29 files merge the finished jobs of both submission days with
+`collect.py`. For each of the four campaigns (baseline and revised, `mc` and
+`mc-mos`), make a `run.py` directory holding the full request. Put each job's
+`outputs/report.json` and `inputs/request.json` from the fleet's job bucket in a
+directory named after the job id, then run:
+
+```bash
+python sim/sg13cmos5l-amp-compensation/collect.py RUN_DIR OUT_DIR JOBS/*
+```
+
+It skips jobs whose deck, DUT or model sections belong to another campaign. It
+stops if a remaining job asks for a different analysis, measurement, model or
+non-execution option, or for a point or seed that is not the campaign's, and if
+model library hashes or a repeated draw's Vref differ between jobs. `RUN_DIR`
+is only read. The collection goes to `OUT_DIR`, which must not exist, so an
+earlier collection or a klt shard map is never replaced. Non-passing attempts
+are kept in `OUT_DIR/failed-attempts.json` with their job id and diagnostics,
+including draws that a later job recovered. It also lists the points still short
+of 300 draws. Then recompute from the four collected directories:
 
 ```bash
 python sim/sg13cmos5l-amp-compensation/mc_stats.py OUT_PREFIX \
   mos_tt_stat=MC_BASE,MC_REV mos_tt_mismatch=MC_MOS_BASE,MC_MOS_REV
 ```
+
+The baseline DUT's netlist comments carry the paths of the checkout that first
+exported it. Its bytes are stored with each baseline job as
+`inputs/bandgap_top.spice` (in `run.py`'s wrapped form). Exporting `d4dab641`
+elsewhere gives the same device cards but a different SHA-256.
 
 Both populations also apply `cornerPNP.lib stat` (global) and
 `cornerRES.lib res_stat` (local resistor). The PNP has no local mismatch model,
@@ -178,11 +213,12 @@ target at equality and one floating-point value on either side.
 python sim/sg13cmos5l-amp-compensation/test_limits.py
 ```
 
-The statistics script has its own self-test on synthetic envelopes. It needs
-neither the fixtures nor the PDK.
+The statistics script and the collector have self-tests on synthetic inputs.
+They need neither the fixtures nor the PDK.
 
 ```bash
 python sim/sg13cmos5l-amp-compensation/test_mc_stats.py
+python sim/sg13cmos5l-amp-compensation/test_collect.py
 ```
 
 For the same-seed comparison, submit `mc` for the selected top export and
