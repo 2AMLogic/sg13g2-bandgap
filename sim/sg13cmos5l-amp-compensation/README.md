@@ -94,12 +94,18 @@ The 2026-12-29 files merge the finished jobs of both submission days with
 directory named after the job id, then run:
 
 ```bash
-python sim/sg13cmos5l-amp-compensation/collect.py RUN_DIR JOBS/*
+python sim/sg13cmos5l-amp-compensation/collect.py RUN_DIR OUT_DIR JOBS/*
 ```
 
-It keeps a job only if its deck, DUT and model sections match the campaign's,
-rejects a draw whose seed or Vref differs between jobs, and lists the points
-still short of 300 draws. Then recompute from the four run directories:
+It skips jobs whose deck, DUT or model sections belong to another campaign. It
+stops if a remaining job asks for a different analysis, measurement, model or
+non-execution option, or for a point or seed that is not the campaign's, and if
+model library hashes or a repeated draw's Vref differ between jobs. `RUN_DIR`
+is only read. The collection goes to `OUT_DIR`, which must not exist, so an
+earlier collection or a klt shard map is never replaced. Non-passing attempts
+are kept in `OUT_DIR/failed-attempts.json` with their job id and diagnostics,
+including draws that a later job recovered. It also lists the points still short
+of 300 draws. Then recompute from the four collected directories:
 
 ```bash
 python sim/sg13cmos5l-amp-compensation/mc_stats.py OUT_PREFIX \
@@ -207,11 +213,12 @@ target at equality and one floating-point value on either side.
 python sim/sg13cmos5l-amp-compensation/test_limits.py
 ```
 
-The statistics script has its own self-test on synthetic envelopes. It needs
-neither the fixtures nor the PDK.
+The statistics script and the collector have self-tests on synthetic inputs.
+They need neither the fixtures nor the PDK.
 
 ```bash
 python sim/sg13cmos5l-amp-compensation/test_mc_stats.py
+python sim/sg13cmos5l-amp-compensation/test_collect.py
 ```
 
 For the same-seed comparison, submit `mc` for the selected top export and
