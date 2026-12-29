@@ -11,8 +11,8 @@
     "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.pex.spice",
     "scope": "repo"
   },
-  "netlist_sha256": "ec5dc36b998bc57d2a6266cbe9fd1c149c0fea143ca29a8bd1e7491928abe17b",
-  "netlist_normalized_sha256": "45ffabbed53b813c67e8e71943cacded8ab6faaeadd5fbc33e37fde6407930c0",
+  "netlist_sha256": "fbb5484ca6c3f087f6fe235cd3d9109bbe203306a71b340e5a78b44375c38a6f",
+  "netlist_normalized_sha256": "b1d2047faaf95ffc6c8412754056eae306570d11fb7fb88dbe69212077db41f3",
   "status": "extracted",
   "device_count": 31,
   "net_count": 14,
@@ -1416,6 +1416,11 @@
         },
         {
           "text": "vss",
+          "x_um": 55.0,
+          "y_um": 113.5
+        },
+        {
+          "text": "vss",
           "x_um": 69.54,
           "y_um": 80.935
         },
@@ -1554,8 +1559,8 @@
     "--parasitics star leg resistances on net 'vdd' differ 3.82x across terminals matched by layout geometry (device model pfet, W=10.0 um, L=1.0 um, terminal B; the extractor has no schematic at this stage): $7.B 10.5736 ohm, $13.B 5.8135 ohm, $14.B 4.1636 ohm, $15.B 4.7521 ohm, $9.B 15.8964 ohm, $8.B 6.9536 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vdd'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section.",
     "--parasitics star leg resistances on net 'vdd' differ 3.82x across terminals matched by layout geometry (device model pfet, W=10.0 um, L=1.0 um, terminal D; the extractor has no schematic at this stage): $7.D 10.5736 ohm, $13.D 5.8135 ohm, $14.D 4.1636 ohm, $15.D 4.7521 ohm, $9.D 15.8964 ohm, $8.D 6.9536 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vdd'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section.",
     "--parasitics star leg resistances on net 'vdd' differ 1.62x across terminals matched by layout geometry (device model pfet, W=20.0 um, L=1.0 um, terminal B; the extractor has no schematic at this stage): $10.B 5.3402 ohm, $11.B 3.2874 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vdd'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section.",
-    "--parasitics star leg resistances on net 'vss' differ 2.90x across terminals matched by layout geometry (device model nfet, W=40.0 um, L=4.0 um, terminal S; the extractor has no schematic at this stage): $4.S 8.169 ohm, $6.S 10.3018 ohm, $5.S 23.6904 ohm, $3.S 22.8438 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vss'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section.",
-    "--parasitics star leg resistances on net 'vss' differ 2.90x across terminals matched by layout geometry (device model nfet, W=40.0 um, L=4.0 um, terminal B; the extractor has no schematic at this stage): $3.B 22.8438 ohm, $4.B 8.169 ohm, $5.B 23.6904 ohm, $6.B 10.3018 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vss'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section."
+    "--parasitics star leg resistances on net 'vss' differ 2.90x across terminals matched by layout geometry (device model nfet, W=40.0 um, L=4.0 um, terminal S; the extractor has no schematic at this stage): $4.S 8.1694 ohm, $6.S 10.3022 ohm, $5.S 23.6914 ohm, $3.S 22.8448 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vss'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section.",
+    "--parasitics star leg resistances on net 'vss' differ 2.90x across terminals matched by layout geometry (device model nfet, W=40.0 um, L=4.0 um, terminal B; the extractor has no schematic at this stage): $3.B 22.8448 ohm, $4.B 8.1694 ohm, $5.B 23.6914 ohm, $6.B 10.3022 ohm. The spread is a lumped-star modelling artifact of the per-terminal position weights, not a property of the routed current path -- cross-check with --distributed-rc --critical-net 'vss'. See docs/cli/extract.md's 'Leg-resistance spread across matched devices' section."
   ],
   "black_box_regions": [],
   "abstracted_cells": [],
@@ -1817,7 +1822,7 @@
       "options_hash": "sha256:a433e944a4ca6fd4ae89a3d0239b2c0eb35742dd4ccc3b013da947e9d8c0913d"
     },
     "input": {
-      "content_hash": "sha256:b917d74b4eb9b82d58f13ceda7b53797d86311f7b40bba95c7eff5be93c83964",
+      "content_hash": "sha256:6a5b431c668776a382d3ed4043e0b2c39eafca3e1dbbbeb86863bf8f843ffd57",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -1827,8 +1832,8 @@
     "c_count": 14,
     "cc_count": 0,
     "l_count": 0,
-    "total_resistance_ohm": 1180.4949,
-    "total_capacitance_ff": 352.323869,
+    "total_resistance_ohm": 1180.511,
+    "total_capacitance_ff": 352.329364,
     "total_coupling_capacitance_ff": 0.0,
     "total_inductance_nh": 0.0,
     "nets": [
@@ -3564,13 +3569,13 @@
         "net": "vss",
         "net_id": 15,
         "spice_name": "vss",
-        "resistance_ohm": 367.2288,
-        "capacitance_ff": 100.79388,
+        "resistance_ohm": 367.2449,
+        "capacitance_ff": 100.799375,
         "by_layer": [
           {
             "layer": "metal0",
-            "resistance_ohm": 367.2288,
-            "capacitance_ff": 100.79388
+            "resistance_ohm": 367.2449,
+            "capacitance_ff": 100.799375
           }
         ],
         "resistance_ohm_top_cell": null,
@@ -3583,103 +3588,103 @@
             "device": "$1",
             "terminal": "S",
             "leg_net": "vss__t0",
-            "resistance_ohm": 27.2895
+            "resistance_ohm": 27.2907
           },
           {
             "device": "$2",
             "terminal": "S",
             "leg_net": "vss__t1",
-            "resistance_ohm": 35.0385
+            "resistance_ohm": 35.0401
           },
           {
             "device": "$4",
             "terminal": "S",
             "leg_net": "vss__t2",
-            "resistance_ohm": 8.169
+            "resistance_ohm": 8.1694
           },
           {
             "device": "$30",
             "terminal": "B",
             "leg_net": "vss__t3",
-            "resistance_ohm": 19.2349
+            "resistance_ohm": 19.2357
           },
           {
             "device": "$6",
             "terminal": "S",
             "leg_net": "vss__t4",
-            "resistance_ohm": 10.3018
+            "resistance_ohm": 10.3022
           },
           {
             "device": "$5",
             "terminal": "S",
             "leg_net": "vss__t5",
-            "resistance_ohm": 23.6904
+            "resistance_ohm": 23.6914
           },
           {
             "device": "$3",
             "terminal": "S",
             "leg_net": "vss__t6",
-            "resistance_ohm": 22.8438
+            "resistance_ohm": 22.8448
           },
           {
             "device": "$28",
             "terminal": "W",
             "leg_net": "vss__t7",
-            "resistance_ohm": 21.1285
+            "resistance_ohm": 21.1294
           },
           {
             "device": "$29",
             "terminal": "W",
             "leg_net": "vss__t8",
-            "resistance_ohm": 36.3679
+            "resistance_ohm": 36.3695
           },
           {
             "device": "$30",
             "terminal": "W",
             "leg_net": "vss__t9",
-            "resistance_ohm": 19.2349
+            "resistance_ohm": 19.2357
           },
           {
             "device": "$31",
             "terminal": "W",
             "leg_net": "vss__t10",
-            "resistance_ohm": 16.5965
+            "resistance_ohm": 16.5972
           },
           {
             "device": "$1",
             "terminal": "B",
             "leg_net": "vss__t11",
-            "resistance_ohm": 27.2895
+            "resistance_ohm": 27.2907
           },
           {
             "device": "$2",
             "terminal": "B",
             "leg_net": "vss__t12",
-            "resistance_ohm": 35.0385
+            "resistance_ohm": 35.0401
           },
           {
             "device": "$3",
             "terminal": "B",
             "leg_net": "vss__t13",
-            "resistance_ohm": 22.8438
+            "resistance_ohm": 22.8448
           },
           {
             "device": "$4",
             "terminal": "B",
             "leg_net": "vss__t14",
-            "resistance_ohm": 8.169
+            "resistance_ohm": 8.1694
           },
           {
             "device": "$5",
             "terminal": "B",
             "leg_net": "vss__t15",
-            "resistance_ohm": 23.6904
+            "resistance_ohm": 23.6914
           },
           {
             "device": "$6",
             "terminal": "B",
             "leg_net": "vss__t16",
-            "resistance_ohm": 10.3018
+            "resistance_ohm": 10.3022
           }
         ],
         "segments": [],
@@ -3719,8 +3724,8 @@
           },
           "capacitance": {
             "status": "pass",
-            "declared_ff": 100.79388,
-            "computed_ff": 100.79388,
+            "declared_ff": 100.799375,
+            "computed_ff": 100.799375,
             "delta_ff": 0.0,
             "reason": null,
             "tolerance": {
@@ -3732,7 +3737,7 @@
             "status": "pass",
             "cause": null,
             "poly_resistance_ohm": 0.0,
-            "metal_resistance_ohm": 367.2288,
+            "metal_resistance_ohm": 367.2449,
             "poly_dead_end_ohm": null,
             "gate_terminal_count": 0,
             "non_gate_terminal_count": 17,
@@ -4309,30 +4314,30 @@
           "l_um": 4.0,
           "terminal": "S"
         },
-        "min_resistance_ohm": 8.169,
-        "max_resistance_ohm": 23.6904,
+        "min_resistance_ohm": 8.1694,
+        "max_resistance_ohm": 23.6914,
         "ratio": 2.9,
         "threshold_ratio": 1.5,
         "terminals": [
           {
             "device": "$4",
             "terminal": "S",
-            "resistance_ohm": 8.169
+            "resistance_ohm": 8.1694
           },
           {
             "device": "$6",
             "terminal": "S",
-            "resistance_ohm": 10.3018
+            "resistance_ohm": 10.3022
           },
           {
             "device": "$5",
             "terminal": "S",
-            "resistance_ohm": 23.6904
+            "resistance_ohm": 23.6914
           },
           {
             "device": "$3",
             "terminal": "S",
-            "resistance_ohm": 22.8438
+            "resistance_ohm": 22.8448
           }
         ]
       },
@@ -4345,30 +4350,30 @@
           "l_um": 4.0,
           "terminal": "B"
         },
-        "min_resistance_ohm": 8.169,
-        "max_resistance_ohm": 23.6904,
+        "min_resistance_ohm": 8.1694,
+        "max_resistance_ohm": 23.6914,
         "ratio": 2.9,
         "threshold_ratio": 1.5,
         "terminals": [
           {
             "device": "$3",
             "terminal": "B",
-            "resistance_ohm": 22.8438
+            "resistance_ohm": 22.8448
           },
           {
             "device": "$4",
             "terminal": "B",
-            "resistance_ohm": 8.169
+            "resistance_ohm": 8.1694
           },
           {
             "device": "$5",
             "terminal": "B",
-            "resistance_ohm": 23.6904
+            "resistance_ohm": 23.6914
           },
           {
             "device": "$6",
             "terminal": "B",
-            "resistance_ohm": 10.3018
+            "resistance_ohm": 10.3022
           }
         ]
       }
@@ -4403,26 +4408,26 @@
     "extract__capacitor__count": 14,
     "extract__coupling__capacitor__count": 0,
     "extract__inductor__count": 0,
-    "extract__resistance__ohm": 1180.4949,
-    "extract__capacitance__ff": 352.323869,
+    "extract__resistance__ohm": 1180.511,
+    "extract__capacitance__ff": 352.329364,
     "extract__coupling__capacitance__ff": 0.0,
     "extract__inductance__nh": 0.0
   },
   "timing": {
     "stages": {
-      "read_layout": 0.001,
-      "l2n_extract_netlist": 0.009,
-      "parasitics_compute": 0.035,
-      "device_extraction": 0.1,
+      "read_layout": 0.015,
+      "l2n_extract_netlist": 0.017,
+      "parasitics_compute": 0.088,
+      "device_extraction": 0.224,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
-      "parasitics_inject": 0.003,
-      "netlist_write": 0.001,
+      "parasitics_inject": 0.007,
+      "netlist_write": 0.003,
       "netlist_hash": 0.0,
-      "netlist_normalized_hash": 0.0
+      "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.166,
-    "unattributed_seconds": 0.016
+    "total_seconds": 0.456,
+    "unattributed_seconds": 0.101
   }
 }

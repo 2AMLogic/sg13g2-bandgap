@@ -55,7 +55,8 @@ The wells
 
 Two ``NWell`` shapes. One holds every PMOS whose body is ``vdd``; MCOMP's body
 is ``out``, so its twelve units sit in a second well, tapped to ``out``. NMOS
-bodies are the substrate, which the deck cannot tie to ``vss``.
+bodies and RB's bulk are the substrate, tied to ``vss`` by one p+ tap on the
+``vss`` trunk.
 
 ``build()`` returns ``(Builder, ports)``, a ``{net: pad_box}`` map of the
 cell's five schematic ports, for ``bandgap_top`` (issue #76).
@@ -77,6 +78,7 @@ from common_sg13cmos5l import (  # noqa: E402
     draw_hv_nmos,
     draw_hv_pmos,
     draw_rhigh,
+    draw_substrate_tap,
     draw_well_tap,
     pad_center_x,
     poly_tab,
@@ -146,6 +148,9 @@ X_IN_P_TAB, X_IN_N_TAB = 4.0, 83.0
 
 #: The vss trunk, in the gap between the two NMOS columns.
 X_VSS_TRUNK = 45.0
+#: The p+ substrate tie on that trunk, between the two NMOS rows: it joins the
+#: substrate (every NMOS body and RB's bulk) to ``vss``.
+Y_SUB_TAP = 33.5
 #: The vertical Metal1 tie joining MCOMP's four ``out`` bars.
 X_COMP_TIE = 78.5
 
@@ -257,6 +262,7 @@ def _route(
         a, z = n[left]["source_pad"], n[right]["source_pad"]
         b.box(L_METAL1, a[0], a[1], z[2], a[3])
     m1_v(X_VSS_TRUNK, Y_VSS_RAIL, _mid(n["MN1"]["source_pad"]))
+    draw_substrate_tap(b, X_VSS_TRUNK, Y_SUB_TAP, "vss")
     end_b = rb["end_b_pad"]
     m1_v((end_b[0] + end_b[2]) / 2, Y_VSS_RAIL, end_b[1])
 

@@ -345,41 +345,41 @@ Rvref_t1 vref__t1 vref 18.49955
 * device instance vref r0 *1 0,0 
 Cvref vref vsubs 9.172082e-15
 * device instance vss_t0 r0 *1 0,0 
-Rvss_t0 vss__t0 vss 27.2895086496
+Rvss_t0 vss__t0 vss 27.2907050729
 * device instance vss_t1 r0 *1 0,0 
-Rvss_t1 vss__t1 vss 35.0385426094
+Rvss_t1 vss__t1 vss 35.0400787648
 * device instance vss_t2 r0 *1 0,0 
-Rvss_t2 vss__t2 vss 8.16903630022
+Rvss_t2 vss__t2 vss 8.16939444611
 * device instance vss_t3 r0 *1 0,0 
-Rvss_t3 vss__t3 vss 19.234860833
+Rvss_t3 vss__t3 vss 19.2357041254
 * device instance vss_t4 r0 *1 0,0 
-Rvss_t4 vss__t4 vss 10.3017852819
+Rvss_t4 vss__t4 vss 10.3022369316
 * device instance vss_t5 r0 *1 0,0 
-Rvss_t5 vss__t5 vss 23.6903821664
+Rvss_t5 vss__t5 vss 23.6914207973
 * device instance vss_t6 r0 *1 0,0 
-Rvss_t6 vss__t6 vss 22.8438302671
+Rvss_t6 vss__t6 vss 22.8448317835
 * device instance vss_t7 r0 *1 0,0 
-Rvss_t7 vss__t7 vss 21.1285215313
+Rvss_t7 vss__t7 vss 21.1294478453
 * device instance vss_t8 r0 *1 0,0 
-Rvss_t8 vss__t8 vss 36.3679279729
+Rvss_t8 vss__t8 vss 36.3695224111
 * device instance vss_t9 r0 *1 0,0 
-Rvss_t9 vss__t9 vss 19.234860833
+Rvss_t9 vss__t9 vss 19.2357041254
 * device instance vss_t10 r0 *1 0,0 
-Rvss_t10 vss__t10 vss 16.5964582805
+Rvss_t10 vss__t10 vss 16.5971859003
 * device instance vss_t11 r0 *1 0,0 
-Rvss_t11 vss__t11 vss 27.2895086496
+Rvss_t11 vss__t11 vss 27.2907050729
 * device instance vss_t12 r0 *1 0,0 
-Rvss_t12 vss__t12 vss 35.0385426094
+Rvss_t12 vss__t12 vss 35.0400787648
 * device instance vss_t13 r0 *1 0,0 
-Rvss_t13 vss__t13 vss 22.8438302671
+Rvss_t13 vss__t13 vss 22.8448317835
 * device instance vss_t14 r0 *1 0,0 
-Rvss_t14 vss__t14 vss 8.16903630022
+Rvss_t14 vss__t14 vss 8.16939444611
 * device instance vss_t15 r0 *1 0,0 
-Rvss_t15 vss__t15 vss 23.6903821664
+Rvss_t15 vss__t15 vss 23.6914207973
 * device instance vss_t16 r0 *1 0,0 
-Rvss_t16 vss__t16 vss 10.3017852819
+Rvss_t16 vss__t16 vss 10.3022369316
 * device instance vss r0 *1 0,0 
-Cvss vss vsubs 1.0079388e-13
+Cvss vss vsubs 1.00799375e-13
 * device instance vsubs_dctie r0 *1 0,0 
 Rvsubs_dctie vsubs 0 1e+12
 .ENDS sg13cmos5l_bandgap_top

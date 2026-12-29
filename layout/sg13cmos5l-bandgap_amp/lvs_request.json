@@ -7,9 +7,20 @@
     "top": "sg13cmos5l_bandgap_amp"
   },
   "reference": {
-    "netlist": "sg13cmos5l-bandgap_amp.lvs_reference.spice"
+    "netlist": "sg13cmos5l-bandgap_amp.lvs_reference.spice",
+    "device_bulk": {
+      "rhigh": "vss"
+    }
   },
   "options": {
-    "combine_devices": true
+    "combine_devices": true,
+    "compare_parameters": {
+      "rhigh": [
+        "R",
+        "L",
+        "W"
+      ]
+    },
+    "parameter_tolerance": 0.002
   }
 }

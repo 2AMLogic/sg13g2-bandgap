@@ -2980,6 +2980,9 @@ the `vdd` rail; `MCOMP` as a 6 × 2 array. See `generate.py`'s own sketch.
 own `NWell` with three n+ taps wired to `out`. The other PMOS share one well
 with two taps to `vdd`.
 
+**Substrate tie.** One p+ tap on the `vss` trunk (`draw_substrate_tap()`)
+joins the substrate, which is every NMOS body and `RB`'s bulk, to `vss`.
+
 **Routing on one metal.** Horizontal runs are `Metal1`; long vertical runs in
 the field left and right of the devices are `GatPoly` risers that pass under
 every track they do not join, plus one `poly_underpass()` where `out` crosses
@@ -3203,18 +3206,16 @@ rhigh: 2, rppd: 2}` (31 devices, the twelve `MCOMP` units counted singly),
 `in_n|sns1`, `in_p|sns2`). The device counts, net counts and LVS tallies in
 the dated narratives below describe the previous amplifier.
 
-- **Curated LVS**: `mismatch`, 18 findings / 16 error-severity
-  (`device.unmatched` 11, `net.merged` 2, `net.split` 2, `topology` 1),
-  devices 16 matched of 20 (after `options.combine_devices` merges `MCOMP`'s
-  twelve units), nets 5/14. The pre-#877 report's 14 errors are all here in
-  kind; the two more are `RB`, unmatched on both sides for the same
-  2-terminal-reference vs 3-terminal-extraction reason as `R1`, `R2` and `RPU`.
-- **ERC**: `violations`, 11 `erc.missing_tie` findings: the previous 10 plus
-  `MCOMP`'s well, which is tied to `out` (top-level `fb`) where the supply
-  spec's single `ties[]` declaration names `vdd` for every well (the limit
-  the spec's own comment records, klayout-tools#2354).
-- **PEX**: `extracted`, 31 devices, 135 R/C lines (121 R, 14 C),
-  `netlist_sha256 ec5dc36b…`. No PEX bench has run on these bytes (#988).
+- **Curated LVS**: `mismatch`, 19 findings / 12 error-severity (7
+  `device.unmatched`, 2 `net.merged`, 2 `net.split`, 1 `topology`), devices 18
+  matched of 20 layout / 23 reference (after `options.combine_devices` merges
+  `MCOMP`'s twelve units), nets 8/14. `RB` and `RPU` pair, on `R`/`L`/`W`
+  within 0.2 %. What is unmatched is the three `pnpMPA` and `R1`/`R2`.
+- **ERC**: `erc_status: clean`, 0 findings. The spec grades each well
+  population against its own net: `vdd`, `MCOMP`'s well against `fb`, and the
+  `pnpMPA` wells against `vss`.
+- **PEX**: `extracted`, 31 devices, 134 R/C lines (120 R, 14 C),
+  `netlist_sha256 fbb5484c…`. No PEX bench has run on these bytes (#988).
   The CMOS5L startup PEX body template is hand-transcribed from the old
   netlist and has no generator, so a re-run must update it first (#916).
 
@@ -3448,7 +3449,8 @@ alone:
   the deck-synthesized `vsubs` placeholder that `bandgap_amp`'s and
   `bandgap_startup`'s own *standalone* leaf-level extractions still report
   (`bandgap_amp` 4 ×, `bandgap_startup` 2 ×, re-confirmed from their
-  committed extract reports; see "SG13CMOS5L: LVS" below). This is
+  committed extract reports; see "SG13CMOS5L: LVS" below; since #1002
+  `bandgap_amp` draws its own substrate tap and reads `vss`). This is
   the same composition effect the SG13G2 side's own Cause A documents for
   its resistor bulk terminals: once assembled, the whole layout's substrate
   is one physically continuous node, and some leaf's own tap — not this
@@ -3735,9 +3737,20 @@ minted (same `klt 0.10.9` and runset) on the GDS that draws the compensated
 amplifier: `mismatch`, 18 findings / 18 error-severity (7 `device.unmatched` +
 11 `net.unmatched`), devices 18 matched of 20 layout / 23 reference, nets
 5/14, pins 3/3. Every MOS, `RB` and `RPU` pair. The unmatched devices are the
-three `pnpMPA` (cause 1) and `R1`/`R2` on both sides (cause 2); the net
-findings follow from them. The table and causes above are the #937-era record
+three `pnpMPA` (cause 1) and `R1`/`R2` on both sides (cause 2). The table and causes above are the #937-era record
 against the previous amplifier.
+
+**`NB` has its own cause: `RB`'s fold.** The net findings do not all come
+from the `pnpMPA` and `R1`/`R2`. The runset reads the folded `RB` as
+`l=22.325u b=41 ps=0.44u` (leg geometry), while the reference card states the
+straight bar, `l=1000u b=0`. The native cross-reference grades that pair
+`MatchWithWarning`, which `klt` 0.10.9 counts as a matched device
+([klayout-tools#10564](https://github.com/2AMLogic/klayout-tools/issues/10564)),
+so only net `$25` / `NB` reports it. Changing only those three parameters in
+a diagnostic copy of the reference removes the `NB` finding (18 to 17
+findings, matched nets 5/14 to 6/14). This is a different quantity from the
+curated deck's effective length, `L=998.241351U`, which the curated LVS
+compares with the card's 1000u.
 
 ### ERC supply spec — structural power delivery (T1 item 11, issue #225)
 
@@ -4018,7 +4031,7 @@ two gate rectangles merge into one plain rectangle with no junction at all.
 | Cell | Report | Status | Engine |
 | --- | --- | --- | --- |
 | `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (25 findings, 23 error-severity — re-minted under the same pin on the PDK-convention fold; `R1`/`R2` extract at `L = area/W`, 642.6 / 82.3 um against the schematic's 647 / 85.1, and leave candidate pairing: `device.unmatched` 8 → 10, klayout-tools#9428; matched counts unchanged at 0/8 and 2/8). Pre-#907: `mismatch` (23 findings, 21 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.6.0` mint read 24/23 with identical matched counts) | `klayout` (`klayout.db.NetlistComparer`) |
-| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | **#1002:** `mismatch` (11 findings, 9 error-severity, `klt 0.10.9`; see "Current `bandgap_amp` result" below) | `klayout` (`klayout.db.NetlistComparer`) |
+| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | **#1002:** `match` (4 warning-severity findings, 0 error-severity, `klt 0.10.9`; see "Current `bandgap_amp` result" below) | `klayout` (`klayout.db.NetlistComparer`) |
 | `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (18 findings, 15 error-severity — re-minted under the same pin on the PDK-convention fold; `RPU` extracts at `L = area/W`, 1407.86 um against the schematic's 1411.3, and leaves candidate pairing: `device.unmatched` 3 → 4, klayout-tools#9428; matched counts unchanged at 0/3 and 0/5). Pre-#907: `mismatch` (17 findings, 14 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.3.0` mint read 17/15: one `device.unmatched` became a `device.geometry_not_compared` warning, matched counts identical) | `klayout` (`klayout.db.NetlistComparer`) |
 
 ```
@@ -4029,10 +4042,11 @@ bandgap_core     nets: layout=8   reference=8  matched=2
                  device.unmatched became 8 + 1 device.geometry_not_compared
                  warning under the 0.8.0 comparer, #561 step 2)
 
-bandgap_amp      nets: layout=11  reference=10 matched=4
-                 devices: layout=12  reference=12 matched=7
-                 device.body_unverified 1, device.geometry_not_compared 1,
-                 device.unmatched 6, net.merged 1, net.split 2
+bandgap_amp      nets: layout=10  reference=10 matched=10
+                 devices: layout=12  reference=12 matched=12
+                 device.bulk_reconciled 1,
+                 device.geometry_not_compared 1,
+                 device.parameter_tolerated 2 (all warnings)
 
 bandgap_startup  nets: layout=6   reference=5  matched=0
                  devices: layout=3   reference=3  matched=0
@@ -4040,17 +4054,17 @@ bandgap_startup  nets: layout=6   reference=5  matched=0
                  device.unmatched 3, net.unmatched 11, topology 1
 ```
 
-**Current `bandgap_amp` result (#1002).** The errors are the previous
-amplifier's seven in kind — four `nfet` `device.unmatched`, one `net.merged`
-and two `net.split`, all from the substrate body reading `vsubs` where the
-reference says `vss` (cause 4) — plus `RB` unmatched on both sides: its
-reference card has two terminals and the extracted `rhigh` three, and its
-bulk is that same untied substrate. The request sets
+**Current `bandgap_amp` result (#1002).** `match`: 12/12 devices, 10/10
+nets. The substrate tap on the `vss` trunk makes the four NMOS bodies and
+`RB`'s bulk read `vss`. The request declares that bulk for the two-terminal
+reference card (`reference.device_bulk: {"rhigh": "vss"}`), compares `rhigh`
+on `R`/`L`/`W` with `parameter_tolerance: 0.002`, and sets
 `options.combine_devices`, without which `MCOMP`'s twelve drawn units cannot
-pair with the reference's one `M=12` card (`device.unmerged_fingers`). The
-detached-body probe below, with `reference.device_bulk: {"rhigh": "vsubs"}`
-and `parameter_tolerance: 0.002` added as well, reads `match`: 12/12 devices
-and 11/11 nets (uncommitted, a diagnostic only).
+pair with the reference's one `M=12` card. The two
+`device.parameter_tolerated` warnings are `RB`'s `R` and `L` at -0.18 %. A
+scratch build with `L_RB` halved reads `mismatch` (2 `device.property`, 2
+`topology`), so the resistor's size is checked. The causes listed below for
+the previous amplifier no longer apply to this cell.
 
 Reproduce: `klt lvs lvs_request.json` from
 `layout/sg13cmos5l-bandgap_<cell>/` (the request's relative paths resolve
@@ -4296,7 +4310,8 @@ apply everywhere, and cause 4 turns out to be far more damaging than
    (nfet-only, untouched by #240) is unaffected, still one. **The
    `nfet`/substrate half of this cause is unchanged and still open**
    (`bandgap_amp` 4 × `vsubs`, `bandgap_startup` 2 × `vsubs`, both
-   standalone) — only the `pfet`/well half closed, and it closed for real:
+   standalone; #1002 has since closed the `bandgap_amp` half with a drawn
+   substrate tap, so the probe below is a pre-#1002 record for that cell) — only the `pfet`/well half closed, and it closed for real:
    the PMOS bodies now resolve to `vdd`, not merely to a diagnostic that
    stopped firing.
 

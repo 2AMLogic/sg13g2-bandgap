@@ -11,12 +11,12 @@
     "path": "layout/sg13cmos5l-bandgap_amp/sg13cmos5l-bandgap_amp.extracted.spice",
     "scope": "repo"
   },
-  "netlist_sha256": "cd9f02ac284eee5e28c202ddd14a11d47d3343a4b2002332e270a5b264ebe891",
-  "netlist_normalized_sha256": "9470c2674ccc3e3ae9da44499a6adbedd8efbb4dcae0e449759b113d1917fc1b",
+  "netlist_sha256": "f234fcfc0f30753b2e7ed25c53bc389ac9cd4c4863b8d26b17984efa056bbe2e",
+  "netlist_normalized_sha256": "4a8370f8bf294295f62ea9667a77ed328cd9973f40da8c18b11b7ea5c34c2704",
   "status": "extracted",
   "device_count": 23,
-  "net_count": 11,
-  "pin_count": 11,
+  "net_count": 10,
+  "pin_count": 10,
   "device_counts": {
     "nfet": 4,
     "pfet": 18,
@@ -67,7 +67,7 @@
         "s": "vss",
         "g": "d1",
         "d": "out",
-        "b": "vsubs"
+        "b": "vss"
       },
       "params": {
         "l_um": 4.0,
@@ -276,7 +276,7 @@
         "s": "vss",
         "g": "d2",
         "d": "pn",
-        "b": "vsubs"
+        "b": "vss"
       },
       "params": {
         "l_um": 4.0,
@@ -351,7 +351,7 @@
       "nets": {
         "a": "nb",
         "b": "vss",
-        "w": "vsubs"
+        "w": "vss"
       },
       "params": {
         "r_ohm": 1414335.247748,
@@ -372,7 +372,7 @@
         "s": "vss",
         "g": "d2",
         "d": "d1",
-        "b": "vsubs"
+        "b": "vss"
       },
       "params": {
         "l_um": 4.0,
@@ -391,7 +391,7 @@
         "s": "vss",
         "g": "d2",
         "d": "d2",
-        "b": "vsubs"
+        "b": "vss"
       },
       "params": {
         "l_um": 4.0,
@@ -853,9 +853,9 @@
     {
       "name": "vss",
       "pin": true,
-      "device_count": 5,
+      "device_count": 10,
       "structural_id": null,
-      "net_id": 1,
+      "net_id": 11,
       "pin_index": 9,
       "label_positions_um": [
         {
@@ -867,6 +867,11 @@
           "text": "vss",
           "x_um": 20.0,
           "y_um": 37.73
+        },
+        {
+          "text": "vss",
+          "x_um": 45.0,
+          "y_um": 33.5
         },
         {
           "text": "vss",
@@ -884,15 +889,6 @@
           "y_um": 37.73
         }
       ]
-    },
-    {
-      "name": "vsubs",
-      "pin": true,
-      "device_count": 5,
-      "structural_id": null,
-      "net_id": 11,
-      "pin_index": 10,
-      "label_positions_um": []
     }
   ],
   "warnings": [
@@ -977,7 +973,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:59f3b259a69e2bdb4060ae613b2a0796ee9975168a37e99a577524aa75ef3eab",
+      "content_hash": "sha256:cffd6fbd14ccafb03f32f4cb7347a0e252379e31a538e9ad5394d2db80874493",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -989,14 +985,14 @@
   "subcircuit": null,
   "metrics": {
     "extract__device__count": 23,
-    "extract__net__count": 11,
-    "extract__pin__count": 11
+    "extract__net__count": 10,
+    "extract__pin__count": 10
   },
   "timing": {
     "stages": {
-      "read_layout": 0.064,
-      "l2n_extract_netlist": 0.005,
-      "device_extraction": 0.029,
+      "read_layout": 0.002,
+      "l2n_extract_netlist": 0.011,
+      "device_extraction": 0.064,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
@@ -1004,7 +1000,7 @@
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.11,
-    "unattributed_seconds": 0.012
+    "total_seconds": 0.097,
+    "unattributed_seconds": 0.018
   }
 }
