@@ -3,10 +3,23 @@
 The compensated schematic delivers 66.481 dB DC PSRR at the original failing
 point, wcs / 2.970 V / 125 °C. Its Tian loop gain crosses unity at 791.5 kHz
 with 66.94° phase margin. These are simulated schematic measurements at one
-corner. The current export has since passed the full PVT grids (next section).
-The Vref mismatch comparison is still incomplete.
+corner. The export with SHA-256 `bd2df78b…` passed the full PVT grids (next
+section). The current export differs in its resistor cards and has not been
+simulated (see the waiver below). The Vref mismatch comparison is still
+incomplete.
 
-## Full PVT grids on the current export (2026-12-27)
+## Waiver: these results predate the current resistor cards
+
+Issue #1020 moved `R1`/`R2`/`RPU` onto the 5 nm grid (model length +0.005 %,
++0.013 %, +0.005 %). The top export is now `2f0146b4…`. Every grid row and spot
+check in `results/` measured an earlier export, and none was re-run. They are
+**waived as stale** for the current netlist, not claimed for it.
+[#1025](https://github.com/2AMLogic/sg13g2-bandgap/issues/1025) tracks the
+re-run. `check_evidence_formats.py` does not scan this experiment's CSVs, so CI
+does not enforce this waiver. The same-seed mismatch comparison is tracked
+separately in [#875](https://github.com/2AMLogic/sg13g2-bandgap/issues/875).
+
+## Full PVT grids on export `bd2df78b…` (2026-12-27)
 
 Simulated, schematic, ngspice-47 on the Spot batch fleet, PDK `f7bca326`, top
 export SHA-256 `bd2df78b…e6f453`, fixtures at `545c489c`. No point failed,
@@ -33,11 +46,6 @@ report does not confirm that ngspice applied `options.ngspice_init`.
 The committed layout does not yet implement this amplifier. The redraw is
 tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 
-
-Issue #1020 later moved `R1`/`R2`/`RPU` onto the 5 nm grid (model length
-+0.005 %, +0.013 %, +0.005 %). The results here simulated the earlier cards
-(top export `bd2df78b…`) and were not re-run. A new run of `run.py` reads the
-restated netlist, so its DUT hash differs.
 
 ## Same-seed Vref mismatch comparison (partial)
 
@@ -182,13 +190,21 @@ trees. Build `psp103.osdi` and `r3_cmc.osdi` from that pin using
 `sim/tools/build-osdi.sh`. The spot checks above were measured on the top
 export with SHA-256
 `d605da8be0eb7e1845b432d0fd4950ae46d6862247d36e8a9fe3e5f76dd83af5`.
-The export has since taken the folded R1/R2/RPU cards from `main` and now has
+The export then took the folded R1/R2/RPU cards from `main`, giving
 SHA-256 `bd2df78b32ee9c6c95957c90e28b2938ec2e2c26e826373e0266b24c6ee6f453`.
 The amplifier cards are unchanged. On 2026-12-27 two single-corner local
 probes of this export at wcs / 2.970 V / 125 C gave 66.454 dB DC PSRR and
 66.96 degrees phase margin at 790.9 kHz (per-unit timeout raised from 60 s to
 240 s on a loaded host). The other figures above have not been re-measured on
 it except as listed in the full-grid table above.
+
+`run.py` reads the current netlist by default, which is not the measured
+revision. To repeat the measurements on `bd2df78b…`, export that file and pass
+it with `--dut`:
+
+```bash
+git show ce619c417c96874fbc7fa38ab7ea8e90cb252021:design/sg13cmos5l/netlist/bandgap_top.spice > /tmp/bandgap_top.bd2df78b.spice
+```
 
 From this repository's root, set `PDK_ROOT` to the combined PDK checkout and
 `CM5_BENCH` to a clone of the downstream repository at the fixture revision.
@@ -203,6 +219,7 @@ probe=sim/sg13cmos5l-amp-compensation/run.py
 "$probe" pulse "$CM5_BENCH" /tmp/cm5-pulse-wcs --corner wcs 2.97 125
 ```
 
+Add `--dut /tmp/bandgap_top.bd2df78b.spice` to use the measured revision.
 Omit `--corner` to submit a whole bench to the Spot fleet. Run `tian`,
 `pulse`, `psrr`, `vref`, `iq` and `startup` at all 45 points and
 `tc` at all 15 process/supply pairs. Each TC unit sweeps −40 to 125 °C.
