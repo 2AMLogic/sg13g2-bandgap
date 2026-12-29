@@ -299,6 +299,7 @@ class PrepareTests(unittest.TestCase):
         sid = kj.shard_id("typ", "main")
         self.assertEqual((self.work / "body-sanity-batch.spice").read_bytes(),
                          (self.work / f"body-{sid}.spice").read_bytes())
+        sanity_text = (self.work / "request.json").read_text()
         sanity, grid = self.request("request.json"), self.request(f"request-{sid}.json")
         self.assertEqual(sanity["backend"], "batch")
         self.assertEqual(sanity["corners"], {"process": ["hbt_typ"], "temperature_c": [27],
@@ -308,6 +309,28 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(sanity["batch"], {"provision_script_path": "/prov.sh",
                                            "job_timeout_s": kj.JOB_TIMEOUT_S})
         self.assertFalse((self.work / "body.spice").exists())
+        # the bytes, which the parsed dicts above cannot see: the anchor point's
+        # base knob as the template spells it (integers), the grid's rows as
+        # `knob_param_rows` renders them (floats)
+        self.assertIn('"trim_code": [\n        128\n      ]', sanity_text)
+        self.assertIn('"trim_code": [\n        128.0,\n        120.0,\n',
+                      (self.work / f"request-{sid}.json").read_text())
+
+    def test_fleet_sanity_request_is_written_once(self):
+        """The writer serializes the anchor point's own axes in its only write:
+        no grid-shaped request ever sits at the sanity filename, and an
+        interruption leaves nothing half-done for `klt sim` to pick up."""
+        written: list[str] = []
+        write_text = Path.write_text
+
+        def spy(path: Path, data: str, *args, **kwargs):
+            written.append(path.name)
+            return write_text(path, data, *args, **kwargs)
+
+        with mock.patch.object(Path, "write_text", spy):
+            self.prepare("--mode", "sanity", "--sanity-backend", "batch", *self.BATCH)
+        self.assertEqual(written, ["body-sanity-batch.spice", "request.json"])
+        self.assertEqual(self.request("request.json")["corners"]["temperature_c"], [27])
 
     def test_batch_is_ten_shards_sweeping_temperature_and_supply_natively(self):
         self.prepare("--mode", "batch", *self.BATCH)

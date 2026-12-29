@@ -61,11 +61,11 @@ all 8 in parallel:
 
 ``X_M3`` (and everything positioned relative to it -- ``R1``, ``Q3``, the
 ``vref``/``e3`` routing) shifted right, 150 -> 180, to make room for the
-8-unit row: at ``Q2_PITCH_X=6.0`` um centre-to-centre (a unit's own
-collector-ring bbox is 5.5 um wide, so this clears the deck's
-``activ.space.1`` rule with 0.5 um margin either side), the row spans
-``Q2_X0=123.75`` to ``165.75``, versus the single ``w=8u`` device's former
-``120.6``..``140.1`` -- about 25 um wider, comfortably inside the new gap to
+8-unit row: at ``Q2_PITCH_X=6.25`` um centre-to-centre (a unit's own
+collector-ring ``pSD`` is 5.9 um wide, so adjacent rings stand 0.35 um apart
+against native ``pSD.b``'s 0.31 um, issue #1013), the row spans
+``Q2_X0=123.75`` to ``167.5``, versus the single ``w=8u`` device's former
+``120.6``..``140.1`` -- about 27 um wider, comfortably inside the new gap to
 ``X_M3``. This is electrically inert (DR-0005 shows the 8-unit-device and
 single-wide-device constructions are the same circuit to the compact
 model) -- a pure floorplan consequence of the PCell not supporting an
@@ -194,12 +194,12 @@ Q_UNIT_W, Q_L = 1.0, 2.0
 #: emitter -- see this module's own docstring. ``Q2_PITCH_X`` clears a unit
 #: device's own collector-ring bbox (5.5 um wide -- computed from
 #: ``pnpmpa_extent(1.0, 2.0)`` the same way ``common_sg13cmos5l.py`` derives
-#: it) with 0.5 um margin either side against the deck's ``activ.space.1``
-#: rule. ``Q2_X0`` is the leftmost unit's own centre x, chosen so the row's
+#: it) and keeps neighbouring collector-ring ``pSD`` (5.9 um wide) 0.35 um
+#: apart, above native ``pSD.b``'s 0.31 um (issue #1013). ``Q2_X0`` is the leftmost unit's own centre x, chosen so the row's
 #: left edge (121.0) clears ``X_VSS_AISLE`` (87) with the same margin the
 #: former single-device Q2 left it (120.6).
 Q2_N = 8
-Q2_PITCH_X = 6.0
+Q2_PITCH_X = 6.25
 Q2_X0 = 123.75
 
 #: Shared Metal1 trunk every Q2 unit's emitter escapes straight up onto
@@ -228,17 +228,16 @@ X_SNS2_UNDERPASS = (176.75, 185.25)
 Y_VREF_PORT = 40.0
 X_VREF_PORT = 220.0
 
-#: The shared mirror well's n+ tap (issue #240), placed in the well's own
-#: interior field between ``M1`` and ``M2``: x=22.5 sits ~17 um clear of
-#: either leg's own ``Activ``/``pSD`` (M1 ends at x=5.58, M2 starts at
-#: 39.42), y=59.15 keeps the 0.34 um tap island (plus its 0.1 um ``nSD``
-#: margin) below the ``fb`` gate bar (y 59.85..60.15), above the well's own
-#: bottom edge (58.48), and level with the drain-pad band it never overlaps
-#: in x -- and off every leg's ``ThickGateOx`` (each spans only +-5.27 um
-#: around its leg). ``_route()`` wires the returned pad up into the vdd rail
-#: with a Metal1 stub that crosses the ``fb`` bar -- Metal1 over GatPoly
-#: with no ``Cont`` is no connection.
-X_MIRROR_TAP = 22.5
+#: The shared mirror well's n+ taps (issue #240), one beside each leg. The
+#: well is ~190 um long and LU.a allows 20 um (measured per axis) from any p+
+#: diffusion to a tie, so one tap cannot serve three legs (issue #1013). Each
+#: sits 8 um from its leg's centre -- off that leg's ``pSD``/``ThickGateOx``
+#: (+-5.6 um) -- and y=59.15 keeps the island (plus its 0.1 um ``nSD`` margin)
+#: below the ``fb`` gate bar (y 59.85..60.15) and above the well's bottom edge
+#: (58.48). ``_route()`` wires each up into the vdd rail with a Metal1 stub
+#: that crosses the ``fb`` bar -- Metal1 over GatPoly with no ``Cont`` is no
+#: connection.
+X_MIRROR_TAPS = (X_M1 + 8.0, X_M2 + 8.0, X_M3 - 8.0)
 Y_MIRROR_TAP = 59.15
 
 
@@ -256,7 +255,7 @@ def build() -> Builder:
         L_NWELL,
         m1["nwell"][0], m1["nwell"][1], m3["nwell"][2], m3["nwell"][3],
     )
-    # The well's own n+ tap (issue #240): an ``nSD``-covered ``Activ`` island
+    # The well's own n+ taps (issue #240): ``nSD``-covered ``Activ`` islands
     # (``draw_well_tap``) inside this shared well, wired up into the vdd rail
     # by ``_route()`` below -- the deck-derived ``tap_nplus`` connection the
     # curated ``sg13cmos5l`` deck has recognised since klayout-tools#1414.
@@ -269,7 +268,7 @@ def build() -> Builder:
     # ``mismatch``, fully attributed", cause 4). With the tap drawn the well
     # is physically connected to vdd, so no well label is needed to name it
     # and none is drawn.
-    mirror_tap = draw_well_tap(b, X_MIRROR_TAP, Y_MIRROR_TAP, "vdd")
+    mirror_taps = [draw_well_tap(b, x, Y_MIRROR_TAP, "vdd") for x in X_MIRROR_TAPS]
 
     # -- series resistors, each starting at its own mirror leg's column ----
     r2 = draw_rppd(b, "R2", R2_W, R2_L, X_M2, Y_R2, end_a_net="sns2", end_b_net="e2",
@@ -286,7 +285,7 @@ def build() -> Builder:
     ]
     q3 = draw_pnpmpa(b, "Q3", Q_UNIT_W, Q_L, x_q3, Y_Q3, "e3", "vss", "vss")
 
-    ports = _route(b, m1, m2, m3, r1, r2, q1, q2_units, q3, mirror_tap)
+    ports = _route(b, m1, m2, m3, r1, r2, q1, q2_units, q3, mirror_taps)
     return b, ports
 
 
@@ -300,7 +299,7 @@ def _route(
     q1: dict,
     q2_units: list[dict],
     q3: dict,
-    mirror_tap: tuple[float, float, float, float],
+    mirror_taps: list[tuple[float, float, float, float]],
 ) -> dict[str, tuple[float, float, float, float]]:
     """Wire every schematic net. Each block names the net it wires; see the
     module docstring for why all of it is single-metal and planar.
@@ -314,10 +313,11 @@ def _route(
     vdd_pad = (m1["source_pad"][0], src[1], m3["source_pad"][2], src[3])
     b.box(L_METAL1, *vdd_pad)
 
-    # -- the shared well's tap, rising into that same vdd rail (issue #240).
-    # One Metal1 stub from the tap pad's top edge up through the fb bar
+    # -- the shared well's taps, rising into that same vdd rail (issue #240).
+    # One Metal1 stub from each tap pad's top edge up through the fb bar
     # (Metal1 over GatPoly with no Cont is no connection) onto the rail.
-    route_v(b, L_METAL1, X_MIRROR_TAP, mirror_tap[3], vdd_pad[3], width=TRUNK_W)
+    for x, tap in zip(X_MIRROR_TAPS, mirror_taps):
+        route_v(b, L_METAL1, x, tap[3], vdd_pad[3], width=TRUNK_W)
 
     # -- fb: M1/M2/M3 gates, one continuous GatPoly bar. Poly-to-poly routing
     # between recognised gates is ordinary connectivity for `klt extract`

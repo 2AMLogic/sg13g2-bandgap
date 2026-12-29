@@ -446,7 +446,7 @@
     "engine_version": "0.30.12",
     "klayout_binary": "klayout",
     "netgen_binary": null,
-    "layout_sha256": "739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+    "layout_sha256": "98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
     "reference_sha256": "27c4cd197fbe2313a0d7187f06032e1cb05cd5556045da3bd67ac15448c2ae48",
     "reference_netlist_closure": [
       {
@@ -469,7 +469,7 @@
       "released": null
     },
     "input": {
-      "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
       "role": "layout"
     },
     "klayout_module_version": "0.30.14",
@@ -484,7 +484,7 @@
       "xref_log": [
         {
           "severity": "error",
-          "message": "Net $5 is not matching any net from reference netlist"
+          "message": "Net $6 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -492,7 +492,7 @@
         },
         {
           "severity": "error",
-          "message": "Net $25 is not matching any net from reference netlist"
+          "message": "Net $27 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -500,23 +500,23 @@
         },
         {
           "severity": "error",
-          "message": "Net $24 is not matching any net from reference netlist"
-        },
-        {
-          "severity": "error",
-          "message": "Net $4 is not matching any net from reference netlist"
-        },
-        {
-          "severity": "error",
           "message": "Net $26 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
-          "message": "Net $27 is not matching any net from reference netlist"
+          "message": "Net $5 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
-          "message": "Net $15 is not matching any net from reference netlist"
+          "message": "Net $24 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $25 is not matching any net from reference netlist"
+        },
+        {
+          "severity": "error",
+          "message": "Net $7 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -1204,10 +1204,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "nets '$24' / 'PN' were paired but their connectivity differs",
+      "description": "nets '$26' / 'PN' were paired but their connectivity differs",
       "side": "both",
       "net": {
-        "layout": "$24",
+        "layout": "$26",
         "reference": "PN"
       },
       "device": null,
@@ -1261,10 +1261,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$15' has no counterpart",
+      "description": "layout net '$2' has no counterpart",
       "side": "layout",
       "net": {
-        "layout": "$15",
+        "layout": "$2",
         "reference": null
       },
       "device": null,
@@ -1280,10 +1280,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$2' has no counterpart",
+      "description": "layout net '$24' has no counterpart",
       "side": "layout",
       "net": {
-        "layout": "$2",
+        "layout": "$24",
         "reference": null
       },
       "device": null,
@@ -1318,25 +1318,6 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$26' has no counterpart",
-      "side": "layout",
-      "net": {
-        "layout": "$26",
-        "reference": null
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": {
-        "layout": "sg13cmos5l_bandgap_top",
-        "reference": "SG13CMOS5L_BANDGAP_TOP"
-      },
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "net.unmatched",
-      "severity": "error",
       "description": "layout net '$27' has no counterpart",
       "side": "layout",
       "net": {
@@ -1356,10 +1337,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$4' has no counterpart",
+      "description": "layout net '$5' has no counterpart",
       "side": "layout",
       "net": {
-        "layout": "$4",
+        "layout": "$5",
         "reference": null
       },
       "device": null,
@@ -1375,10 +1356,29 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$5' has no counterpart",
+      "description": "layout net '$6' has no counterpart",
       "side": "layout",
       "net": {
-        "layout": "$5",
+        "layout": "$6",
+        "reference": null
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "layout net '$7' has no counterpart",
+      "side": "layout",
+      "net": {
+        "layout": "$7",
         "reference": null
       },
       "device": null,

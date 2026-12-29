@@ -12,7 +12,7 @@
     "scope": "repo"
   },
   "netlist_sha256": "5e38ec988ea30e0d38d6f3b551981ffb0b0ae16aa09b457366d5a0c7e34a3971",
-  "netlist_normalized_sha256": "68d2e27f7ba1af8a858ef8261788afb59a21af4b9a6dd971851624de521b9d9f",
+  "netlist_normalized_sha256": "5fa15a81905ddba9cc3a5b23ffa92a057536d71f25a37bc1fe7932b1703e9f0c",
   "status": "extracted",
   "device_count": 17,
   "net_count": 13,
@@ -40,7 +40,7 @@
     {
       "layer": 28,
       "datatype": 0,
-      "shapes": 105
+      "shapes": 9
     },
     {
       "layer": 44,
@@ -50,7 +50,7 @@
     {
       "layer": 111,
       "datatype": 0,
-      "shapes": 105
+      "shapes": 3
     },
     {
       "layer": 128,
@@ -530,7 +530,7 @@
         {
           "text": "det",
           "x_um": 148.24,
-          "y_um": 87.75
+          "y_um": 87.735
         },
         {
           "text": "det",
@@ -544,13 +544,13 @@
       "pin": true,
       "device_count": 1,
       "structural_id": null,
-      "net_id": 4,
+      "net_id": 5,
       "pin_index": 3,
       "label_positions_um": [
         {
           "text": "e2",
           "x_um": 58.0,
-          "y_um": 43.75
+          "y_um": 43.735
         },
         {
           "text": "e2",
@@ -559,37 +559,37 @@
         },
         {
           "text": "e2",
-          "x_um": 129.75,
+          "x_um": 130.0,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 135.75,
+          "x_um": 136.25,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 141.75,
+          "x_um": 142.5,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 147.75,
+          "x_um": 148.75,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 153.75,
+          "x_um": 155.0,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 159.75,
+          "x_um": 161.25,
           "y_um": 30.0
         },
         {
           "text": "e2",
-          "x_um": 165.75,
+          "x_um": 167.5,
           "y_um": 30.0
         }
       ]
@@ -610,7 +610,7 @@
         {
           "text": "e3",
           "x_um": 217.6,
-          "y_um": 14.75
+          "y_um": 14.735
         }
       ]
     },
@@ -654,7 +654,7 @@
       "pin": true,
       "device_count": 3,
       "structural_id": null,
-      "net_id": 3,
+      "net_id": 4,
       "pin_index": 6,
       "label_positions_um": [
         {
@@ -699,7 +699,7 @@
       "pin": true,
       "device_count": 3,
       "structural_id": null,
-      "net_id": 5,
+      "net_id": 6,
       "pin_index": 7,
       "label_positions_um": [
         {
@@ -720,7 +720,7 @@
         {
           "text": "sns2",
           "x_um": 46.0,
-          "y_um": 43.75
+          "y_um": 43.735
         },
         {
           "text": "sns2",
@@ -789,13 +789,18 @@
         },
         {
           "text": "vdd",
+          "x_um": 8.0,
+          "y_um": 59.15
+        },
+        {
+          "text": "vdd",
           "x_um": 20.0,
           "y_um": 120.77
         },
         {
           "text": "vdd",
-          "x_um": 22.5,
-          "y_um": 59.15
+          "x_um": 27.5,
+          "y_um": 118.0
         },
         {
           "text": "vdd",
@@ -809,7 +814,12 @@
         },
         {
           "text": "vdd",
-          "x_um": 52.0,
+          "x_um": 53.0,
+          "y_um": 59.15
+        },
+        {
+          "text": "vdd",
+          "x_um": 55.0,
           "y_um": 119.0
         },
         {
@@ -825,7 +835,12 @@
         {
           "text": "vdd",
           "x_um": 100.5,
-          "y_um": 87.75
+          "y_um": 87.735
+        },
+        {
+          "text": "vdd",
+          "x_um": 172.0,
+          "y_um": 59.15
         },
         {
           "text": "vdd",
@@ -839,7 +854,7 @@
       "pin": true,
       "device_count": 2,
       "structural_id": null,
-      "net_id": 6,
+      "net_id": 3,
       "pin_index": 11,
       "label_positions_um": [
         {
@@ -850,7 +865,7 @@
         {
           "text": "vref",
           "x_um": 181.0,
-          "y_um": 14.75
+          "y_um": 14.735
         },
         {
           "text": "vref",
@@ -914,62 +929,57 @@
         },
         {
           "text": "vss",
-          "x_um": 127.175,
+          "x_um": 127.425,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 128.5,
+          "x_um": 128.75,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 133.175,
+          "x_um": 133.675,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 134.5,
+          "x_um": 135.0,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 139.175,
+          "x_um": 139.925,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 140.5,
+          "x_um": 141.25,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 145.175,
+          "x_um": 146.175,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 146.5,
+          "x_um": 147.5,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 151.175,
+          "x_um": 152.425,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 152.5,
+          "x_um": 153.75,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 157.175,
-          "y_um": 30.0
-        },
-        {
-          "text": "vss",
-          "x_um": 158.5,
+          "x_um": 158.675,
           "y_um": 30.0
         },
         {
@@ -979,18 +989,23 @@
         },
         {
           "text": "vss",
-          "x_um": 163.175,
+          "x_um": 160.0,
           "y_um": 30.0
         },
         {
           "text": "vss",
-          "x_um": 164.5,
+          "x_um": 164.925,
           "y_um": 30.0
         },
         {
           "text": "vss",
           "x_um": 165.25,
           "y_um": 67.5
+        },
+        {
+          "text": "vss",
+          "x_um": 166.25,
+          "y_um": 30.0
         },
         {
           "text": "vss",
@@ -1262,7 +1277,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -1279,17 +1294,17 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.115,
-      "l2n_extract_netlist": 0.057,
-      "device_extraction": 0.913,
+      "read_layout": 0.007,
+      "l2n_extract_netlist": 0.01,
+      "device_extraction": 0.207,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
-      "netlist_write": 0.001,
+      "netlist_write": 0.002,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 1.367,
-    "unattributed_seconds": 0.281
+    "total_seconds": 0.254,
+    "unattributed_seconds": 0.027
   }
 }

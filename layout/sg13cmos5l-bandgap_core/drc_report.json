@@ -260,7 +260,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79",
+      "content_hash": "sha256:24cc711251a5c72454ad862d2481d12561a83dd67425660beec52bda8b689db4",
       "role": "layout"
     },
     "klayout_version_mismatch": false

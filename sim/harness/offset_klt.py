@@ -52,7 +52,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import klt_corner_bundle as bundle  # noqa: E402
 import merge_batch_shards as mbs  # noqa: E402
 from enrich_pvt_report import _meas_map, recount_report, write_enriched_report  # noqa: E402
-from seed_deck import SEED_FIELDS, fill_deck, load_seeds, seed_row  # noqa: E402
+from seed_deck import fill_deck, load_seeds, seeded_body as body_text  # noqa: E402
 from submission_identity import require_submitted_as_bound, sha256_file  # noqa: E402
 
 #: The submission binding's file in the work dir, and its key in the report.
@@ -87,14 +87,6 @@ def point_id(label: str, tag: str, temp: float, vdd: float) -> str:
 
 def expected_points() -> list[str]:
     return [point_id(label, tag, temp, vdd) for label, temp, vdd in POINTS for _, tag in VOS]
-
-
-def body_text(template: str, osdi: str, label: str, vdd: float, temp: int,
-              msense_w: str, seeds: dict, seed_csv: str) -> str:
-    row = seed_row(seeds, label, temp, f"{vdd:.2f}", seed_csv)
-    mapping = {"@@OSDI_DIR@@": osdi, "@@VDD@@": f"{vdd}", "@@MSENSE_W@@": msense_w}
-    mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    return fill_deck(template, mapping, "body")
 
 
 def _write_request(work: Path, req_tmpl: str, body_name: str, label: str, vdd: float,

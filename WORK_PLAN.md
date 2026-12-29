@@ -3,12 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-27T22:07:28Z (snapshot; compare against live labels)_
+_Generated: 2026-12-28T06:54:11Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held)*
+_None._
 
 ## Very Important
 
@@ -26,7 +26,6 @@ _None._
 - **#412**: T1 item 9 (testbenches shipped): finish the cold-start audit #310 left open — klt sim wrappers for Iq/Startup/Trim/PSRR, then attest item 9 *(held)*
 - **#413**: T1 item 7 (post-layout verification): produce and cite a klt pex schematic-vs-extracted delta report for bandgap_top *(held)*
 - **#638**: design: restore PSRR @ DC > 60 dB on the resized-mirror bandgap_amp (p12-w2 alone reads 54.2 dB), re-verify and re-run post-layout *(held)*
-- **#879**: Route PR #877 amplifier verification to a batch submit worker
 - **#946**: sim: re-run the eight amp-bound records made stale by the NMOS mirror resize (#303) and the fresh bandgap_top PEX (#436) *(held)*
 - **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(held)*
 - **#974**: sim: re-run loop-gain-phase-margin on the resized-mirror bandgap_amp through klt sim *(held)*
@@ -49,7 +48,6 @@ Issues currently being built (`loom:building`).
 
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation)
-- **#932**: CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites
 
 ## PRs Awaiting Review
 
@@ -61,7 +59,7 @@ PRs waiting on Judge (`loom:review-requested`).
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides).
 
-- **#933**: ci: retry the pinned loom-daemon download in the hygiene job *(held)*
+- **#877**: feat(sg13cmos5l): compensate the mirror-loaded bandgap amplifier
 
 ## Proposed
 
@@ -75,15 +73,17 @@ Issues carrying `loom:curated`.
 - **#638**: design: restore PSRR @ DC > 60 dB on the resized-mirror bandgap_amp (p12-w2 alone reads 54.2 dB), re-verify and re-run post-layout *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
 - **#875**: design(sg13cmos5l): raise bandgap_amp DC gain for >60 dB PSRR @ DC (candidate a′ hits 63.88 dB / 45/45 pass, needs compensation and PR #435 reconciliation) *(curated)*
-- **#932**: CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites *(curated)*
 - **#970**: sim: loop-gain solve at wcs/125 °C/2.97 V is rejected on the 40u/4u-mirror bandgap_amp; qualify stability (blocks #638) *(curated)* *(held)*
 - **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(curated)* *(held)*
 - **#988**: Track SG13G2 PEX evidence refresh after the 0.10.9 pin bump (#947) *(curated)* *(held)*
+- **#1002**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier *(curated)* *(held)*
 
 ## Proposed (Architect / Hermit)
 
 - **#993**: Return the simulation record path directly from the shell selector *(hermit)* *(held)*
 - **#995**: Use the SG13G2 corner map to validate PEX merges *(hermit)* *(held)*
+- **#1003**: Render the schematic DUT width once in the simulation harness *(hermit)* *(held)*
+- **#1007**: Consolidate offset and trim-coverage nodeset substitution in seed_deck.py *(hermit)*
 
 ## Epics
 
@@ -93,16 +93,16 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 10 |
+| Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | Issues with open PRs | 0 |
-| In Progress (`loom:building`) | 3 |
-| Held, no other bucket | 5 |
+| In Progress (`loom:building`) | 2 |
+| Held, no other bucket | 4 |
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 1 |
 | Curated | 12 |
-| Architect / Hermit proposals | 2 |
+| Architect / Hermit proposals | 4 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->

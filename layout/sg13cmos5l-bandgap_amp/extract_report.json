@@ -12,7 +12,7 @@
     "scope": "repo"
   },
   "netlist_sha256": "03f5ac2b65cb3b04f875ed427875885d57a4a33d9bb26f40a54e85ab9b784e01",
-  "netlist_normalized_sha256": "b52beb0447343c689957f4f83206fc26732c7d4ff422624ea4b404b1c548976f",
+  "netlist_normalized_sha256": "c649bccdd2c51d89395ac523d8817335fbee030e7f45b794f59c77290a6860cd",
   "status": "extracted",
   "device_count": 9,
   "net_count": 10,
@@ -222,7 +222,7 @@
       "pin": true,
       "device_count": 4,
       "structural_id": null,
-      "net_id": 3,
+      "net_id": 4,
       "pin_index": 0,
       "label_positions_um": [
         {
@@ -322,7 +322,7 @@
       "pin": true,
       "device_count": 4,
       "structural_id": null,
-      "net_id": 4,
+      "net_id": 3,
       "pin_index": 5,
       "label_positions_um": [
         {
@@ -377,12 +377,17 @@
         },
         {
           "text": "vdd",
+          "x_um": 27.5,
+          "y_um": 38.0
+        },
+        {
+          "text": "vdd",
           "x_um": 45.0,
           "y_um": 40.77
         },
         {
           "text": "vdd",
-          "x_um": 52.0,
+          "x_um": 55.0,
           "y_um": 39.0
         },
         {
@@ -505,7 +510,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:f277d98557728bb77e2a7332fa5052488a383fb90d233ef1cffd38071c22863a",
+      "content_hash": "sha256:b9bfb410598563ae35099e13a75e8552b4579d05c34cfcee0194d65f0d93d34a",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -522,17 +527,17 @@
   },
   "timing": {
     "stages": {
-      "read_layout": 0.014,
-      "l2n_extract_netlist": 0.003,
-      "device_extraction": 0.011,
+      "read_layout": 0.001,
+      "l2n_extract_netlist": 0.008,
+      "device_extraction": 0.078,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
-      "netlist_write": 0.0,
+      "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.045,
-    "unattributed_seconds": 0.016
+    "total_seconds": 0.126,
+    "unattributed_seconds": 0.038
   }
 }

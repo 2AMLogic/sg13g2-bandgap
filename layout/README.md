@@ -2832,6 +2832,43 @@ L=647.12973U` (was `642.6U`) against `647u`, and `RPU L=1410.032973U` (was
 2–3.4 % short. The top's PDK-runset report was already a 0.10.9 mint (#937)
 and re-mints byte-identically.
 
+### Native maximal DRC on `sg13cmos5l-bandgap_top` (issue #1013)
+
+The curated `klt` deck read `clean` on a stream on which the PDK's own maximal
+runset reported 750 markers. After the generator repair it reports none.
+
+| Rule | Before | After | Repair |
+|---|---:|---:|---|
+| Act.d | 2 | 0 | well-tap `Activ` 0.34 -> 0.36 um |
+| LU.a | 6 | 0 | one tap per mirror leg in `core`; two in `amp` |
+| Rppd.b, pSD.n | 88 each | 0 | `pSD`/`EXTBlock` drawn as one rectangle enclosing body and heads |
+| Rhi.c | 159 | 0 | same, plus `nSD` |
+| Sal.b, Sal.c | 18, 312 | 0 | `SalBlock` merged across the fold gaps, 0.2 um past `GatPoly` |
+| Sal.d | 12 | 0 | resistor head is the stripe width (no 0.1 um overhang) |
+| Sal.e | 30 | 0 | head contacts 0.2 um from the body (`RES_HEAD_UM` 0.4 -> 0.43) |
+| pSD.b | 35 | 0 | `Q2_PITCH_X` 6.0 -> 6.25 um |
+
+The mask construction follows the PDK's `rppd_code.py`/`rhigh_code.py`. The
+resistor body (`GatPoly`/`PolyRes` stripes, links and fold gap) is unchanged:
+all curated `.extracted.spice` netlists are byte-identical, so `w`, `l`, `ps`,
+`b` and the schematic cards stand. The top's `.pex.spice` parasitics do move;
+existing `sim/` records are unchanged and describe the earlier extraction.
+
+Toolchain: `klt` 0.10.9 and the installed 0.10.15 development build agree (0
+findings, 271 categories, exit 4 = a native run's `coverage_unknown`);
+KLayout application 0.30.12; IHP-Open-PDK `f7bca32694fe`; runset sha256
+`e793b434ff6a…`. From the repo root:
+
+```bash
+klt drc layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.gds \
+  --engine klayout --top sg13cmos5l_bandgap_top \
+  --deck-file "$PDK_ROOT/ihp-sg13cmos5l/libs.tech/klayout/tech/drc/rule_decks/sg13cmos5l_maximal.drc" \
+  --expect-deck-hash sha256:e793b434ff6a2fc0fd44a3bbad3688ca6019aa89bdb8367632a848d1b6586bf9 \
+  --deck-var run_mode=deep --deck-var threads=1 --deck-var no_offgrid=true \
+  --deck-var fillerRules=true --deck-var latchUpRules=true --deck-var no_recommended=false \
+  --format json
+```
+
 ## Cell: `sg13cmos5l-bandgap_core`
 
 One-to-one with `design/sg13cmos5l/netlist/bandgap_core.spice` (schematic
@@ -3688,7 +3725,7 @@ runset gave it.
 
 **Re-mint for the compensated amplifier (PR #877).** The counts and causes
 above describe the previous amplifier's reference. `lvs_report.runset.json` is
-now minted (same `klt 0.10.9`, runset and GDS) against the current reference,
+now minted (same `klt 0.10.9` and runset, committed GDS) against the current reference,
 whose `sub!` poly-resistor bodies are tied to `vss`: `mismatch`, 54 findings /
 52 error-severity, devices 3 matched of 17 layout / 23 reference. The layout
 still draws the previous amplifier (#1002), and the causes have not been

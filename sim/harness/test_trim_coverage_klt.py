@@ -117,6 +117,12 @@ class GridTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             tc.seed_row({}, "typ", 27, "3.30", "s.csv")
 
+    def test_body_text_is_seed_decks(self):
+        """Issue #1007: the nodeset substitution is seed_deck's, not a copy
+        here (as load_seeds is trim_mc_klt's, issue #463) -- the same corner
+        must start from the same voltages in every bench."""
+        self.assertIs(tc.body_text, seed_deck.seeded_body)
+
 
 class PrepareTests(unittest.TestCase):
     """Issue #813: `prepare` writes the fleet-backed sanity point itself
