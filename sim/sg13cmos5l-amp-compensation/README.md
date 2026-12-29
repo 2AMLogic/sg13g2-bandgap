@@ -34,6 +34,11 @@ The committed layout does not yet implement this amplifier. The redraw is
 tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 
 
+Issue #1020 later moved `R1`/`R2`/`RPU` onto the 5 nm grid (model length
++0.005 %, +0.013 %, +0.005 %). The results here simulated the earlier cards
+(top export `bd2df78b…`) and were not re-run. A new run of `run.py` reads the
+restated netlist, so its DUT hash differs.
+
 ## Same-seed Vref mismatch comparison (partial)
 
 Both designs use identical per-sample seeds (request seed 20261113), the same
