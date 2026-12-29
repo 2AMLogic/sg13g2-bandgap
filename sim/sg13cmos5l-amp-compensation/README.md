@@ -39,10 +39,10 @@ tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 Both designs use identical per-sample seeds (request seed 20261113), the same
 fixtures and PDK pin, and the same model sections. Rows use only the draws that
 finished for both. The baseline DUT (SHA-256 `a054eb2d…`) is the pre-#877
-schematic with `mm_ok=1`; the revised DUT is `bd2df78b…`. Of the 18 rows, 15
-have pairs and 7 have all 300. **3.630 V / 125 °C has no pair in either
-population, and 3.630 V / 27 °C has none under `mos_tt_stat`.** These rows do
-not complete the criterion.
+schematic with `mm_ok=1`; the revised DUT is `bd2df78b…`. Neither hash has
+changed since the earlier collections. There are 3,605 of 5,400 pairs: 16 of the
+18 rows have pairs and 7 have all 300. **3.630 V / 27 °C and 3.630 V / 125 °C
+have no pair under `mos_tt_stat`.** The comparison is not complete.
 
 σ is the sample standard deviation of Vref in mV. The ratio is revised σ over
 baseline σ, with a 95 % percentile bootstrap interval that resamples draws as
@@ -58,7 +58,7 @@ pairs.
 | `mos_tt_mismatch` | 3.300 V, 125 °C | 300 | 51.828 | 30.801 | 0.594 [0.551, 0.645] |
 | `mos_tt_mismatch` | 3.630 V, −40 °C | 300 | 48.559 | 24.201 | 0.498 [0.460, 0.541] |
 | `mos_tt_mismatch` | 3.630 V, 27 °C | 96 | 51.159 | 26.840 | 0.525 [0.454, 0.607] |
-| `mos_tt_mismatch` | 3.630 V, 125 °C | 0 | not measured | not measured | not measured |
+| `mos_tt_mismatch` | 3.630 V, 125 °C | 150 | 53.258 | 31.069 | 0.583 [0.516, 0.655] |
 | `mos_tt_stat` | 2.970 V, −40 °C | 300 | 15.723 | 15.849 | 1.008 [1.008, 1.008] |
 | `mos_tt_stat` | 2.970 V, 27 °C | 207 | 20.401 | 20.582 | 1.009 [1.008, 1.009] |
 | `mos_tt_stat` | 2.970 V, 125 °C | 245 | 27.299 | 27.563 | 1.010 [1.009, 1.010] |
@@ -76,18 +76,30 @@ reduction. The comparison is between the two whole designs (mirror
 connection, tail bias, compensation and NMOS size all differ), so it does not
 show how much of the change comes from the 40 µm / 4 µm resize alone.
 
-[Paired statistics](results/2026-12-29-mc-paired.csv),
-[per-draw values](results/2026-12-29-mc-samples.csv),
-[job ids and passing unit counts](results/2026-12-29-mc-jobs.csv).
-No job that reported had a failed simulation; units without a result are shards
-that were never launched or never reported, mostly refused by the fleet's shared
-vCPU and instance caps. The 2026-12-27 and 2026-12-28 files are earlier,
-smaller collections. Every draw in the 2026-12-28 per-draw file has the same
-seed and Vref values in the 2026-12-29 file.
+[Paired statistics](results/2026-12-29-mc-recovered-paired.csv),
+[per-draw values](results/2026-12-29-mc-recovered-samples.csv),
+[job ids and passing unit counts](results/2026-12-29-mc-recovered-jobs.csv).
+No job that reported had a failed simulation. Every missing unit is one with no
+fleet result, so all of them are outstanding.
+
+The `recovered` files add four finished 150-unit jobs that the earlier
+2026-12-29 collection had not included. All 3,455 pairs of that collection have
+the same seeds and Vref values here. The 2026-12-27, 2026-12-28 and first
+2026-12-29 files are earlier, smaller collections.
+
+A later attempt on 2026-12-29 to run the remaining points added no results: the
+fleet refused every launch for about 105 minutes (`batch_no_capacity` on the
+shared vCPU budget, `batch_concurrency_cap` on the instance cap), and none of
+the 20 jobs it submitted started.
+
+| Still missing, of 300 per point | Baseline | Revised |
+| --- | --- | --- |
+| `mos_tt_stat` | 93 at 2.970 V / 27 °C; 150 at 3.630 V / 27 °C | 55 at 2.970 V / 125 °C; 114, 148 and 21 at 3.300 V / −40, 27 and 125 °C; 241, 300 and 300 at 3.630 V / −40, 27 and 125 °C |
+| `mos_tt_mismatch` | 169 at 3.300 V / −40 °C | 204 at 3.630 V / 27 °C; 150 at 3.630 V / 125 °C |
 
 ### Collecting the jobs
 
-The 2026-12-29 files merge the finished jobs of both submission days with
+The 2026-12-29 files merge finished jobs from more than one submission with
 `collect.py`. For each of the four campaigns (baseline and revised, `mc` and
 `mc-mos`), make a `run.py` directory holding the full request. Put each job's
 `outputs/report.json` and `inputs/request.json` from the fleet's job bucket in a
