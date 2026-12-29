@@ -13,8 +13,20 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-29
+
+- **PR #1018**: sim(sg13cmos5l): extend the same-seed Vref mismatch comparison (15/18 rows)
+- **PR #877**: feat(sg13cmos5l): compensate the mirror-loaded bandgap amplifier
+- **PR #1015**: chore(loom): resync installed Loom to v0.20.200
+- **Issue #1013** (closed): Triage the native CMOS5L DRC findings on the well taps, poly resistors and Q2 array
+- **PR #1014**: fix(layout): clear the 750 native CMOS5L DRC markers (#1013)
+- **PR #1012**: chore(loom): resync installed Loom to v0.20.199
+
 ### 2026-12-28
 
+- **PR #1011**: chore(loom): resync installed Loom to v0.20.196
+- **Issue #1007** (closed): Consolidate offset and trim-coverage nodeset substitution in seed_deck.py
+- **PR #1010**: refactor(sim/harness): consolidate offset and trim-coverage nodeset substitution in seed_deck.py
 - **Issue #932** (closed): CI flake in hygiene when downloading the pinned loom-daemon for the Guide suites
 - **PR #933**: ci: retry the pinned loom-daemon download in the hygiene job
 - **Issue #1006** (closed): Write the trim-knob Jacobian fleet sanity request once
