@@ -45,6 +45,11 @@ FOLDED_RESISTORS = {
         ("rppd", "X1_R2"),
         ("rhigh", "X3_RPU"),
     },
+    "layout/sg13cmos5l-bandgap_amp/lvs_report.json": {("rhigh", "B")},
+    "layout/sg13cmos5l-bandgap_top/lvs_report.json": {
+        ("rhigh", "X2_RB"),
+        ("rhigh", "X3_RPU"),
+    },
 }
 
 
