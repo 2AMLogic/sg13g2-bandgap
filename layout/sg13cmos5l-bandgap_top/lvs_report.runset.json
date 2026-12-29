@@ -443,7 +443,7 @@
     "engine_version": "0.30.12",
     "klayout_binary": "klayout",
     "netgen_binary": null,
-    "layout_sha256": "739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+    "layout_sha256": "98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
     "reference_sha256": "5198274d054db5fc94529711c24cdf425c1c2898f4ec222bfdf446a889cd60e9",
     "reference_netlist_closure": [
       {
@@ -466,7 +466,7 @@
       "released": null
     },
     "input": {
-      "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
       "role": "layout"
     },
     "klayout_module_version": "0.30.14",
@@ -481,7 +481,7 @@
       "xref_log": [
         {
           "severity": "error",
-          "message": "Net $5 is not matching any net from reference netlist"
+          "message": "Net $6 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -489,7 +489,7 @@
         },
         {
           "severity": "error",
-          "message": "Net $25 is not matching any net from reference netlist"
+          "message": "Net $27 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -497,11 +497,11 @@
         },
         {
           "severity": "error",
-          "message": "Net $4 is not matching any net from reference netlist"
+          "message": "Net $5 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
-          "message": "Net $15 is not matching any net from reference netlist"
+          "message": "Net $7 is not matching any net from reference netlist"
         },
         {
           "severity": "error",
@@ -699,29 +699,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "nets '$15' / 'IN_P,SNS2' were paired but their connectivity differs",
+      "description": "nets '$27' / 'DET' were paired but their connectivity differs",
       "side": "both",
       "net": {
-        "layout": "$15",
-        "reference": "IN_P,SNS2"
-      },
-      "device": null,
-      "property": null,
-      "details": null,
-      "circuit": {
-        "layout": "sg13cmos5l_bandgap_top",
-        "reference": "SG13CMOS5L_BANDGAP_TOP"
-      },
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "net.unmatched",
-      "severity": "error",
-      "description": "nets '$25' / 'DET' were paired but their connectivity differs",
-      "side": "both",
-      "net": {
-        "layout": "$25",
+        "layout": "$27",
         "reference": "DET"
       },
       "device": null,
@@ -737,11 +718,30 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "nets '$4' / 'IN_N,SNS1' were paired but their connectivity differs",
+      "description": "nets '$5' / 'IN_N,SNS1' were paired but their connectivity differs",
       "side": "both",
       "net": {
-        "layout": "$4",
+        "layout": "$5",
         "reference": "IN_N,SNS1"
+      },
+      "device": null,
+      "property": null,
+      "details": null,
+      "circuit": {
+        "layout": "sg13cmos5l_bandgap_top",
+        "reference": "SG13CMOS5L_BANDGAP_TOP"
+      },
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "net.unmatched",
+      "severity": "error",
+      "description": "nets '$7' / 'IN_P,SNS2' were paired but their connectivity differs",
+      "side": "both",
+      "net": {
+        "layout": "$7",
+        "reference": "IN_P,SNS2"
       },
       "device": null,
       "property": null,
@@ -832,10 +832,10 @@
     {
       "category": "net.unmatched",
       "severity": "error",
-      "description": "layout net '$5' has no counterpart",
+      "description": "layout net '$6' has no counterpart",
       "side": "layout",
       "net": {
-        "layout": "$5",
+        "layout": "$6",
         "reference": null
       },
       "device": null,
@@ -927,12 +927,12 @@
   ],
   "net_correspondence": [
     {
-      "layout": "\\$26",
+      "layout": "\\$24",
       "reference": "D1",
       "pin": false
     },
     {
-      "layout": "\\$27",
+      "layout": "\\$25",
       "reference": "D2",
       "pin": false
     },
@@ -942,7 +942,7 @@
       "pin": false
     },
     {
-      "layout": "\\$24",
+      "layout": "\\$26",
       "reference": "PN",
       "pin": false
     },

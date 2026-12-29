@@ -204,7 +204,7 @@
     "engine": "klayout",
     "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79",
+    "layout_sha256": "24cc711251a5c72454ad862d2481d12561a83dd67425660beec52bda8b689db4",
     "reference_sha256": "b8968f3cbe82db0218bbac9db7d34ef911661b818a33273c6bb62ad56deb4f26",
     "reference_netlist_closure": [
       {
@@ -227,7 +227,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:a0041f4bc08770e13fd8e01e9aca4ba0b1fb50c43a3c4b966897a1853abb8c79",
+      "content_hash": "sha256:24cc711251a5c72454ad862d2481d12561a83dd67425660beec52bda8b689db4",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -443,7 +443,7 @@
       "side": "layout",
       "net": {
         "layout": "e2",
-        "layout_id": 3,
+        "layout_id": 2,
         "layout_structural_id": "$4.b",
         "layout_circuit": "sg13cmos5l_bandgap_core",
         "layout_anchor": {
@@ -451,9 +451,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 56.9,
-            "bottom": 43.6,
-            "right": 59.1,
+            "left": 57.0,
+            "bottom": 43.57,
+            "right": 59.0,
             "top": 44.0
           }
         },
@@ -485,9 +485,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 216.5,
-            "bottom": 14.6,
-            "right": 218.7,
+            "left": 216.6,
+            "bottom": 14.57,
+            "right": 218.6,
             "top": 15.0
           }
         },
@@ -511,7 +511,7 @@
       "side": "layout",
       "net": {
         "layout": "sns1",
-        "layout_id": 2,
+        "layout_id": 1,
         "layout_structural_id": "$1.s",
         "layout_circuit": "sg13cmos5l_bandgap_core",
         "layout_anchor": {
@@ -545,7 +545,7 @@
       "side": "layout",
       "net": {
         "layout": "sns2",
-        "layout_id": 4,
+        "layout_id": 3,
         "layout_structural_id": "$2.s,$4.a",
         "layout_circuit": "sg13cmos5l_bandgap_core",
         "layout_anchor": {
@@ -553,9 +553,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 44.9,
-            "bottom": 43.6,
-            "right": 47.1,
+            "left": 45.0,
+            "bottom": 43.57,
+            "right": 47.0,
             "top": 44.0
           }
         },
@@ -579,7 +579,7 @@
       "side": "layout",
       "net": {
         "layout": "vref",
-        "layout_id": 1,
+        "layout_id": 4,
         "layout_structural_id": "$3.s,$5.a",
         "layout_circuit": "sg13cmos5l_bandgap_core",
         "layout_anchor": {
@@ -587,9 +587,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 179.9,
-            "bottom": 14.6,
-            "right": 182.1,
+            "left": 180.0,
+            "bottom": 14.57,
+            "right": 182.0,
             "top": 15.0
           }
         },

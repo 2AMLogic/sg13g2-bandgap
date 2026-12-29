@@ -283,7 +283,7 @@
     "engine": "klayout",
     "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+    "layout_sha256": "98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
     "reference_sha256": "14fdb4b4c8aefbc782d50123094eaaeec40214ab92fc1afec2445f2c811319ca",
     "reference_netlist_closure": [
       {
@@ -306,7 +306,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:739b6b3687ecf51b305f4eb7a64ab0a40692c9d370a0b4d0a16ae47531cc42ca",
+      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -573,9 +573,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.64,
-            "bottom": 87.6,
-            "right": 148.84,
+            "left": 147.74,
+            "bottom": 87.57,
+            "right": 148.74,
             "top": 88.0
           }
         },
@@ -609,9 +609,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 179.9,
-            "bottom": 14.6,
-            "right": 182.1,
+            "left": 180.0,
+            "bottom": 14.57,
+            "right": 182.0,
             "top": 15.0
           }
         },
@@ -671,9 +671,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.64,
-            "bottom": 87.6,
-            "right": 148.84,
+            "left": 147.74,
+            "bottom": 87.57,
+            "right": 148.74,
             "top": 88.0
           }
         },
@@ -707,9 +707,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 179.9,
-            "bottom": 14.6,
-            "right": 182.1,
+            "left": 180.0,
+            "bottom": 14.57,
+            "right": 182.0,
             "top": 15.0
           }
         },
@@ -734,7 +734,7 @@
       "side": "layout",
       "net": {
         "layout": "e2",
-        "layout_id": 2,
+        "layout_id": 3,
         "layout_structural_id": "$15.b",
         "layout_circuit": "sg13cmos5l_bandgap_top",
         "layout_anchor": {
@@ -742,9 +742,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 56.9,
-            "bottom": 43.6,
-            "right": 59.1,
+            "left": 57.0,
+            "bottom": 43.57,
+            "right": 59.0,
             "top": 44.0
           }
         },
@@ -767,9 +767,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 56.9,
-            "bottom": 43.6,
-            "right": 59.1,
+            "left": 57.0,
+            "bottom": 43.57,
+            "right": 59.0,
             "top": 44.0
           }
         },
@@ -791,9 +791,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.64,
-            "bottom": 87.6,
-            "right": 148.84,
+            "left": 147.74,
+            "bottom": 87.57,
+            "right": 148.74,
             "top": 88.0
           }
         },
@@ -827,9 +827,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 179.9,
-            "bottom": 14.6,
-            "right": 182.1,
+            "left": 180.0,
+            "bottom": 14.57,
+            "right": 182.0,
             "top": 15.0
           }
         },
@@ -862,9 +862,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 216.5,
-            "bottom": 14.6,
-            "right": 218.7,
+            "left": 216.6,
+            "bottom": 14.57,
+            "right": 218.6,
             "top": 15.0
           }
         },
@@ -887,9 +887,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 216.5,
-            "bottom": 14.6,
-            "right": 218.7,
+            "left": 216.6,
+            "bottom": 14.57,
+            "right": 218.6,
             "top": 15.0
           }
         },
@@ -911,9 +911,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.64,
-            "bottom": 87.6,
-            "right": 148.84,
+            "left": 147.74,
+            "bottom": 87.57,
+            "right": 148.74,
             "top": 88.0
           }
         },
@@ -947,9 +947,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 179.9,
-            "bottom": 14.6,
-            "right": 182.1,
+            "left": 180.0,
+            "bottom": 14.57,
+            "right": 182.0,
             "top": 15.0
           }
         },
