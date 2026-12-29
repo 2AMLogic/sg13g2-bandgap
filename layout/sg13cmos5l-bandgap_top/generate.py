@@ -45,10 +45,10 @@ The three leaf cells are placed in **two horizontal rows** (translation
 only, no mirroring) with every inter-cell bus living in the routing channel
 between them::
 
-    row B (top, y = 78.8 .. 132.18)
-        amp     (-7, 78.76)-(77, 121.7)
-          | 22.8 um gap |
-        startup (99.8, 78.8)-(188.4, 132.18)
+    row B (top, y = 78.8 .. 164.7)
+        amp     (-2, 79.1)-(106, 164.7)
+          | 21.8 um gap |
+        startup (127.8, 78.8)-(216.4, 132.18)
 
     routing channel (y = 65 .. 75) -- five Metal1 buses, no leaf geometry
 
@@ -89,7 +89,7 @@ argument plus one new global rule:
 1. **Row disjointness.** The two rows occupy disjoint y-bands separated by
    the routing channel, which holds no leaf geometry at any x. Cells
    *within* a row still occupy disjoint x-ranges (``amp`` and ``startup``
-   are 22.8 um apart).
+   are 21.8 um apart).
 2. **Risers never leave their own row.** Every riser runs between its own
    cell's ``boundary_port()`` approach stub and its own net's bus in the
    channel -- upward from row A, downward from row B -- and stops there. Its
@@ -256,24 +256,26 @@ TRUNK_W = 0.30
 # 0.25 um below the stub's end) and the topmost bus bar's own upper edge
 # (`Y_BUS_SNS2 + BUS_HEIGHT / 2` = 75.5): ROW_B_DY = 80 leaves 1.25 um, ~7x
 # `metal1.space.1`'s 0.18 um floor, and 3.26 um of empty channel to row B's
-# own lowest leaf geometry (`amp`'s bbox bottom, local -1.24).
+# own lowest leaf geometry (`startup`'s bbox bottom, local -1.2).
 #
-# STARTUP_DX leaves a 22.8 um gap to `amp`'s right edge -- wide enough for
-# the three riser columns that land in it (`amp`'s own `vdd` and `sns1`
-# escapes at 80 and 85, `startup`'s `vdd` escape at 95) at a 5 um pitch,
+# AMP_DX puts `amp`'s left edge (local -12) at -2, so the `fb` and `sns2`
+# risers that drop beside it stay clear of `core`'s own `fb`/`sns1` columns
+# (-15, -18). STARTUP_DX leaves a 21.8 um gap to `amp`'s right edge (106) --
+# wide enough for the three riser columns that land in it (`amp`'s own `vdd`
+# and `sns1` escapes at 109 and 114, `startup`'s `vdd` escape at 123),
 # with >2.8 um to either cell's own bounding box. Nothing else is routed
 # through it: under the two-row invariant every riser drops into the channel
 # rather than travelling between same-row neighbours.
 # --------------------------------------------------------------------------- #
 ROW_B_DY = 80.0
 CORE_DX, CORE_DY = 0.0, 0.0
-AMP_DX, AMP_DY = 0.0, ROW_B_DY
-STARTUP_DX, STARTUP_DY = 100.0, ROW_B_DY
+AMP_DX, AMP_DY = 10.0, ROW_B_DY
+STARTUP_DX, STARTUP_DY = 128.0, ROW_B_DY
 
 #: How far below its own bounding box a row-B cell's ``Metal1`` approach stub
 #: drops before :func:`poly_tab` transitions it to ``GatPoly`` -- see the
 #: "Every riser starts outside its own cell's bounding box" corollary in this
-#: module's docstring. 3 um clears ``amp``'s own bbox bottom (local -1.24)
+#: module's docstring. 3 um clears ``amp``'s own bbox bottom (local -0.9)
 #: and ``startup``'s (local -1.2) with >1.7 um to spare.
 ROW_B_APPROACH_DROP_UM = 3.0
 
@@ -295,12 +297,13 @@ _CORE_PORTS_LOCAL = {
     "sns2": (219.5, 56.75, 220.0, 57.25),
     "vref": (219.5, 39.75, 220.0, 40.25),
 }
+# Issue #1002: the compensated amplifier's ports.
 _AMP_PORTS_LOCAL = {
-    "vdd": (15.0, 40.64, 75.0, 40.9),
-    "vss": (-5.0, -0.9, 70.0, -0.64),
-    "out": (-5.0, 0.64, 5.0, 0.9),
-    "in_p": (-7.0, 19.75, -6.5, 20.25),
-    "in_n": (76.5, 19.75, 77.0, 20.25),
+    "vdd": (5.5, 63.64, 96.0, 63.9),
+    "vss": (0.0, -0.9, 90.0, -0.64),
+    "out": (-12.0, 34.75, -11.5, 35.25),
+    "in_p": (-12.0, 51.75, -11.5, 52.25),
+    "in_n": (95.5, 51.75, 96.0, 52.25),
 }
 # Issue #173: every ``startup`` port moved. ``vdd`` is ``RPU``'s own end-A
 # terminal, which folding turned from the left end of a 1.4 mm bar into the
@@ -533,7 +536,7 @@ def _route_vdd(
     ``startup`` (row B) drop into the channel. Neither row-B pad faces the
     channel -- ``amp``'s vdd pad is on that cell's *top* edge and
     ``startup``'s is on its left -- so each first travels along ``Metal1``
-    to the nearest column outside its own bounding box, in the 22.8 um
+    to the nearest column outside its own bounding box, in the 21.8 um
     amp-startup gap, and drops there."""
     core_pad = CORE["vdd"]
     x_core = 90.0  # within (-5, 185); clear of M1/M2/M3's own centres (0/45/180)
@@ -542,16 +545,13 @@ def _route_vdd(
     # bottom edge (64.5).
     route_v(b, L_METAL1, x_core, core_pad[3], 63.0, width=TRUNK_W)
 
-    # amp: its vdd pad is the *top* rail of the cell (local y in
-    # [40.64, 40.9]), so the leg runs right off the pad's own end (local
-    # x=75) to a column 3 um past amp's own bbox right edge (77) and drops
-    # the full height of the cell there. Verified against the leaf GDS
-    # rather than assumed: at local x in [75, 80] and y in [40, 41.5] that
-    # cell owns nothing but the pad itself (its GatPoly stops at 75.18,
-    # below y=40.5), so the stub extends its own net and meets no other.
+    # amp: its vdd pad is the rail across the top PMOS row (local y in
+    # [63.64, 63.9]), reaching the cell's right edge (local x=96), so the leg
+    # runs right off the pad's own end to a column 3 um past that edge and
+    # drops the height of the cell there.
     amp_pad = AMP["vdd"]
     y_amp = (amp_pad[1] + amp_pad[3]) / 2
-    x_amp = AMP_DX + 80.0
+    x_amp = AMP_DX + 99.0
     route_h(b, L_METAL1, y_amp, amp_pad[2], x_amp, width=TRUNK_W)
 
     # startup: unchanged from #173 -- RPU's own end-A terminal is the folded
@@ -590,7 +590,7 @@ def _route_vss(
     route_h(b, L_METAL1, 0.0, core_pad[2], x_core, width=TRUNK_W)
 
     amp_pad = AMP["vss"]
-    x_amp = AMP_DX + 30.0  # within amp's own vss pad (local x in [-5, 70])
+    x_amp = AMP_DX + 30.0  # within amp's own vss pad (local x in [0, 90])
     y_amp = _row_b_drop(b, x_amp, amp_pad[1])
 
     startup_pad = STARTUP["vss"]
@@ -627,8 +627,8 @@ def _route_fb(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_core, core_pad[0], x_core, width=TRUNK_W)
 
     amp_pad = AMP["out"]
-    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 0.77
-    x_amp = AMP_DX - 9.0  # 2 um past amp's own bbox left edge (-7)
+    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 35.0
+    x_amp = AMP_DX - 14.0  # 2 um past amp's own bbox left edge (-12)
     route_h(b, L_METAL1, y_amp, amp_pad[0], x_amp, width=TRUNK_W)
 
     startup_pad = STARTUP["fb"]
@@ -656,8 +656,8 @@ def _route_sns1(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_core, core_pad[0], x_core, width=TRUNK_W)
 
     amp_pad = AMP["in_n"]
-    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 20.0
-    x_amp = AMP_DX + 85.0  # in the amp-startup gap, right of amp's own vdd escape
+    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 52.0
+    x_amp = AMP_DX + 104.0  # in the amp-startup gap, right of amp's own vdd escape
     route_h(b, L_METAL1, y_amp, amp_pad[2], x_amp, width=TRUNK_W)
 
     startup_pad = STARTUP["sns1"]
@@ -702,8 +702,8 @@ def _route_sns2(b: Builder, columns: list[tuple[str, float]]) -> None:
     route_h(b, L_METAL1, y_core, core_pad[2], x_core, width=TRUNK_W)
 
     amp_pad = AMP["in_p"]
-    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 20.0
-    x_amp = AMP_DX - 12.0  # left corridor; distinct from fb's -9 / -15
+    y_amp = (amp_pad[1] + amp_pad[3]) / 2  # local 52.0
+    x_amp = AMP_DX - 17.0  # left corridor; distinct from fb's -4 / -15
     route_h(b, L_METAL1, y_amp, amp_pad[0], x_amp, width=TRUNK_W)
 
     columns += [("sns2", x_core), ("sns2", x_amp)]

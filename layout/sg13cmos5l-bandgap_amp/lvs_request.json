@@ -8,5 +8,8 @@
   },
   "reference": {
     "netlist": "sg13cmos5l-bandgap_amp.lvs_reference.spice"
+  },
+  "options": {
+    "combine_devices": true
   }
 }

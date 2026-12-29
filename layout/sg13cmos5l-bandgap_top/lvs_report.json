@@ -13,7 +13,7 @@
   "reference_top": ".TOP",
   "parameter_tolerance": null,
   "options": {
-    "combine_devices": false,
+    "combine_devices": true,
     "combine_devices_per_circuit": null,
     "combine_devices_max_attempts": 25,
     "flatten_layout": false,
@@ -59,7 +59,7 @@
     "reason": null,
     "device_classes": [],
     "device_count": 0,
-    "inspected_count": 14,
+    "inspected_count": 16,
     "findings": [],
     "finding_count": 0
   },
@@ -99,8 +99,8 @@
     {
       "class": "pfet",
       "device_kind": "mos",
-      "layout_devices": 8,
-      "reference_devices": 8,
+      "layout_devices": 10,
+      "reference_devices": 10,
       "compared": [
         "L",
         "W"
@@ -127,8 +127,8 @@
     {
       "class": "rhigh",
       "device_kind": "resistor",
-      "layout_devices": 1,
-      "reference_devices": 1,
+      "layout_devices": 2,
+      "reference_devices": 2,
       "compared": [
         "R"
       ],
@@ -204,36 +204,36 @@
     }
   ],
   "mismatches_omitted": false,
-  "mismatch_count": 16,
-  "error_count": 14,
+  "mismatch_count": 18,
+  "error_count": 16,
   "category_counts": {
     "device.geometry_not_compared": 2,
-    "device.unmatched": 9,
+    "device.unmatched": 11,
     "net.merged": 2,
     "net.split": 2,
     "topology": 1
   },
   "category_error_counts": {
-    "device.unmatched": 9,
+    "device.unmatched": 11,
     "net.merged": 2,
     "net.split": 2,
     "topology": 1
   },
   "counts": {
     "nets": {
-      "layout": 13,
-      "reference": 13,
+      "layout": 14,
+      "reference": 14,
       "matched": 5
     },
     "devices": {
-      "layout": 17,
-      "reference": 20,
-      "matched": 14
+      "layout": 20,
+      "reference": 23,
+      "matched": 16
     },
     "pins": {
-      "layout": 13,
+      "layout": 14,
       "reference": 0,
-      "matched": 13
+      "matched": 14
     }
   },
   "pin_set_difference": {
@@ -247,13 +247,14 @@
       "fb,out",
       "in_n,sns1",
       "in_p,sns2",
+      "nb",
       "pn",
       "tail",
       "vdd",
       "vref",
       "vss"
     ],
-    "layout_only_pins_count": 13,
+    "layout_only_pins_count": 14,
     "layout_only_pins_truncated": false,
     "reference_only_pins": [],
     "reference_only_pins_count": 0,
@@ -268,7 +269,7 @@
     {
       "layer": 63,
       "datatype": 0,
-      "shapes": 27
+      "shapes": 41
     }
   ],
   "warnings": [],
@@ -283,13 +284,13 @@
     "engine": "klayout",
     "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
-    "reference_sha256": "14fdb4b4c8aefbc782d50123094eaaeec40214ab92fc1afec2445f2c811319ca",
+    "layout_sha256": "b917d74b4eb9b82d58f13ceda7b53797d86311f7b40bba95c7eff5be93c83964",
+    "reference_sha256": "afea80bbe8028e337ee716c71f60c524a4451601b3a8fa68cf2d039c6c1e517b",
     "reference_netlist_closure": [
       {
         "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.lvs_reference.spice",
         "scope": "repo",
-        "sha256": "14fdb4b4c8aefbc782d50123094eaaeec40214ab92fc1afec2445f2c811319ca"
+        "sha256": "afea80bbe8028e337ee716c71f60c524a4451601b3a8fa68cf2d039c6c1e517b"
       }
     ],
     "extracted_netlist": null
@@ -306,7 +307,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
+      "content_hash": "sha256:b917d74b4eb9b82d58f13ceda7b53797d86311f7b40bba95c7eff5be93c83964",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -338,8 +339,8 @@
           "RUN_L",
           "W"
         ],
-        "layout_devices": 1,
-        "reference_devices": 1
+        "layout_devices": 2,
+        "reference_devices": 2
       },
       "circuit": null,
       "instance": null,
@@ -385,43 +386,60 @@
       "side": "layout",
       "net": null,
       "device": {
-        "layout": "\\$15",
-        "reference": null,
-        "class": "rppd"
-      },
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.unmatched",
-      "severity": "error",
-      "description": "device has no counterpart on the other side",
-      "side": "layout",
-      "net": null,
-      "device": {
-        "layout": "\\$16",
-        "reference": null,
-        "class": "rppd"
-      },
-      "property": null,
-      "details": null,
-      "circuit": null,
-      "instance": null,
-      "subcircuit": null
-    },
-    {
-      "category": "device.unmatched",
-      "severity": "error",
-      "description": "device has no counterpart on the other side",
-      "side": "layout",
-      "net": null,
-      "device": {
-        "layout": "\\$17",
+        "layout": "\\$30",
         "reference": null,
         "class": "rhigh"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$31",
+        "reference": null,
+        "class": "rhigh"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$32",
+        "reference": null,
+        "class": "rppd"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "layout",
+      "net": null,
+      "device": {
+        "layout": "\\$33",
+        "reference": null,
+        "class": "rppd"
       },
       "property": null,
       "details": null,
@@ -522,6 +540,23 @@
       "net": null,
       "device": {
         "layout": null,
+        "reference": "X2_RB",
+        "class": "RHIGH"
+      },
+      "property": null,
+      "details": null,
+      "circuit": null,
+      "instance": null,
+      "subcircuit": null
+    },
+    {
+      "category": "device.unmatched",
+      "severity": "error",
+      "description": "device has no counterpart on the other side",
+      "side": "reference",
+      "net": null,
+      "device": {
+        "layout": null,
         "reference": "X3_RPU",
         "class": "RHIGH"
       },
@@ -561,9 +596,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 29.65,
+            "left": 39.65,
             "bottom": 67.15,
-            "right": 30.35,
+            "right": 40.35,
             "top": 77.35
           }
         },
@@ -573,9 +608,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.74,
+            "left": 175.74,
             "bottom": 87.57,
-            "right": 148.74,
+            "right": 176.74,
             "top": 88.0
           }
         },
@@ -597,10 +632,34 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 79.65,
-            "bottom": 64.65,
-            "right": 80.35,
-            "top": 121.12
+            "left": 89.65,
+            "bottom": 62.65,
+            "right": 90.35,
+            "top": 65.35
+          }
+        },
+        {
+          "net": "nb",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 0.65,
+            "bottom": 80.585,
+            "right": 1.35,
+            "top": 140.35
+          }
+        },
+        {
+          "net": "in_p|sns2",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": -7.35,
+            "bottom": 74.65,
+            "right": -6.65,
+            "top": 132.35
           }
         },
         {
@@ -613,18 +672,6 @@
             "bottom": 14.57,
             "right": 182.0,
             "top": 15.0
-          }
-        },
-        {
-          "net": "in_p|sns2",
-          "cell": "sg13cmos5l_bandgap_top",
-          "layer": 5,
-          "datatype": 0,
-          "bbox_um": {
-            "left": -12.35,
-            "bottom": 74.65,
-            "right": -11.65,
-            "top": 100.35
           }
         }
       ]
@@ -659,9 +706,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 29.65,
+            "left": 39.65,
             "bottom": 67.15,
-            "right": 30.35,
+            "right": 40.35,
             "top": 77.35
           }
         },
@@ -671,9 +718,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.74,
+            "left": 175.74,
             "bottom": 87.57,
-            "right": 148.74,
+            "right": 176.74,
             "top": 88.0
           }
         },
@@ -695,10 +742,34 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 79.65,
-            "bottom": 64.65,
-            "right": 80.35,
-            "top": 121.12
+            "left": 89.65,
+            "bottom": 62.65,
+            "right": 90.35,
+            "top": 65.35
+          }
+        },
+        {
+          "net": "nb",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 0.65,
+            "bottom": 80.585,
+            "right": 1.35,
+            "top": 140.35
+          }
+        },
+        {
+          "net": "in_p|sns2",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": -7.35,
+            "bottom": 74.65,
+            "right": -6.65,
+            "top": 132.35
           }
         },
         {
@@ -712,18 +783,6 @@
             "right": 182.0,
             "top": 15.0
           }
-        },
-        {
-          "net": "in_p|sns2",
-          "cell": "sg13cmos5l_bandgap_top",
-          "layer": 5,
-          "datatype": 0,
-          "bbox_um": {
-            "left": -12.35,
-            "bottom": 74.65,
-            "right": -11.65,
-            "top": 100.35
-          }
         }
       ]
     },
@@ -735,7 +794,7 @@
       "net": {
         "layout": "e2",
         "layout_id": 3,
-        "layout_structural_id": "$15.b",
+        "layout_structural_id": "$32.b",
         "layout_circuit": "sg13cmos5l_bandgap_top",
         "layout_anchor": {
           "cell": "sg13cmos5l_bandgap_top",
@@ -779,9 +838,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 29.65,
+            "left": 39.65,
             "bottom": 67.15,
-            "right": 30.35,
+            "right": 40.35,
             "top": 77.35
           }
         },
@@ -791,9 +850,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.74,
+            "left": 175.74,
             "bottom": 87.57,
-            "right": 148.74,
+            "right": 176.74,
             "top": 88.0
           }
         },
@@ -815,10 +874,34 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 79.65,
-            "bottom": 64.65,
-            "right": 80.35,
-            "top": 121.12
+            "left": 89.65,
+            "bottom": 62.65,
+            "right": 90.35,
+            "top": 65.35
+          }
+        },
+        {
+          "net": "nb",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 0.65,
+            "bottom": 80.585,
+            "right": 1.35,
+            "top": 140.35
+          }
+        },
+        {
+          "net": "in_p|sns2",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": -7.35,
+            "bottom": 74.65,
+            "right": -6.65,
+            "top": 132.35
           }
         },
         {
@@ -832,18 +915,6 @@
             "right": 182.0,
             "top": 15.0
           }
-        },
-        {
-          "net": "in_p|sns2",
-          "cell": "sg13cmos5l_bandgap_top",
-          "layer": 5,
-          "datatype": 0,
-          "bbox_um": {
-            "left": -12.35,
-            "bottom": 74.65,
-            "right": -11.65,
-            "top": 100.35
-          }
         }
       ]
     },
@@ -855,7 +926,7 @@
       "net": {
         "layout": "e3",
         "layout_id": 0,
-        "layout_structural_id": "$16.b",
+        "layout_structural_id": "$33.b",
         "layout_circuit": "sg13cmos5l_bandgap_top",
         "layout_anchor": {
           "cell": "sg13cmos5l_bandgap_top",
@@ -899,9 +970,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 29.65,
+            "left": 39.65,
             "bottom": 67.15,
-            "right": 30.35,
+            "right": 40.35,
             "top": 77.35
           }
         },
@@ -911,9 +982,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 147.74,
+            "left": 175.74,
             "bottom": 87.57,
-            "right": 148.74,
+            "right": 176.74,
             "top": 88.0
           }
         },
@@ -935,10 +1006,34 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 79.65,
-            "bottom": 64.65,
-            "right": 80.35,
-            "top": 121.12
+            "left": 89.65,
+            "bottom": 62.65,
+            "right": 90.35,
+            "top": 65.35
+          }
+        },
+        {
+          "net": "nb",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": 0.65,
+            "bottom": 80.585,
+            "right": 1.35,
+            "top": 140.35
+          }
+        },
+        {
+          "net": "in_p|sns2",
+          "cell": "sg13cmos5l_bandgap_top",
+          "layer": 5,
+          "datatype": 0,
+          "bbox_um": {
+            "left": -7.35,
+            "bottom": 74.65,
+            "right": -6.65,
+            "top": 132.35
           }
         },
         {
@@ -951,18 +1046,6 @@
             "bottom": 14.57,
             "right": 182.0,
             "top": 15.0
-          }
-        },
-        {
-          "net": "in_p|sns2",
-          "cell": "sg13cmos5l_bandgap_top",
-          "layer": 5,
-          "datatype": 0,
-          "bbox_um": {
-            "left": -12.35,
-            "bottom": 74.65,
-            "right": -11.65,
-            "top": 100.35
           }
         }
       ]
@@ -989,22 +1072,22 @@
     {
       "layout": "d1",
       "layout_id": 9,
-      "layout_structural_id": "$1.g,$10.s,$2.d,$2.g",
+      "layout_structural_id": "$10.s,$16.g,$3.g,$5.d",
       "layout_circuit": "sg13cmos5l_bandgap_top",
       "layout_anchor": {
         "cell": "sg13cmos5l_bandgap_top",
         "layer": 5,
         "datatype": 0,
         "bbox_um": {
-          "left": -5.18,
-          "bottom": 79.5,
-          "right": 25.18,
-          "top": 80.5
+          "left": 6.65,
+          "bottom": 110.5,
+          "right": 7.35,
+          "top": 127.35
         }
       },
       "reference": "D1",
-      "reference_id": 9,
-      "reference_structural_id": "X2_MN1.d,X2_MN1.g,X2_MN3.g,X2_MP1.d",
+      "reference_id": 10,
+      "reference_structural_id": "X2_MCOMP.g,X2_MN1.d,X2_MN3.g,X2_MP1.d",
       "reference_circuit": "_TOP",
       "reference_anchor": null,
       "pin": true
@@ -1012,30 +1095,30 @@
     {
       "layout": "d2",
       "layout_id": 10,
-      "layout_structural_id": "$11.s,$3.d,$3.g,$4.g",
+      "layout_structural_id": "$11.s,$4.g,$5.g,$6.d,$6.g",
       "layout_circuit": "sg13cmos5l_bandgap_top",
       "layout_anchor": {
         "cell": "sg13cmos5l_bandgap_top",
         "layer": 5,
         "datatype": 0,
         "bbox_um": {
-          "left": 39.82,
-          "bottom": 79.5,
-          "right": 70.18,
-          "top": 80.5
+          "left": 9.82,
+          "bottom": 118.0,
+          "right": 53.35,
+          "top": 122.0
         }
       },
       "reference": "D2",
-      "reference_id": 10,
-      "reference_structural_id": "X2_MN2.d,X2_MN2.g,X2_MN4.g,X2_MP2.d",
+      "reference_id": 11,
+      "reference_structural_id": "X2_MN1.g,X2_MN2.d,X2_MN2.g,X2_MN4.g,X2_MP2.d",
       "reference_circuit": "_TOP",
       "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "fb|out",
-      "layout_id": 6,
-      "layout_structural_id": "$1.d,$12.g,$13.s,$6.d,$7.g,$8.g,$9.g",
+      "layout_id": 7,
+      "layout_structural_id": "$14.s,$16.b,$16.d,$16.s,$2.d,$3.d,$7.g,$8.g,$9.g",
       "layout_circuit": "sg13cmos5l_bandgap_top",
       "layout_anchor": {
         "cell": "sg13cmos5l_bandgap_top",
@@ -1050,29 +1133,29 @@
       },
       "reference": "FB|OUT",
       "reference_id": 1,
-      "reference_structural_id": "X1_M1.g,X1_M2.g,X1_M3.g,X2_MN3.d,X2_MP4.d,X2_MTAIL.g,X3_MKFB.d",
+      "reference_structural_id": "X1_M1.g,X1_M2.g,X1_M3.g,X2_MCOMP.b,X2_MCOMP.d,X2_MCOMP.s,X2_MN3.d,X2_MP4.d,X3_MKFB.d",
       "reference_circuit": "_TOP",
       "reference_anchor": null,
       "pin": true
     },
     {
       "layout": "pn",
-      "layout_id": 7,
-      "layout_structural_id": "$13.g,$14.g,$14.s,$4.d",
+      "layout_id": 8,
+      "layout_structural_id": "$14.g,$15.g,$15.s,$4.d",
       "layout_circuit": "sg13cmos5l_bandgap_top",
       "layout_anchor": {
         "cell": "sg13cmos5l_bandgap_top",
         "layer": 5,
         "datatype": 0,
         "bbox_um": {
-          "left": 39.82,
-          "bottom": 119.5,
-          "right": 75.18,
-          "top": 120.5
+          "left": 62.82,
+          "bottom": 142.5,
+          "right": 89.18,
+          "top": 143.5
         }
       },
       "reference": "PN",
-      "reference_id": 11,
+      "reference_id": 12,
       "reference_structural_id": "X2_MN4.d,X2_MP3.d,X2_MP3.g,X2_MP4.g",
       "reference_circuit": "_TOP",
       "reference_anchor": null,
@@ -1081,17 +1164,17 @@
     {
       "layout": "tail",
       "layout_id": 11,
-      "layout_structural_id": "$10.d,$11.d,$12.s",
+      "layout_structural_id": "$10.d,$11.d,$13.s",
       "layout_circuit": "sg13cmos5l_bandgap_top",
       "layout_anchor": {
         "cell": "sg13cmos5l_bandgap_top",
         "layer": 6,
         "datatype": 0,
         "bbox_um": {
-          "left": 10.23,
-          "bottom": 100.67,
-          "right": 10.39,
-          "top": 100.83
+          "left": 20.23,
+          "bottom": 132.67,
+          "right": 20.39,
+          "top": 132.83
         }
       },
       "reference": "TAIL",

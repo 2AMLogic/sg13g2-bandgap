@@ -42,8 +42,11 @@
     ],
     "layers_in_stream_without_rules": [
       "8/2",
+      "28/0",
       "44/0",
-      "63/0"
+      "63/0",
+      "111/0",
+      "128/0"
     ],
     "rules_checked": [
       "activ.space.1",
@@ -257,7 +260,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:b9bfb410598563ae35099e13a75e8552b4579d05c34cfcee0194d65f0d93d34a",
+      "content_hash": "sha256:59f3b259a69e2bdb4060ae613b2a0796ee9975168a37e99a577524aa75ef3eab",
       "role": "layout"
     },
     "klayout_version_mismatch": false
