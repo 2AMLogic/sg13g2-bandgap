@@ -6,13 +6,16 @@
 * converter cannot handle this circuit's mixed MOS/BJT/resistor
 * device set either).
 * PDK: sg13cmos5l
-MTAIL tail out vdd vdd pfet L=1U W=10U
+MTAIL tail nb vdd vdd pfet L=1U W=10U
 MP1 d1 in_p tail vdd pfet L=1U W=20U
 MP2 d2 in_n tail vdd pfet L=1U W=20U
 MP3 pn pn vdd vdd pfet L=1U W=10U
 MP4 out pn vdd vdd pfet L=1U W=10U
-MN1 d1 d1 vss vss nfet L=1U W=10U
-MN2 d2 d2 vss vss nfet L=1U W=10U
-MN3 out d1 vss vss nfet L=1U W=10U
-MN4 pn d2 vss vss nfet L=1U W=10U
+MN1 d1 d2 vss vss nfet L=4U W=40U
+MN2 d2 d2 vss vss nfet L=4U W=40U
+MN3 out d1 vss vss nfet L=4U W=40U
+MN4 pn d2 vss vss nfet L=4U W=40U
+MPB nb nb vdd vdd pfet L=1U W=5U
+RB nb vss 1416826.7 rhigh L=1000U W=1U
+MCOMP out d1 out out pfet L=5U W=10U M=12
 .end

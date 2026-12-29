@@ -328,11 +328,16 @@ def _convert_device_line(line: str, pdk: str) -> str:
         )
     elif model_lower in _MOS_CLASS:
         d, g, s, b = nodes
-        return (
+        card = (
             f"{_element_name(instance, 'M')} {d} {g} {s} {b} "
             f"{_MOS_CLASS[model_lower]} "
             f"L={_um(params['l'])} W={_um(params['w'])}"
         )
+        # `m=` parallel devices: the reader multiplies W by `M=`, so the
+        # compare sees the whole array, not one unit. Omitted at 1 to keep
+        # single-device cards (and the report hashes pinning them) unchanged.
+        m = float(params.get("m", "1"))
+        return card if m == 1 else f"{card} M={m:g}"
     elif model_lower == "npn13g2":
         # 4-terminal Q-element (C B E S) -- NetlistSpiceReader
         # accepts this directly (verified interactively: produces a
@@ -827,6 +832,12 @@ def flatten(top_path: str, pdk: str = "sg13cmos5l") -> list[str]:
         node_map = {
             port: connection_aliases[node] for port, node in zip(ports, call_nodes, strict=True)
         }
+        if pdk == "sg13cmos5l-runset":
+            # `sub!` is the SPICE global substrate, which the SG13CMOS5L
+            # benches tie to ground (vss) and the layout draws as vss (the
+            # pnpMPA collector rings). Scoped per instance it would be an
+            # isolated terminal on RB and the other poly-resistor bodies.
+            node_map["sub!"] = connection_aliases["vss"]
         for device_line in child["lines"]:
             if not device_line.startswith("X"):
                 continue

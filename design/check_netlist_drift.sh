@@ -11,11 +11,14 @@
 # Exit: 0 no drift (or only the known pin delta), 1 drift, 2 xschem/PDK
 # missing, 3 orphan netlist.
 #
-# Known pin delta (issue #405): the committed ihp-sg13cmos5l netlists were
-# generated at the archived pin (sim/pdk-sg13cmos5l.json), whose symbols do not
-# emit mm_ok=1; the dev pin's do. A diff in that set consisting solely of added
+# Known pin delta (issue #405): the committed ihp-sg13cmos5l bandgap_core and
+# bandgap_startup netlists were generated at the archived pin, whose symbols do
+# not emit mm_ok=1; the dev pin's do. A diff there consisting solely of added
 # mm_ok=1 tokens is reported as "KNOWN-PIN-DELTA" (exit unchanged); the refresh
 # is deferred scope (#322). Any other difference is still DRIFT.
+# bandgap_amp and bandgap_top were regenerated at the dev pin and carry mm_ok=1
+# (PR #877). Run against the dev pin: at the archived pin those two report DRIFT
+# because the regenerated side has no mm_ok=1 and only that side is stripped.
 set -u
 
 normalize() { grep -v '^\*\*' "$1" | grep -v '^[[:space:]]*$'; }

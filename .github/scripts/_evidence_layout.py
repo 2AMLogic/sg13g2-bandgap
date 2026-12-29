@@ -246,7 +246,10 @@ def check_layout(root: Path, report: Report) -> None:
                 report.fail(str((cell_dir / name).relative_to(root)), "missing — a committed "
                             "layout must ship its latest verdict")
 
-        for path in sorted(cell_dir.glob("*_report.json")):
+        # The PDK-runset LVS reports are `lvs_report.runset.json`, which the
+        # `*_report.json` glob does not match.
+        for path in sorted([*cell_dir.glob("*_report.json"),
+                            *cell_dir.glob("lvs_report.runset.json")]):
             rel = str(path.relative_to(root))
             report.checked += 1
             try:
@@ -274,7 +277,7 @@ def check_layout(root: Path, report: Report) -> None:
                 check_hash(report, root, rel, "input gds", _provenance_input_hash(data),
                            gds, waivers, used_waivers)
 
-            elif path.name == "lvs_report.json":
+            elif path.name in ("lvs_report.json", "lvs_report.runset.json"):
                 if status not in LVS_STATUSES:
                     report.fail(rel, f"status {status!r} not in {sorted(LVS_STATUSES)}")
                 if not data.get("engine"):

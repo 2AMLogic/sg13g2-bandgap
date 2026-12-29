@@ -39,11 +39,12 @@ That file carries **two distinct SG13CMOS5L pins; do not conflate them**
   (klayout-tools#2720, which re-pointed it from the now-archived standalone
   repo). Only the pin file/text was checked for consistency with that script;
   the tarball was not downloaded or hashed here. **No 45-point grid record
-  in this tree was generated with this pin** (one single-corner record was:
-  [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md),
-  issue #917), and its runtime compatibility is **unverified**.
-- **Historical pin** (what every existing `sim/sg13cmos5l-*/` record was
-  actually generated against): the standalone `IHP-GmbH/ihp-sg13cmos5l`
+  in this tree was generated with this pin**. Single-corner records and probes
+  were: [`sg13cmos5l-core-open-loop-bias`](sg13cmos5l-core-open-loop-bias/README.md)
+  (issue #917) and the amplifier comparison
+  [`sg13cmos5l-amp-compensation`](sg13cmos5l-amp-compensation/README.md) (#875).
+- **Historical pin** (used for the original four SG13CMOS5L PVT experiments):
+  the standalone `IHP-GmbH/ihp-sg13cmos5l`
   repository, branch `main`, commit
   `607e18d4bd9214a52575c194b4181ef449f9252f` (2026-08). Kept as
   provenance in the pin file's `historical_pin_used_by_existing_evidence`;
@@ -62,7 +63,7 @@ model. Upstream also reports `rf[n|p]mos_minW` is now 0.39 um; this repo's
 CMOS5L schematics/layout reference no `rfnmos`/`rfpmos`, and any effect is
 unmeasured.
 
-**Outstanding before any new-pin evidence** (all tracked by #322, which
+**Outstanding for the original four experiment grids** (all tracked by #322, which
 stays open): (1) provisioning of the pinned CMOS5L subtree, a compatible
 SG13G2 sibling and compiled models on the permitted batch backend (the
 fleet's batch image pin currently lists SG13G2 only, as observed
@@ -557,8 +558,9 @@ whichever of those trackers owns them.
   digital" framing does not apply to this analog-only block) and land
   45/45 PASS: `sg13cmos5l-core-open-loop-bias`'s open-loop `vref` ranges
   1.019-1.340 V across the grid (no ratified spec target yet — see
-  `spec/porting-plan-sg13cmos5l.md`); `sg13cmos5l-closed-loop-startup`'s
-  worst-corner `|sns1-sns2|` is 93 uV (well inside its 20 mV bar) with `vref`
+  `spec/porting-plan-sg13cmos5l.md`); the August `sg13cmos5l-closed-loop-startup`
+  grid used the amplifier before compensation. Its worst-corner `|sns1-sns2|`
+  was 93 uV (well inside its 20 mV bar) with `vref`
   in a 1.189-1.200 V band, and its `typ`/27 degC/3.3V point reproduces
   `design/sg13cmos5l/README.md`'s own informal single-corner check exactly
   (see that experiment's README "Cross-check" section). Historical note (old pin, 2026-08

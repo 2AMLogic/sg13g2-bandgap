@@ -77,15 +77,18 @@ XQ3 vss vss e3 pnpMPA a={ 1u * 2u } p={ ( 1u + 2u ) * 2 } m=1
 * SG13G2's own closed-loop-startup uses, re-derived (not assumed) against
 * this core's own topology in design/sg13cmos5l/bandgap_amp.sch's own header
 * (issue #68).
-XMTAIL tail fb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
-XMP2 d2 sns1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1
-XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1
-XMN1 d1 d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN2 d2 d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN3 fb d1 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
-XMN4 pn d2 vss vss sg13_hv_nmos w=10u l=1u ng=1 m=1
+XMTAIL tail nb vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 mm_ok=1
+XMP1 d1 sns2 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1 mm_ok=1
+XMP2 d2 sns1 tail vdd sg13_hv_pmos w=20u l=1u ng=1 m=1 mm_ok=1
+XMP3 pn pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 mm_ok=1
+XMP4 fb pn vdd vdd sg13_hv_pmos w=10u l=1u ng=1 m=1 mm_ok=1
+XMN1 d1 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1 mm_ok=1
+XMN2 d2 d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1 mm_ok=1
+XMN3 fb d1 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1 mm_ok=1
+XMN4 pn d2 vss vss sg13_hv_nmos w=40u l=4u ng=1 m=1 mm_ok=1
+XMPB nb nb vdd vdd sg13_hv_pmos w=5u l=1u ng=1 m=1 mm_ok=1
+XRB nb vss sub! rhigh w=1u l=1000u m=1 b=0 mm_ok=1
+XMCOMP fb d1 fb fb sg13_hv_pmos w=10u l=5u ng=1 m=12 mm_ok=1
 
 * DUT -- design/sg13cmos5l/netlist/bandgap_startup.spice, verbatim. `sns1`
 * and `fb` are shared with the core and amp DUTs above -- the nodes the

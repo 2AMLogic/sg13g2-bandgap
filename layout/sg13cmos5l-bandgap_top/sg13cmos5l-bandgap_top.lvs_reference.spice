@@ -12,15 +12,18 @@ Qx1_Q2 vss vss e2 pnpmpa AE=2P PE=6U M=8
 Mx1_M3 vref FB,OUT vdd vdd pfet L=1U W=10U
 Rx1_R1 vref e3 83893.4 rppd L=647U W=2U
 Qx1_Q3 vss vss e3 pnpmpa AE=2P PE=6U M=1
-Mx2_MTAIL tail FB,OUT vdd vdd pfet L=1U W=10U
+Mx2_MTAIL tail nb vdd vdd pfet L=1U W=10U
 Mx2_MP1 d1 IN_P,SNS2 tail vdd pfet L=1U W=20U
 Mx2_MP2 d2 IN_N,SNS1 tail vdd pfet L=1U W=20U
 Mx2_MP3 pn pn vdd vdd pfet L=1U W=10U
 Mx2_MP4 FB,OUT pn vdd vdd pfet L=1U W=10U
-Mx2_MN1 d1 d1 vss vss nfet L=1U W=10U
-Mx2_MN2 d2 d2 vss vss nfet L=1U W=10U
-Mx2_MN3 FB,OUT d1 vss vss nfet L=1U W=10U
-Mx2_MN4 pn d2 vss vss nfet L=1U W=10U
+Mx2_MN1 d1 d2 vss vss nfet L=4U W=40U
+Mx2_MN2 d2 d2 vss vss nfet L=4U W=40U
+Mx2_MN3 FB,OUT d1 vss vss nfet L=4U W=40U
+Mx2_MN4 pn d2 vss vss nfet L=4U W=40U
+Mx2_MPB nb nb vdd vdd pfet L=1U W=5U
+Rx2_RB nb vss 1416826.7 rhigh L=1000U W=1U
+Mx2_MCOMP FB,OUT d1 FB,OUT FB,OUT pfet L=5U W=10U M=12
 Rx3_RPU vdd det 1999501.7 rhigh L=1411.3U W=1U
 Mx3_MSENSE det IN_N,SNS1 vss vss nfet L=0.5U W=10U
 Mx3_MKFB FB,OUT det vss vss nfet L=0.5U W=2U
