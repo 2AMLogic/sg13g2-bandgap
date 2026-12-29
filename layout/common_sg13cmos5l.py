@@ -249,7 +249,7 @@ def cont_array(b: Builder, x0: float, y0: float, x1: float, y1: float) -> None:
 # ``metal1.width.1`` 0.16 / ``cont.width.1`` 0.16 -- the cmos5l DRC scripts
 # are symlinks into the pinned sibling ``ihp-sg13g2`` checkout, see the deck
 # module's own docstring), so the proven SG13G2 sizing transfers unchanged.
-TAP_ACTIV_UM = 0.34  # tap island edge: >= activ.width.1/metal1.width.1 (0.15/0.16)
+TAP_ACTIV_UM = 0.36  # tap island edge: 0.1296 um^2 >= native Act.d 0.122 um^2 (issue #1013)
 TAP_IMPLANT_MARGIN_UM = 0.1  # nSD overhang past the Activ island on every side
 TAP_CONT_UM = 0.16  # the one contact: = CNT_A / cont.width.1 floor
 TAP_NWELL_MARGIN_UM = 0.1  # how far the shared NWell must extend past the nSD
@@ -679,28 +679,26 @@ def draw_pnpmpa(
     }
 
 
-# rppd geometry constants -- same "dog-bone" construction ``layout/common.py``
-# ``draw_poly_res`` uses on the SG13G2 side (a marked core exactly ``w`` tall,
-# wider un-marked heads for the terminal contacts), kept identical here so the
-# two ports' resistor footprints stay comparable. The construction's *reason*
-# differs: on SG13G2 the split into two disjoint head polygons is what
-# `klt`'s resistor extractor requires to recognise the device at all; the
-# curated ``sg13cmos5l`` deck recognises no resistor
-# (``EXTRACTION_DECK.resistors == ()``), so here the shape is drawn for
-# physical fidelity to ``rppd_code.py``'s own head/body split, not to satisfy
-# an extractor.
-RES_HEAD_UM = 0.4
-RES_GATPOLY_Y_MARGIN_UM = 0.1
-RES_CONT_MARGIN_UM = 0.1
+# Poly-resistor head and mask constants (issue #1013), following the PDK's own
+# ``rppd_code.py``/``rhigh_code.py`` construction and checked against the native
+# ``sg13cmos5l_maximal.drc`` runset. The terminal head is exactly the stripe's
+# width (no "dog-bone" overhang, which the runset reads as Sal.d), its contacts
+# start exactly ``RES_SAL_CONT_UM`` past the silicide-blocked body (Sal.e, and
+# Rppd.c/Rhi.d's min-and-max), and the implant/block masks are merged
+# rectangles spanning the fold gaps rather than per-stripe shapes.
+RES_SAL_CONT_UM = 0.2  # Sal_e / Rppd_c / Rhi_d: SalBlock to Cont
+RES_HEAD_UM = RES_SAL_CONT_UM + CNT_A + CNT_C  # body edge to head end
+RES_SAL_ENC_UM = 0.2  # Sal_c: SalBlock extension over GatPoly
+RES_IMPLANT_ENC_UM = 0.18  # Rppd_b / Rhi_c: pSD (and nSD) enclosure of GatPoly
+#: Metal1 terminal pad overhang past the stripe's sides. Metal only.
+RES_PAD_X_MARGIN_UM = 0.2
 
 #: Minimum drawn space between two adjacent serpentine legs (issue #173's
 #: fold), identical in value and in reasoning to ``layout/common.py``'s
 #: SG13G2 constant of the same name: the notch between two legs of one folded
 #: resistor is an ordinary ``GatPoly`` space, and this deck's
 #: ``gatpoly.space.1`` floor is the same 0.18 um -- 0.4 um clears it by
-#: 0.22 um and still leaves 0.3 um once a terminal head's
-#: ``RES_GATPOLY_Y_MARGIN_UM`` overhang eats into the gap beside its
-#: neighbouring leg. A floor, not the drawn value:
+#: 0.22 um. A floor, not the drawn value:
 #: :func:`~layout.serpentine.fold_plan` may widen it by a few nanometres
 #: (on the 5 nm manufacturing grid, issue #573) to keep the x-footprint
 #: exactly where the #173 fold drew it, while the stripe length is sized to
@@ -826,9 +824,9 @@ def _draw_poly_res(
     in the pre-fold signature. Both free ends come out on the block's bottom
     row for an even ``legs``; an odd ``legs`` leaves end B on top.
 
-    The un-marked ``GatPoly`` "head" at each free end -- wider than the leg
-    by ``RES_GATPOLY_Y_MARGIN_UM``, ``RES_HEAD_UM`` long, carrying the
-    contact array and the Metal1 pad -- is drawn for fidelity to
+    The un-marked ``GatPoly`` "head" at each free end -- the stripe's own
+    width, ``RES_HEAD_UM`` long, carrying the contact array and the Metal1
+    pad -- is drawn for fidelity to
     ``rppd_code.py``'s own head/body split, not (as on the SG13G2 side) to
     satisfy an extractor's two-terminal-polygon requirement.
 
@@ -841,33 +839,43 @@ def _draw_poly_res(
     core = geom["core"]
     y_top = geom["y_top"]
 
-    core_layers = [L_GATPOLY, L_POLYRES, L_EXTBLOCK, L_PSD, L_SALBLOCK]
-    if flavor == "rhigh":
-        # The one layer that distinguishes the two flavours -- rhigh_code.py
-        # declares `nsdlayer = 'nSD'` and encloses the body by `Rhi_c`;
-        # rppd_code.py declares no nSD at all. Same discriminator
-        # layout/common.py's SG13G2 draw_poly_res draws.
-        core_layers.append(L_NSD)
-    for layer in core_layers:
+    for layer in (L_GATPOLY, L_POLYRES):
         for box in core:
             b.box(layer, *box)
 
+    # Silicide block: the stripes' whole span as one rectangle, plus one per
+    # row of bends. The fold gap (< 0.82 um) cannot hold two separately
+    # enclosed masks (Sal.b/Sal.c), so they merge across it, as the PCell's do.
+    sal = RES_SAL_ENC_UM
+    b.box(L_SALBLOCK, x0 - sal, y0, x0 + plan["width_um"] + sal, y_top)
+    for first_link, y_lo, y_hi in (
+        (0, y_top, y_top + w_um + sal),  # top bends: even links
+        (1, y0 - w_um - sal, y0),  # bottom bends: odd links
+    ):
+        links = range(first_link, legs - 1, 2)
+        if links:
+            b.box(
+                L_SALBLOCK,
+                leg_x(links[0]) - sal, y_lo,
+                leg_x(links[-1] + 1) + w_um + sal, y_hi,
+            )
+
     def _terminal(index: int, at_top: bool, net: str) -> tuple[float, float, float, float]:
         """Draw one free end's head + contact array + Metal1 pad; return the pad."""
-        head_x0 = leg_x(index) - RES_GATPOLY_Y_MARGIN_UM
-        head_x1 = leg_x(index) + w_um + RES_GATPOLY_Y_MARGIN_UM
+        head_x0 = leg_x(index)
+        head_x1 = leg_x(index) + w_um
+        pad_x0 = head_x0 - RES_PAD_X_MARGIN_UM
+        pad_x1 = head_x1 + RES_PAD_X_MARGIN_UM
         if at_top:
             head_y0, head_y1 = y_top, y_top + RES_HEAD_UM
-            pad = (head_x0 - 0.1, head_y0, head_x1 + 0.1, head_y1 + 0.1)
+            cont_y0, cont_y1 = head_y0 + RES_SAL_CONT_UM, head_y1 - CNT_C
+            pad = (pad_x0, head_y0, pad_x1, head_y1 + 0.1)
         else:
             head_y0, head_y1 = y0 - RES_HEAD_UM, y0
-            pad = (head_x0 - 0.1, head_y0 - 0.1, head_x1 + 0.1, head_y1)
+            cont_y0, cont_y1 = head_y0 + CNT_C, head_y1 - RES_SAL_CONT_UM
+            pad = (pad_x0, head_y0 - 0.1, pad_x1, head_y1)
         b.box(L_GATPOLY, head_x0, head_y0, head_x1, head_y1)
-        cont_array(
-            b,
-            leg_x(index) + CNT_C, head_y0 + RES_CONT_MARGIN_UM,
-            leg_x(index) + w_um - CNT_C, head_y1 - RES_CONT_MARGIN_UM,
-        )
+        cont_array(b, head_x0 + CNT_C, cont_y0, head_x1 - CNT_C, cont_y1)
         b.box(L_METAL1, *pad)
         b.net_label(net, (pad[0] + pad[2]) / 2, (pad[1] + pad[3]) / 2)
         return pad
@@ -877,6 +885,24 @@ def _draw_poly_res(
     # an odd one -- the links alternate, so the parity fixes which it is.
     end_a_pad = _terminal(0, at_top=False, net=end_a_net)
     end_b_pad = _terminal(legs - 1, at_top=(legs % 2 == 1), net=end_b_net)
+
+    # Implant and extraction-block masks: one rectangle over body, bends and
+    # heads. ``nSD`` is the one layer that distinguishes rhigh from rppd
+    # (rhigh_code.py declares it; rppd_code.py does not), and Rhi.b wants it
+    # identical to ``pSD``.
+    enc = RES_IMPLANT_ENC_UM
+    y_lo = min(y0 - RES_HEAD_UM - enc, geom["y_bot"] - RES_SAL_ENC_UM)
+    y_hi = max(
+        y_top + (RES_HEAD_UM + enc if legs % 2 == 1 else 0.0),
+        geom["y_ext_top"] + RES_SAL_ENC_UM,
+    )
+    mask_layers = [L_PSD, L_EXTBLOCK] + ([L_NSD] if flavor == "rhigh" else [])
+    for layer in mask_layers:
+        b.box(
+            layer,
+            x0 - RES_SAL_ENC_UM, y_lo,
+            x0 + plan["width_um"] + RES_SAL_ENC_UM, y_hi,
+        )
 
     annotate_y = max(y_top + (RES_HEAD_UM if legs % 2 == 1 else 0.0), geom["y_ext_top"]) + 0.6
     b.annotate(

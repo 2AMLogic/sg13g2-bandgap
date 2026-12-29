@@ -210,7 +210,7 @@
     "engine": "klayout",
     "engine_version": "0.30.14",
     "netgen_binary": null,
-    "layout_sha256": "67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
+    "layout_sha256": "a4e95caffa2384e8268f25c23dca90c2a22ce6ca35fd49db091532137a82b5f0",
     "reference_sha256": "7f95fdc494ecbd440ea1d2ef113dd7a43bc1ee468ee8c11af07737ea8007cda5",
     "reference_netlist_closure": [
       {
@@ -233,7 +233,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
+      "content_hash": "sha256:a4e95caffa2384e8268f25c23dca90c2a22ce6ca35fd49db091532137a82b5f0",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -372,9 +372,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": 47.64,
-            "bottom": 7.6,
-            "right": 48.84,
+            "left": 47.74,
+            "bottom": 7.57,
+            "right": 48.74,
             "top": 8.0
           }
         },
@@ -474,9 +474,9 @@
           "layer": 5,
           "datatype": 0,
           "bbox_um": {
-            "left": -0.1,
-            "bottom": 7.6,
-            "right": 1.1,
+            "left": 0.0,
+            "bottom": 7.57,
+            "right": 1.0,
             "top": 8.0
           }
         },

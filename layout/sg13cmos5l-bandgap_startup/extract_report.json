@@ -12,7 +12,7 @@
     "scope": "repo"
   },
   "netlist_sha256": "4cdd1dceddb25b8600b4445fa44932294e6fc43ac4ab6118e84e76f4e2b167bf",
-  "netlist_normalized_sha256": "b8f312c835457947a0e73d188266c88d783a2b64e4f4647c00f93a2b21aafc12",
+  "netlist_normalized_sha256": "4ff546f0532efec20c6797954b60dc498b2fcd60627965b3225eac2a7541c20a",
   "status": "extracted",
   "device_count": 3,
   "net_count": 6,
@@ -33,7 +33,7 @@
     {
       "layer": 28,
       "datatype": 0,
-      "shapes": 63
+      "shapes": 3
     },
     {
       "layer": 44,
@@ -43,7 +43,7 @@
     {
       "layer": 111,
       "datatype": 0,
-      "shapes": 63
+      "shapes": 1
     },
     {
       "layer": 128,
@@ -130,7 +130,7 @@
         {
           "text": "det",
           "x_um": 48.24,
-          "y_um": 7.75
+          "y_um": 7.735
         },
         {
           "text": "det",
@@ -190,7 +190,7 @@
         {
           "text": "vdd",
           "x_um": 0.5,
-          "y_um": 7.75
+          "y_um": 7.735
         }
       ]
     },
@@ -279,7 +279,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:67c91027ccac6691d80e3e22f6b706b32beaf21f3d21b800194fa7460f7eab2d",
+      "content_hash": "sha256:a4e95caffa2384e8268f25c23dca90c2a22ce6ca35fd49db091532137a82b5f0",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -297,8 +297,8 @@
   "timing": {
     "stages": {
       "read_layout": 0.001,
-      "l2n_extract_netlist": 0.0,
-      "device_extraction": 0.025,
+      "l2n_extract_netlist": 0.001,
+      "device_extraction": 0.081,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
@@ -306,7 +306,7 @@
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.0
     },
-    "total_seconds": 0.042,
-    "unattributed_seconds": 0.014
+    "total_seconds": 0.123,
+    "unattributed_seconds": 0.04
   }
 }
