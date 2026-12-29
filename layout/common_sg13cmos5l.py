@@ -896,13 +896,10 @@ def _draw_poly_res(
         y_top + (RES_HEAD_UM + enc if legs % 2 == 1 else 0.0),
         geom["y_ext_top"] + RES_SAL_ENC_UM,
     )
+    mask = (x0 - RES_SAL_ENC_UM, y_lo, x0 + plan["width_um"] + RES_SAL_ENC_UM, y_hi)
     mask_layers = [L_PSD, L_EXTBLOCK] + ([L_NSD] if flavor == "rhigh" else [])
     for layer in mask_layers:
-        b.box(
-            layer,
-            x0 - RES_SAL_ENC_UM, y_lo,
-            x0 + plan["width_um"] + RES_SAL_ENC_UM, y_hi,
-        )
+        b.box(layer, *mask)
 
     annotate_y = max(y_top + (RES_HEAD_UM if legs % 2 == 1 else 0.0), geom["y_ext_top"]) + 0.6
     b.annotate(
@@ -910,7 +907,14 @@ def _draw_poly_res(
         x0 + plan["width_um"] / 2,
         annotate_y,
     )
-    bbox = geom["bbox"](end_a_pad, end_b_pad)
+    # The masks reach past the core and the pads, so they bound the footprint too.
+    drawn = geom["bbox"](end_a_pad, end_b_pad)
+    bbox = (
+        min(drawn[0], mask[0]),
+        min(drawn[1], mask[1]),
+        max(drawn[2], mask[2]),
+        max(drawn[3], mask[3]),
+    )
     return {
         "length": l_um,
         "end_a_pad": end_a_pad,

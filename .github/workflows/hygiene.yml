@@ -372,3 +372,6 @@ jobs:
 
       - name: SG13CMOS5L PNP contact geometry
         run: python3 layout/test_sg13cmos5l_pnp_contacts.py
+
+      - name: SG13CMOS5L resistor footprint
+        run: python3 layout/test_sg13cmos5l_res_bbox.py
