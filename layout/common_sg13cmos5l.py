@@ -308,6 +308,33 @@ def draw_well_tap(
     return pad
 
 
+def draw_substrate_tap(
+    b: Builder,
+    x0: float,
+    y0: float,
+    net: str,
+) -> tuple[float, float, float, float]:
+    """Draw one p+ substrate-tie island and return its ``Metal1`` pad.
+
+    The substrate counterpart of :func:`draw_well_tap`: ``pSD``-covered
+    ``Activ`` *outside* every ``NWell`` (the curated ``sg13cmos5l`` deck's
+    ``tap_pplus``), one ``Cont`` and a ``Metal1`` pad labelled ``net``. It
+    joins the deck's substrate global -- every NMOS body and poly-resistor
+    bulk -- to ``net``. The caller keeps it clear of wells and devices and
+    wires the pad into the ``net`` rail.
+    """
+    half_activ = TAP_ACTIV_UM / 2
+    half_psd = half_activ + TAP_IMPLANT_MARGIN_UM
+    half_cont = TAP_CONT_UM / 2
+    pad = (x0 - half_activ, y0 - half_activ, x0 + half_activ, y0 + half_activ)
+    b.box(L_ACTIV, *pad)
+    b.box(L_PSD, x0 - half_psd, y0 - half_psd, x0 + half_psd, y0 + half_psd)
+    b.box(L_CONT, x0 - half_cont, y0 - half_cont, x0 + half_cont, y0 + half_cont)
+    b.box(L_METAL1, *pad)
+    b.net_label(net, x0, y0)
+    return pad
+
+
 def draw_hv_pmos(
     b: Builder,
     name: str,

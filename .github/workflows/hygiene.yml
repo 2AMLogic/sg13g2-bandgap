@@ -88,6 +88,12 @@ jobs:
         # -- serpentine imports no klayout.
         run: python3 layout/test_serpentine.py
 
+      - name: SG13CMOS5L resistor LVS self-test
+        # Issue #1002: the amplifier and top LVS requests must keep comparing
+        # the folded rhigh resistors on R/L/W with their bulk on vss, and the
+        # committed amplifier verdict must stay `match`. Stdlib only.
+        run: python3 layout/test_sg13cmos5l_lvs_requests.py
+
       - name: Loop-gain solve-quality gate self-test
         # Issue #297: the guard that stops numerically corrupted AC solves
         # (#289's 36.3 / 43.9 deg artifacts) from being recorded as evidence.

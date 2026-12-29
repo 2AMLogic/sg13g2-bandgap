@@ -59,6 +59,17 @@ class ToleranceScope(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertIn("U128", found[0])
 
+    def test_sg13cmos5l_folded_resistors_pass(self) -> None:
+        for cell, names in (("amp", ["B"]), ("top", ["X2_RB", "X3_RPU"])):
+            rel = f"layout/sg13cmos5l-bandgap_{cell}/lvs_report.json"
+            findings = [tolerated(n, cls="rhigh") for n in names]
+            self.assertEqual(problems(findings, rel=rel), [])
+
+    def test_sg13cmos5l_top_rppd_is_rejected(self) -> None:
+        # The cell's tolerance also reaches its `rppd` devices; none is listed.
+        rel = "layout/sg13cmos5l-bandgap_top/lvs_report.json"
+        self.assertEqual(len(problems([tolerated("X1_R1")], rel=rel)), 1)
+
     def test_width_of_a_folded_resistor_is_rejected(self) -> None:
         self.assertEqual(len(problems([tolerated("X1_R1", "w_um")])), 1)
 

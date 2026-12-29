@@ -79,6 +79,9 @@ sky130-comparator#332.
 - **`layout/test_lvs_reference.py`** — self-test of the LVS reference
   generator's resistor guard (#582) and internal-net scoping (#846).
   Stdlib only; no klayout.
+- **`layout/test_sg13cmos5l_lvs_requests.py`** — the SG13CMOS5L amp and top
+  LVS requests compare `rhigh` on `R`/`L`/`W` with its bulk on `vss`, and the
+  committed amp verdict is `match` (#1002). Stdlib only.
 - **`sim/loop-gain-phase-margin/tools/test_solve_quality.py`** — regression
   test of the loop-gain solve-quality gate (#289, wired in by #297). It
   replays committed corrupted and clean AC responses, read-only, through

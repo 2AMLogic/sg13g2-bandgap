@@ -9,45 +9,74 @@
 * pin fb,out
 * pin in_n,sns1
 * pin in_p,sns2
+* pin nb
 * pin pn
 * pin tail
 * pin vdd
 * pin vref
 * pin vss
-.SUBCKT sg13cmos5l_bandgap_top d1 d2 det e2 e3 fb|out in_n|sns1 in_p|sns2 pn
+.SUBCKT sg13cmos5l_bandgap_top d1 d2 det e2 e3 fb|out in_n|sns1 in_p|sns2 nb pn
 + tail vdd vref vss
-* device instance $1 r0 *1 0,80 nfet
-M$1 fb|out d1 vss vss nfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $2 r0 *1 20,80 nfet
-M$2 d1 d1 vss vss nfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $3 r0 *1 45,80 nfet
-M$3 d2 d2 vss vss nfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $4 r0 *1 65,80 nfet
-M$4 pn d2 vss vss nfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $5 r0 *1 159,80 nfet
-M$5 det in_n|sns1 vss vss nfet L=0.5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $6 r0 *1 184,80 nfet
-M$6 fb|out det vss vss nfet L=0.5U W=2U AS=0.8P AD=0.8P PS=4.8U PD=4.8U
+* device instance $1 r0 *1 187,80 nfet
+M$1 det in_n|sns1 vss vss nfet L=0.5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $2 r0 *1 212,80 nfet
+M$2 fb|out det vss vss nfet L=0.5U W=2U AS=0.8P AD=0.8P PS=4.8U PD=4.8U
+* device instance $3 r0 *1 30,110 nfet
+M$3 fb|out d1 vss vss nfet L=4U W=40U AS=16P AD=16P PS=80.8U PD=80.8U
+* device instance $4 r0 *1 80,110 nfet
+M$4 pn d2 vss vss nfet L=4U W=40U AS=16P AD=16P PS=80.8U PD=80.8U
+* device instance $5 r0 *1 30,120 nfet
+M$5 d1 d2 vss vss nfet L=4U W=40U AS=16P AD=16P PS=80.8U PD=80.8U
+* device instance $6 r0 *1 80,120 nfet
+M$6 d2 d2 vss vss nfet L=4U W=40U AS=16P AD=16P PS=80.8U PD=80.8U
 * device instance $7 r0 *1 0,60 pfet
 M$7 vdd fb|out in_n|sns1 vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
 * device instance $8 r0 *1 45,60 pfet
 M$8 vdd fb|out in_p|sns2 vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
 * device instance $9 r0 *1 180,60 pfet
 M$9 vdd fb|out vref vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $10 r0 *1 20,100 pfet
+* device instance $10 r0 *1 30,132 pfet
 M$10 tail in_p|sns2 d1 vdd pfet L=1U W=20U AS=8P AD=8P PS=40.8U PD=40.8U
-* device instance $11 r0 *1 45,100 pfet
+* device instance $11 r0 *1 80,132 pfet
 M$11 tail in_n|sns1 d2 vdd pfet L=1U W=20U AS=8P AD=8P PS=40.8U PD=40.8U
-* device instance $12 r0 *1 20,120 pfet
-M$12 vdd fb|out tail vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $13 r0 *1 45,120 pfet
-M$13 vdd pn fb|out vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $14 r0 *1 70,120 pfet
-M$14 vdd pn pn vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
-* device instance $15 r0 *1 52,49.025 rppd
-X$15 in_p|sns2 e2 vss rppd r=11070.5150764 L=85.143243U W=2U
-* device instance $16 r0 *1 199.3,33 rppd
-X$16 vref e3 vss rppd r=83910.2391474 L=647.12973U W=2U
-* device instance $17 r0 *1 124.37,108.767 rhigh
-X$17 vdd det vss rhigh r=1997706.71171 L=1410.032973U W=1U
+* device instance $12 r0 *1 18,143 pfet
+M$12 vdd nb nb vdd pfet L=1U W=5U AS=2P AD=2P PS=10.8U PD=10.8U
+* device instance $13 r0 *1 34,143 pfet
+M$13 vdd nb tail vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $14 r0 *1 68,143 pfet
+M$14 vdd pn fb|out vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $15 r0 *1 84,143 pfet
+M$15 vdd pn pn vdd pfet L=1U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $16 r0 *1 16,152 pfet
+M$16 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $17 r0 *1 29,152 pfet
+M$17 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $18 r0 *1 42,152 pfet
+M$18 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $19 r0 *1 55,152 pfet
+M$19 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $20 r0 *1 68,152 pfet
+M$20 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $21 r0 *1 81,152 pfet
+M$21 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $22 r0 *1 16,161 pfet
+M$22 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $23 r0 *1 29,161 pfet
+M$23 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $24 r0 *1 42,161 pfet
+M$24 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $25 r0 *1 55,161 pfet
+M$25 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $26 r0 *1 68,161 pfet
+M$26 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $27 r0 *1 81,161 pfet
+M$27 fb|out d1 fb|out fb|out pfet L=5U W=10U AS=4P AD=4P PS=20.8U PD=20.8U
+* device instance $28 r0 *1 52,49.025 rppd
+X$28 in_p|sns2 e2 vss rppd r=11070.5150764 L=85.143243U W=2U
+* device instance $29 r0 *1 199.3,33 rppd
+X$29 vref e3 vss rppd r=83910.2391474 L=647.12973U W=2U
+* device instance $30 r0 *1 40.02,91.862 rhigh
+X$30 nb vss vss rhigh r=1414335.24775 L=998.241351U W=1U
+* device instance $31 r0 *1 152.37,108.767 rhigh
+X$31 vdd det vss rhigh r=1997706.71171 L=1410.032973U W=1U
 .ENDS sg13cmos5l_bandgap_top

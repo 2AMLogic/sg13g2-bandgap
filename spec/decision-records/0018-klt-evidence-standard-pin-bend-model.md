@@ -174,6 +174,24 @@ rest of that record's procedure stands unchanged.
      extraction and is disclosed stale for that reason. The re-minted
      netlists' own re-runs are tracked in #988 (with #278, #387 and #946).
 
+### Scope extension to two SG13CMOS5L reports (2026-12-29, issue #1002)
+
+The curated LVS requests of `sg13cmos5l-bandgap_amp` and
+`sg13cmos5l-bandgap_top` also declare `parameter_tolerance: 0.002`, so both
+reports join the scope checker's registry:
+
+| Report | Folded resistors | Measured residual (`r`, `l_um`) |
+|---|---|---|
+| `sg13cmos5l-bandgap_amp` | `rhigh` `RB` | -0.18 % |
+| `sg13cmos5l-bandgap_top` | `rhigh` `RB`, `RPU` | -0.18 %, -0.09 % |
+
+The number is unchanged. `RB` is the compensated amplifier's 42-leg
+serpentine; the extractor's bend term differs from the PDK compact model
+(klayout-tools#11970). Its residual is above the 0.09 % this record was
+sized on and leaves less margin under 0.2 %. `sg13cmos5l-bandgap_top` also
+compares `rppd` on `R`, so the tolerance reaches those devices. None is
+absorbed, none is listed, and the checker fails if one ever is.
+
 ## Alternatives considered
 
 - **Keep 0.8.0 and the 10 % allowance** — leaves every folded resistor

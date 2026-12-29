@@ -2962,64 +2962,48 @@ the committed `drc_report.json` too — for a *different* reason, namely that
 the deck's DRC rules still apply the general-case thresholds regardless of
 `ThickGateOx`. See "SG13CMOS5L: LVS" below, item 3.
 
-## Cell: `sg13cmos5l-bandgap_amp` (issue #74)
+## Cell: `sg13cmos5l-bandgap_amp` (issue #74, redrawn in #1002)
 
-One-to-one with `design/sg13cmos5l/netlist/bandgap_amp.spice` (schematic from
-#70): `MTAIL`/`MP3`/`MP4` `sg13_hv_pmos` `w=10u l=1u`, `MP1`/`MP2`
-`sg13_hv_pmos` `w=20u l=1u`, `MN1`–`MN4` `sg13_hv_nmos` `w=10u l=1u`. Top
-cell `sg13cmos5l_bandgap_amp`, bbox `(-7.0, -1.24)`–`(77.0, 41.7)` µm
-(widened from `(-5.27, -1.24)`–`(75.62, 41.7)`: two new boundary port pads
-for `in_p`/`in_n`, issue #76 -- see this cell's own "Boundary ports"
-section below), 759 polygons across 9 layer/datatype combinations. **The
-first CMOS5L cell in this repo whose bounding box is set by its own
-devices** rather than by a straight,
-unfolded resistor bar — it has no resistor.
+One-to-one with `design/sg13cmos5l/netlist/bandgap_amp.spice`, the
+compensated amplifier of PR #877: `MTAIL` 10u/1u (gate `nb`), `MP1`/`MP2`
+20u/1u, `MP3`/`MP4` 10u/1u, `MN1`–`MN4` 40u/4u (`MN2` the only diode), `MPB`
+`sg13_hv_pmos` 5u/1u, `RB` `rhigh` 1u/1000u, and `MCOMP` `sg13_hv_pmos`
+10u/5u `m=12`, drawn as twelve units. Top cell `sg13cmos5l_bandgap_amp`, bbox
+`(-12, -0.9)`–`(96, 84.7)` µm (108 × 85.6; the previous amplifier was 84 ×
+42.9).
 
-**The NMOS primitive landed here.** `bandgap_core` is all-PMOS, so
-`common_sg13cmos5l.py` had no NMOS footprint before this issue.
-`draw_hv_nmos` is transcribed from CMOS5L's own `nmosHV_code.py`, which
-declares only `Activ`/`GatPoly`/`Cont`/`Metal1`/`ThickGateOx` — **no implant
-marker and no well**. That is not an omission in the transcription: in SG13's
-layer scheme `pSD` (14/0) is the only drawn implant mask and n+ is its
-complement, and the curated deck models exactly that split ("NMOS = active
-outside nwell, PMOS = active inside nwell"). Source and drain are mirrored
-relative to `draw_hv_pmos` (source at the bottom), so a shared `vss` rail sits
-directly under the NMOS row.
+**Floorplan, bottom to top**: `vss` rail; `RB` as a 42-leg serpentine; the
+four NMOS in a 2 × 2 block; the input pair; `MPB`/`MTAIL`/`MP4`/`MP3` under
+the `vdd` rail; `MCOMP` as a 6 × 2 array. See `generate.py`'s own sketch.
 
-**Not planar — one poly underpass, deliberately.** Unlike `bandgap_core`,
-this circuit has *no* planar single-metal solution, and the obstruction is
-structural rather than a placement accident: `out` has members in all three
-device rows, `MTAIL`'s drain must cross the same band between the top PMOS row
-and the input pair, and `out`'s bottom member sits outside the span
-`MTAIL`'s drop has to land in. Swapping columns moves the crossing; it does
-not remove it. So `out`'s lane dips onto `GatPoly` for 8 µm (x=16..24 at
-y=36) and passes *under* `MTAIL`'s Metal1 drop — a real crossing, since
-`GatPoly` and `Metal1` are separate conductors in the deck's connectivity
-graph, joined only through `Cont` (6/0). Verified rather than asserted:
-`extract_report.json` reports `out` and `tail` as two distinct whole nets and
-`merged_net_labels` is empty. The underpass crosses field only (a poly strip
-over `Activ` would be a parasitic transistor, not a wire).
+**Two wells.** `MCOMP`'s body is `out`, not `vdd`, so its units sit in their
+own `NWell` with three n+ taps wired to `out`. The other PMOS share one well
+with two taps to `vdd`.
 
-**Column order is the circuit's own net-adjacency order.** `MN3 -d1- MN1` and
-`MN2 -d2- MN4` each become one continuous `GatPoly` gate bar over field, with
-the input pair sitting directly above its own diode-connected load so
-`d1`/`d2` are straight vertical drops; the top row follows the circuit's path
-`MP3 -pn- MP4 -out- MTAIL`, which puts the mirror pair adjacent (one shared
-gate bar again). See `generate.py`'s own floorplan sketch.
+**Substrate tie.** One p+ tap on the `vss` trunk (`draw_substrate_tap()`)
+joins the substrate, which is every NMOS body and `RB`'s bulk, to `vss`.
+
+**Routing on one metal.** Horizontal runs are `Metal1`; long vertical runs in
+the field left and right of the devices are `GatPoly` risers that pass under
+every track they do not join, plus one `poly_underpass()` where `out` crosses
+`MTAIL`'s drain drop. `extract_report.json` lists every schematic net whole
+and `merged_net_labels` empty; its four `unmodelled_poly` entries are
+deliberate poly routing.
+
+**Why 42 legs.** `layout/serpentine.py` sizes a fold to the PDK compact model,
+whose effective width is the drawn width. The curated deck's extractor uses
+`w - 0.04 um` in the bend term, so it reads `L` short by about 0.043 µm per
+bend ([klayout-tools friction, filed generically](#tooling-friction-filed-upstream)).
+At 42 legs `RB` extracts as `L=998.241351U` (-0.18 %), inside the 0.2 % fold
+tolerance the SG13G2 requests and `gen_pex_netlist_body.py` use; at 56 legs
+it read -0.23 %.
 
 ### Boundary ports for `bandgap_top` assembly (issue #76) — `sg13cmos5l-bandgap_amp`
 
-`vdd` (top rail), `vss` (bottom rail) and `out` were already flush with this
-cell's own bounding box; `in_p`/`in_n` were interior poly gate taps
-(`X_IN_P_TAB=7`, `X_IN_N_TAB=58`) and each now gets a dedicated
-`boundary_port()`, reached by extending its own gate-link sideways at `y=20`
-across a second and third `poly_underpass()`. **The per-net routes and the
-nets they cross are in `generate.py`'s own module docstring**, in its section
-of this same name, next to the code that draws them. The pads added
-reachability, not topology: `klt drc` stayed `clean` and `klt extract`'s
-device/net list was byte-identical to the pre-#76 committed one. Full
-account: issue
-[#76](https://github.com/2AMLogic/sg13g2-bandgap/issues/76) (closed).
+`vdd` is the top PMOS row's rail, run out to the right edge; `vss` is the
+bottom rail; `out` and `in_p` are pads on the left edge and `in_n` on the
+right edge. `bandgap_top/generate.py` carries the same boxes in
+`_AMP_PORTS_LOCAL`.
 
 ## Cell: `sg13cmos5l-bandgap_startup` (issue #74)
 
@@ -3099,14 +3083,15 @@ leaf GDS files as `klayout.db` cell instances (`kdb.CellInstArray`) into one
 new layout, then draws only the inter-cell routing between each leaf's own
 `boundary_port()` pad (issue #76) — no leaf cell's own internal geometry is
 touched. Top cell `sg13cmos5l_bandgap_top`, bbox `(-18.5, -3.21)`–`(229.5,
-132.304)` µm (248.00 × 135.51), assembled from
+164.7)` µm (248.00 × 167.91 since #1002; 135.51 tall before), assembled from
 `sg13cmos5l-bandgap_core.gds` (~230 µm), `sg13cmos5l-bandgap_amp.gds`
-(~84 µm) and `sg13cmos5l-bandgap_startup.gds` (~85 µm).
+(~108 µm) and `sg13cmos5l-bandgap_startup.gds` (~85 µm).
 
 **Floorplan (issue #177): two rows around a shared routing channel.**
 `sg13cmos5l_bandgap_core` (230.1 × 64.9 µm) is row A at the origin;
-`sg13cmos5l_bandgap_amp` (84.0 × 42.9) and `sg13cmos5l_bandgap_startup`
-(84.6 × 53.5) sit side by side in row B at `dy = 80`, 22.8 µm apart; the
+`sg13cmos5l_bandgap_amp` (108 × 85.6, at `dx = 10`) and
+`sg13cmos5l_bandgap_startup` (84.6 × 53.5, at `dx = 128`) sit side by side in
+row B at `dy = 80`, 21.8 µm apart (#1002); the
 five Metal1 buses live in the empty channel at `y = 65…75` between them.
 Row A rises into the channel, row B drops into it. No mirroring: every
 inter-cell connection is routed via a dedicated bus/column rather than
@@ -3210,6 +3195,29 @@ again: #243's `e2` fix merged the two `e2` islands, so the currently
 committed `extract_report.json` records `net_count: 13`, `pin_count: 13` —
 `device_count` (17) and `device_counts` are still unchanged from this
 paragraph's own re-verification.)
+
+**Recomposed for the compensated amplifier (#1002).** Row B moved as above
+and the riser columns beside `amp` moved with its new ports; the bus stack,
+`core`'s placement and the three external ports did not move. The current
+reports: curated DRC `clean`/0; the PDK's maximal runset (the "Native maximal
+DRC" command above) 0 markers; `klt extract` reads `{nfet: 6, pfet: 21,
+rhigh: 2, rppd: 2}` (31 devices, the twelve `MCOMP` units counted singly),
+14 nets, and `merged_net_labels` holds only same-net name pairs (`fb|out`,
+`in_n|sns1`, `in_p|sns2`). The device counts, net counts and LVS tallies in
+the dated narratives below describe the previous amplifier.
+
+- **Curated LVS**: `mismatch`, 19 findings / 12 error-severity (7
+  `device.unmatched`, 2 `net.merged`, 2 `net.split`, 1 `topology`), devices 18
+  matched of 20 layout / 23 reference (after `options.combine_devices` merges
+  `MCOMP`'s twelve units), nets 8/14. `RB` and `RPU` pair, on `R`/`L`/`W`
+  within 0.2 %. What is unmatched is the three `pnpMPA` and `R1`/`R2`.
+- **ERC**: `erc_status: clean`, 0 findings. The spec grades each well
+  population against its own net: `vdd`, `MCOMP`'s well against `fb`, and the
+  `pnpMPA` wells against `vss`.
+- **PEX**: `extracted`, 31 devices, 134 R/C lines (120 R, 14 C),
+  `netlist_sha256 fbb5484c…`. No PEX bench has run on these bytes (#988).
+  The CMOS5L startup PEX body template is hand-transcribed from the old
+  netlist and has no generator, so a re-run must update it first (#916).
 
 **Port names, on two layers (issue #937).** The three external ports are
 named by `Builder.port_label`, which writes the same text at the same point
@@ -3441,7 +3449,8 @@ alone:
   the deck-synthesized `vsubs` placeholder that `bandgap_amp`'s and
   `bandgap_startup`'s own *standalone* leaf-level extractions still report
   (`bandgap_amp` 4 ×, `bandgap_startup` 2 ×, re-confirmed from their
-  committed extract reports; see "SG13CMOS5L: LVS" below). This is
+  committed extract reports; see "SG13CMOS5L: LVS" below; since #1002
+  `bandgap_amp` draws its own substrate tap and reads `vss`). This is
   the same composition effect the SG13G2 side's own Cause A documents for
   its resistor bulk terminals: once assembled, the whole layout's substrate
   is one physically continuous node, and some leaf's own tap — not this
@@ -3723,13 +3732,25 @@ Each is a layout/schematic decision with its own record to write, not a
 label; none was touched here, and `status: "mismatch"` is reported as the
 runset gave it.
 
-**Re-mint for the compensated amplifier (PR #877).** The counts and causes
-above describe the previous amplifier's reference. `lvs_report.runset.json` is
-now minted (same `klt 0.10.9` and runset, committed GDS) against the current reference,
-whose `sub!` poly-resistor bodies are tied to `vss`: `mismatch`, 54 findings /
-52 error-severity, devices 3 matched of 17 layout / 23 reference. The layout
-still draws the previous amplifier (#1002), and the causes have not been
-re-derived against this report.
+**Re-mint on the redrawn layout (#1002).** `lvs_report.runset.json` is now
+minted (same `klt 0.10.9` and runset) on the GDS that draws the compensated
+amplifier: `mismatch`, 18 findings / 18 error-severity (7 `device.unmatched` +
+11 `net.unmatched`), devices 18 matched of 20 layout / 23 reference, nets
+5/14, pins 3/3. Every MOS, `RB` and `RPU` pair. The unmatched devices are the
+three `pnpMPA` (cause 1) and `R1`/`R2` on both sides (cause 2). The table and causes above are the #937-era record
+against the previous amplifier.
+
+**`NB` has its own cause: `RB`'s fold.** The net findings do not all come
+from the `pnpMPA` and `R1`/`R2`. The runset reads the folded `RB` as
+`l=22.325u b=41 ps=0.44u` (leg geometry), while the reference card states the
+straight bar, `l=1000u b=0`. The native cross-reference grades that pair
+`MatchWithWarning`, which `klt` 0.10.9 counts as a matched device
+([klayout-tools#10564](https://github.com/2AMLogic/klayout-tools/issues/10564)),
+so only net `$25` / `NB` reports it. Changing only those three parameters in
+a diagnostic copy of the reference removes the `NB` finding (18 to 17
+findings, matched nets 5/14 to 6/14). This is a different quantity from the
+curated deck's effective length, `L=998.241351U`, which the curated LVS
+compares with the card's 1000u.
 
 ### ERC supply spec — structural power delivery (T1 item 11, issue #225)
 
@@ -3965,7 +3986,7 @@ and its own `sg13cmos5l_tech.json` `techParams` table, cited per constant in
 | Cell | Report | Status | Deck (content hash) |
 | --- | --- | --- | --- |
 | `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint; #633 re-mint on the base-contact-repair GDS — still `clean`/0) |
-| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint) |
+| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:fabcfa52…` (#1002, redrawn cell, `klt 0.10.9`) |
 | `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/drc_report.json` | `clean`, 0 violations | `sg13cmos5l`, `sha256:5a43b8eb…` (#561 step-2 `klt 0.8.0` re-mint) |
 
 Reproduce: `klt drc --check layout/sg13cmos5l-bandgap_<cell>/drc_report.json`
@@ -4010,7 +4031,7 @@ two gate rectangles merge into one plain rectangle with no junction at all.
 | Cell | Report | Status | Engine |
 | --- | --- | --- | --- |
 | `sg13cmos5l-bandgap_core` | `layout/sg13cmos5l-bandgap_core/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (25 findings, 23 error-severity — re-minted under the same pin on the PDK-convention fold; `R1`/`R2` extract at `L = area/W`, 642.6 / 82.3 um against the schematic's 647 / 85.1, and leave candidate pairing: `device.unmatched` 8 → 10, klayout-tools#9428; matched counts unchanged at 0/8 and 2/8). Pre-#907: `mismatch` (23 findings, 21 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.6.0` mint read 24/23 with identical matched counts) | `klayout` (`klayout.db.NetlistComparer`) |
-| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | `mismatch` (8 findings, 7 error-severity — unchanged by the #561 step-2 `klt 0.8.0` re-mint, same categories) | `klayout` (`klayout.db.NetlistComparer`) |
+| `sg13cmos5l-bandgap_amp` | `layout/sg13cmos5l-bandgap_amp/lvs_report.json` | **#1002:** `match` (4 warning-severity findings, 0 error-severity, `klt 0.10.9`; see "Current `bandgap_amp` result" below) | `klayout` (`klayout.db.NetlistComparer`) |
 | `sg13cmos5l-bandgap_startup` | `layout/sg13cmos5l-bandgap_startup/lvs_report.json` | **#907 (2026-12-08):** `mismatch` (18 findings, 15 error-severity — re-minted under the same pin on the PDK-convention fold; `RPU` extracts at `L = area/W`, 1407.86 um against the schematic's 1411.3, and leaves candidate pairing: `device.unmatched` 3 → 4, klayout-tools#9428; matched counts unchanged at 0/3 and 0/5). Pre-#907: `mismatch` (17 findings, 14 error-severity — #561 step-2 `klt 0.8.0` re-mint, 2026-11-18; the `0.3.0` mint read 17/15: one `device.unmatched` became a `device.geometry_not_compared` warning, matched counts identical) | `klayout` (`klayout.db.NetlistComparer`) |
 
 ```
@@ -4021,16 +4042,29 @@ bandgap_core     nets: layout=8   reference=8  matched=2
                  device.unmatched became 8 + 1 device.geometry_not_compared
                  warning under the 0.8.0 comparer, #561 step 2)
 
-bandgap_amp      nets: layout=10  reference=9  matched=4
-                 devices: layout=9   reference=9  matched=5
-                 device.body_unverified 1, device.unmatched 4,
-                 net.merged 1, net.split 2
+bandgap_amp      nets: layout=10  reference=10 matched=10
+                 devices: layout=12  reference=12 matched=12
+                 device.bulk_reconciled 1,
+                 device.geometry_not_compared 1,
+                 device.parameter_tolerated 2 (all warnings)
 
 bandgap_startup  nets: layout=6   reference=5  matched=0
                  devices: layout=3   reference=3  matched=0
                  device.body_unverified 1, device.geometry_not_compared 1,
                  device.unmatched 3, net.unmatched 11, topology 1
 ```
+
+**Current `bandgap_amp` result (#1002).** `match`: 12/12 devices, 10/10
+nets. The substrate tap on the `vss` trunk makes the four NMOS bodies and
+`RB`'s bulk read `vss`. The request declares that bulk for the two-terminal
+reference card (`reference.device_bulk: {"rhigh": "vss"}`), compares `rhigh`
+on `R`/`L`/`W` with `parameter_tolerance: 0.002`, and sets
+`options.combine_devices`, without which `MCOMP`'s twelve drawn units cannot
+pair with the reference's one `M=12` card. The two
+`device.parameter_tolerated` warnings are `RB`'s `R` and `L` at -0.18 %. A
+scratch build with `L_RB` halved reads `mismatch` (2 `device.property`, 2
+`topology`), so the resistor's size is checked. The causes listed below for
+the previous amplifier no longer apply to this cell.
 
 Reproduce: `klt lvs lvs_request.json` from
 `layout/sg13cmos5l-bandgap_<cell>/` (the request's relative paths resolve
@@ -4276,7 +4310,8 @@ apply everywhere, and cause 4 turns out to be far more damaging than
    (nfet-only, untouched by #240) is unaffected, still one. **The
    `nfet`/substrate half of this cause is unchanged and still open**
    (`bandgap_amp` 4 × `vsubs`, `bandgap_startup` 2 × `vsubs`, both
-   standalone) — only the `pfet`/well half closed, and it closed for real:
+   standalone; #1002 has since closed the `bandgap_amp` half with a drawn
+   substrate tap, so the probe below is a pre-#1002 record for that cell) — only the `pfet`/well half closed, and it closed for real:
    the PMOS bodies now resolve to `vdd`, not merely to a diagnostic that
    stopped firing.
 
@@ -4389,11 +4424,11 @@ for what is and is not still an upstream gap.
 ### `bandgap_amp`'s poly underpass reads as an unmodelled resistor body
 
 One further finding from #74, benign but worth recording so a future reader
-does not chase it: `bandgap_amp`'s `extract_report.json` carries an
-`unmodelled_poly` entry (`bbox_um` 15.65–24.35 × 35.65–36.35, `reason:
-"unmarked"`) and the matching "...absorbed into ordinary interconnect as an
-unintended short" warning. That is the deliberate poly underpass, and the
-absorption is precisely what it is for.
+does not chase it: `bandgap_amp`'s `extract_report.json` carries
+`unmodelled_poly` entries (`reason: "unmarked"`) and the matching "...absorbed
+into ordinary interconnect as an unintended short" warning. Those are the
+deliberate poly routes — since #1002, `out`'s underpass and risers and the
+`nb` and `pn` risers — and the absorption is precisely what they are for.
 
 `klt extract`'s heuristic fires on any poly shape that is not a recognised
 gate, touches `contact` at two or more points, and carries no resistor
@@ -4598,6 +4633,7 @@ issue #480 / #700):
 | An intentional poly underpass is reported as an unmodelled resistor body, with no way to annotate it | [klayout-tools#1425](https://github.com/2AMLogic/klayout-tools/issues/1425) (issue #74) | **closed/completed** — an `ExtractionDeck.poly_interconnect` annotation layer now exists, but `sg13cmos5l` declares none, so the behaviour here is unchanged |
 | `--parasitics` fails outright for `sg13cmos5l` (`_parasitics_registry()` never registers this deck) | [klayout-tools#1440](https://github.com/2AMLogic/klayout-tools/issues/1440) (issue #84) | **closed/completed** (2026-09-19) — the `klt 0.8.0` pin carries the fix, and #480 regenerated the top's `.pex.spice` with real wire R/C under it |
 | A pinned `klayout-tools` release does not pin its KLayout runtime (`klayout>=0.30`, no upper bound), so evidence produced under the pin is not byte-reproducible over time | [klayout-tools#7824](https://github.com/2AMLogic/klayout-tools/issues/7824) (issue #480 / PR #699) | **closed/completed** (2026-11-24) — upstream now warns on an engine mismatch in `klt extract` and documents replaying a report with its recorded engine; this repo's pin is unchanged (DR-0016) and the committed `klayout_version` values still differ, as disclosed in the ["Engine-version disclosure" paragraph](#sg13cmos5l-post-layout-parasitic-extraction-issues-84-480) of the PEX section |
+| The resistor bend term uses the sheet formula's width offset (`rhigh`: -0.04 um), so a folded body's `L` reads about 0.043 um per bend short of the PDK compact model (#1002) | [klayout-tools#11970](https://github.com/2AMLogic/klayout-tools/issues/11970) | open |
 
 Bipolar (`pnpMPA`) recognition is deliberately **not** re-filed: see cause 1
 above — it is the same source file, and the same finding, klayout-tools#1242

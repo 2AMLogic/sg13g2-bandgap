@@ -11,16 +11,16 @@
     "path": "layout/sg13cmos5l-bandgap_top/sg13cmos5l-bandgap_top.extracted.spice",
     "scope": "repo"
   },
-  "netlist_sha256": "5e38ec988ea30e0d38d6f3b551981ffb0b0ae16aa09b457366d5a0c7e34a3971",
-  "netlist_normalized_sha256": "5fa15a81905ddba9cc3a5b23ffa92a057536d71f25a37bc1fe7932b1703e9f0c",
+  "netlist_sha256": "158eadc346ec859a30fbe41127dd60d65b52d9d78e9eb557764aa19dc75d3462",
+  "netlist_normalized_sha256": "b1d2047faaf95ffc6c8412754056eae306570d11fb7fb88dbe69212077db41f3",
   "status": "extracted",
-  "device_count": 17,
-  "net_count": 13,
-  "pin_count": 13,
+  "device_count": 31,
+  "net_count": 14,
+  "pin_count": 14,
   "device_counts": {
     "nfet": 6,
-    "pfet": 8,
-    "rhigh": 1,
+    "pfet": 21,
+    "rhigh": 2,
     "rppd": 2
   },
   "dummy_devices_dropped": 0,
@@ -33,29 +33,29 @@
     {
       "layer": 63,
       "datatype": 0,
-      "shapes": 27
+      "shapes": 41
     }
   ],
   "device_recognition_only_layers": [
     {
       "layer": 28,
       "datatype": 0,
-      "shapes": 9
+      "shapes": 12
     },
     {
       "layer": 44,
       "datatype": 0,
-      "shapes": 14
+      "shapes": 27
     },
     {
       "layer": 111,
       "datatype": 0,
-      "shapes": 3
+      "shapes": 4
     },
     {
       "layer": 128,
       "datatype": 0,
-      "shapes": 105
+      "shapes": 188
     }
   ],
   "device_classes": [
@@ -71,12 +71,12 @@
       "class": "nfet",
       "nets": {
         "s": "vss",
-        "g": "d1",
-        "d": "fb|out",
+        "g": "in_n|sns1",
+        "d": "det",
         "b": "vss"
       },
       "params": {
-        "l_um": 1.0,
+        "l_um": 0.5,
         "w_um": 10.0,
         "as_um2": 4.0,
         "ad_um2": 4.0,
@@ -85,7 +85,7 @@
       },
       "instance_path": [
         {
-          "cell": "sg13cmos5l_bandgap_amp",
+          "cell": "sg13cmos5l_bandgap_startup",
           "array_index": null
         }
       ]
@@ -142,8 +142,32 @@
       "name": "$12",
       "class": "pfet",
       "nets": {
+        "s": "nb",
+        "g": "nb",
+        "d": "vdd",
+        "b": "vdd"
+      },
+      "params": {
+        "l_um": 1.0,
+        "w_um": 5.0,
+        "as_um2": 2.0,
+        "ad_um2": 2.0,
+        "ps_um": 10.8,
+        "pd_um": 10.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$13",
+      "class": "pfet",
+      "nets": {
         "s": "tail",
-        "g": "fb|out",
+        "g": "nb",
         "d": "vdd",
         "b": "vdd"
       },
@@ -163,7 +187,7 @@
       ]
     },
     {
-      "name": "$13",
+      "name": "$14",
       "class": "pfet",
       "nets": {
         "s": "fb|out",
@@ -187,7 +211,7 @@
       ]
     },
     {
-      "name": "$14",
+      "name": "$15",
       "class": "pfet",
       "nets": {
         "s": "pn",
@@ -211,7 +235,319 @@
       ]
     },
     {
-      "name": "$15",
+      "name": "$16",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$17",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$18",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$19",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$2",
+      "class": "nfet",
+      "nets": {
+        "s": "vss",
+        "g": "det",
+        "d": "fb|out",
+        "b": "vss"
+      },
+      "params": {
+        "l_um": 0.5,
+        "w_um": 2.0,
+        "as_um2": 0.8,
+        "ad_um2": 0.8,
+        "ps_um": 4.8,
+        "pd_um": 4.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_startup",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$20",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$21",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$22",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$23",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$24",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$25",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$26",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$27",
+      "class": "pfet",
+      "nets": {
+        "s": "fb|out",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "fb|out"
+      },
+      "params": {
+        "l_um": 5.0,
+        "w_um": 10.0,
+        "as_um2": 4.0,
+        "ad_um2": 4.0,
+        "ps_um": 20.8,
+        "pd_um": 20.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$28",
       "class": "rppd",
       "nets": {
         "a": "in_p|sns2",
@@ -236,7 +572,7 @@
       ]
     },
     {
-      "name": "$16",
+      "name": "$29",
       "class": "rppd",
       "nets": {
         "a": "vref",
@@ -261,7 +597,56 @@
       ]
     },
     {
-      "name": "$17",
+      "name": "$3",
+      "class": "nfet",
+      "nets": {
+        "s": "vss",
+        "g": "d1",
+        "d": "fb|out",
+        "b": "vss"
+      },
+      "params": {
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$30",
+      "class": "rhigh",
+      "nets": {
+        "a": "nb",
+        "b": "vss",
+        "w": "vss"
+      },
+      "params": {
+        "r_ohm": 1414335.247748,
+        "l_um": 998.241351,
+        "w_um": 1.0,
+        "area_um2": 995.69,
+        "perimeter_um": 1993.38,
+        "b": 41,
+        "ps_um": 0.44,
+        "run_l_um": 22.325
+      },
+      "instance_path": [
+        {
+          "cell": "sg13cmos5l_bandgap_amp",
+          "array_index": null
+        }
+      ]
+    },
+    {
+      "name": "$31",
       "class": "rhigh",
       "nets": {
         "a": "vdd",
@@ -286,54 +671,6 @@
       ]
     },
     {
-      "name": "$2",
-      "class": "nfet",
-      "nets": {
-        "s": "vss",
-        "g": "d1",
-        "d": "d1",
-        "b": "vss"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
-      },
-      "instance_path": [
-        {
-          "cell": "sg13cmos5l_bandgap_amp",
-          "array_index": null
-        }
-      ]
-    },
-    {
-      "name": "$3",
-      "class": "nfet",
-      "nets": {
-        "s": "vss",
-        "g": "d2",
-        "d": "d2",
-        "b": "vss"
-      },
-      "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
-      },
-      "instance_path": [
-        {
-          "cell": "sg13cmos5l_bandgap_amp",
-          "array_index": null
-        }
-      ]
-    },
-    {
       "name": "$4",
       "class": "nfet",
       "nets": {
@@ -343,12 +680,12 @@
         "b": "vss"
       },
       "params": {
-        "l_um": 1.0,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": [
         {
@@ -362,21 +699,21 @@
       "class": "nfet",
       "nets": {
         "s": "vss",
-        "g": "in_n|sns1",
-        "d": "det",
+        "g": "d2",
+        "d": "d1",
         "b": "vss"
       },
       "params": {
-        "l_um": 0.5,
-        "w_um": 10.0,
-        "as_um2": 4.0,
-        "ad_um2": 4.0,
-        "ps_um": 20.8,
-        "pd_um": 20.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": [
         {
-          "cell": "sg13cmos5l_bandgap_startup",
+          "cell": "sg13cmos5l_bandgap_amp",
           "array_index": null
         }
       ]
@@ -386,21 +723,21 @@
       "class": "nfet",
       "nets": {
         "s": "vss",
-        "g": "det",
-        "d": "fb|out",
+        "g": "d2",
+        "d": "d2",
         "b": "vss"
       },
       "params": {
-        "l_um": 0.5,
-        "w_um": 2.0,
-        "as_um2": 0.8,
-        "ad_um2": 0.8,
-        "ps_um": 4.8,
-        "pd_um": 4.8
+        "l_um": 4.0,
+        "w_um": 40.0,
+        "as_um2": 16.0,
+        "ad_um2": 16.0,
+        "ps_um": 80.8,
+        "pd_um": 80.8
       },
       "instance_path": [
         {
-          "cell": "sg13cmos5l_bandgap_startup",
+          "cell": "sg13cmos5l_bandgap_amp",
           "array_index": null
         }
       ]
@@ -482,40 +819,40 @@
     {
       "name": "d1",
       "pin": true,
-      "device_count": 4,
+      "device_count": 15,
       "structural_id": null,
       "net_id": 11,
       "pin_index": 0,
       "label_positions_um": [
         {
           "text": "d1",
-          "x_um": 20.0,
-          "y_um": 80.77
+          "x_um": 30.0,
+          "y_um": 122.27
         },
         {
           "text": "d1",
-          "x_um": 20.0,
-          "y_um": 99.23
+          "x_um": 30.0,
+          "y_um": 131.23
         }
       ]
     },
     {
       "name": "d2",
       "pin": true,
-      "device_count": 4,
+      "device_count": 5,
       "structural_id": null,
       "net_id": 12,
       "pin_index": 1,
       "label_positions_um": [
         {
           "text": "d2",
-          "x_um": 45.0,
-          "y_um": 80.77
+          "x_um": 80.0,
+          "y_um": 122.27
         },
         {
           "text": "d2",
-          "x_um": 45.0,
-          "y_um": 99.23
+          "x_um": 80.0,
+          "y_um": 131.23
         }
       ]
     },
@@ -524,17 +861,17 @@
       "pin": true,
       "device_count": 3,
       "structural_id": null,
-      "net_id": 10,
+      "net_id": 8,
       "pin_index": 2,
       "label_positions_um": [
         {
           "text": "det",
-          "x_um": 148.24,
+          "x_um": 176.24,
           "y_um": 87.735
         },
         {
           "text": "det",
-          "x_um": 159.0,
+          "x_um": 187.0,
           "y_um": 80.52
         }
       ]
@@ -617,9 +954,9 @@
     {
       "name": "fb|out",
       "pin": true,
-      "device_count": 7,
+      "device_count": 42,
       "structural_id": null,
-      "net_id": 8,
+      "net_id": 9,
       "pin_index": 5,
       "label_positions_um": [
         {
@@ -629,23 +966,163 @@
         },
         {
           "text": "fb",
-          "x_um": 184.0,
+          "x_um": 212.0,
           "y_um": 80.52
         },
         {
           "text": "fb",
-          "x_um": 188.15,
+          "x_um": 216.15,
           "y_um": 86.0
         },
         {
           "text": "out",
-          "x_um": 0.0,
-          "y_um": 80.77
+          "x_um": -1.75,
+          "y_um": 115.0
         },
         {
           "text": "out",
-          "x_um": 45.0,
-          "y_um": 119.23
+          "x_um": 16.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 16.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 16.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 16.0,
+          "y_um": 163.77
+        },
+        {
+          "text": "out",
+          "x_um": 23.0,
+          "y_um": 156.5
+        },
+        {
+          "text": "out",
+          "x_um": 29.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 29.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 29.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 29.0,
+          "y_um": 163.77
+        },
+        {
+          "text": "out",
+          "x_um": 30.0,
+          "y_um": 112.27
+        },
+        {
+          "text": "out",
+          "x_um": 42.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 42.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 42.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 42.0,
+          "y_um": 163.77
+        },
+        {
+          "text": "out",
+          "x_um": 48.5,
+          "y_um": 156.5
+        },
+        {
+          "text": "out",
+          "x_um": 55.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 55.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 55.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 55.0,
+          "y_um": 163.77
+        },
+        {
+          "text": "out",
+          "x_um": 68.0,
+          "y_um": 142.23
+        },
+        {
+          "text": "out",
+          "x_um": 68.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 68.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 68.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 68.0,
+          "y_um": 163.77
+        },
+        {
+          "text": "out",
+          "x_um": 74.0,
+          "y_um": 156.5
+        },
+        {
+          "text": "out",
+          "x_um": 81.0,
+          "y_um": 149.23
+        },
+        {
+          "text": "out",
+          "x_um": 81.0,
+          "y_um": 154.77
+        },
+        {
+          "text": "out",
+          "x_um": 81.0,
+          "y_um": 158.23
+        },
+        {
+          "text": "out",
+          "x_um": 81.0,
+          "y_um": 163.77
         }
       ]
     },
@@ -659,13 +1136,13 @@
       "label_positions_um": [
         {
           "text": "in_n",
-          "x_um": 58.0,
-          "y_um": 100.0
+          "x_um": 93.0,
+          "y_um": 132.0
         },
         {
           "text": "in_n",
-          "x_um": 76.75,
-          "y_um": 100.0
+          "x_um": 105.75,
+          "y_um": 132.0
         },
         {
           "text": "sns1",
@@ -684,12 +1161,12 @@
         },
         {
           "text": "sns1",
-          "x_um": 152.0,
+          "x_um": 180.0,
           "y_um": 79.05
         },
         {
           "text": "sns1",
-          "x_um": 152.0,
+          "x_um": 180.0,
           "y_um": 80.0
         }
       ]
@@ -704,13 +1181,13 @@
       "label_positions_um": [
         {
           "text": "in_p",
-          "x_um": -6.75,
-          "y_um": 100.0
+          "x_um": -1.75,
+          "y_um": 132.0
         },
         {
           "text": "in_p",
-          "x_um": 7.0,
-          "y_um": 100.0
+          "x_um": 14.0,
+          "y_um": 132.0
         },
         {
           "text": "sns2",
@@ -730,22 +1207,47 @@
       ]
     },
     {
+      "name": "nb",
+      "pin": true,
+      "device_count": 4,
+      "structural_id": null,
+      "net_id": 14,
+      "pin_index": 8,
+      "label_positions_um": [
+        {
+          "text": "nb",
+          "x_um": 10.5,
+          "y_um": 80.935
+        },
+        {
+          "text": "nb",
+          "x_um": 18.0,
+          "y_um": 142.23
+        },
+        {
+          "text": "nb",
+          "x_um": 25.0,
+          "y_um": 143.0
+        }
+      ]
+    },
+    {
       "name": "pn",
       "pin": true,
       "device_count": 4,
       "structural_id": null,
-      "net_id": 9,
-      "pin_index": 8,
+      "net_id": 10,
+      "pin_index": 9,
       "label_positions_um": [
         {
           "text": "pn",
-          "x_um": 65.0,
-          "y_um": 80.77
+          "x_um": 80.0,
+          "y_um": 112.27
         },
         {
           "text": "pn",
-          "x_um": 70.0,
-          "y_um": 119.23
+          "x_um": 84.0,
+          "y_um": 142.23
         }
       ]
     },
@@ -755,32 +1257,32 @@
       "device_count": 3,
       "structural_id": null,
       "net_id": 13,
-      "pin_index": 9,
+      "pin_index": 10,
       "label_positions_um": [
         {
           "text": "tail",
-          "x_um": 20.0,
-          "y_um": 100.77
+          "x_um": 30.0,
+          "y_um": 132.77
         },
         {
           "text": "tail",
-          "x_um": 20.0,
-          "y_um": 119.23
+          "x_um": 34.0,
+          "y_um": 142.23
         },
         {
           "text": "tail",
-          "x_um": 45.0,
-          "y_um": 100.77
+          "x_um": 80.0,
+          "y_um": 132.77
         }
       ]
     },
     {
       "name": "vdd",
       "pin": true,
-      "device_count": 15,
+      "device_count": 17,
       "structural_id": null,
       "net_id": 7,
-      "pin_index": 10,
+      "pin_index": 11,
       "label_positions_um": [
         {
           "text": "vdd",
@@ -794,13 +1296,18 @@
         },
         {
           "text": "vdd",
-          "x_um": 20.0,
-          "y_um": 120.77
+          "x_um": 18.0,
+          "y_um": 143.77
         },
         {
           "text": "vdd",
-          "x_um": 27.5,
-          "y_um": 118.0
+          "x_um": 27.2,
+          "y_um": 141.0
+        },
+        {
+          "text": "vdd",
+          "x_um": 34.0,
+          "y_um": 143.77
         },
         {
           "text": "vdd",
@@ -809,23 +1316,23 @@
         },
         {
           "text": "vdd",
-          "x_um": 45.0,
-          "y_um": 120.77
-        },
-        {
-          "text": "vdd",
           "x_um": 53.0,
           "y_um": 59.15
         },
         {
           "text": "vdd",
-          "x_um": 55.0,
-          "y_um": 119.0
+          "x_um": 68.0,
+          "y_um": 143.77
         },
         {
           "text": "vdd",
-          "x_um": 70.0,
-          "y_um": 120.77
+          "x_um": 77.5,
+          "y_um": 140.5
+        },
+        {
+          "text": "vdd",
+          "x_um": 84.0,
+          "y_um": 143.77
         },
         {
           "text": "vdd",
@@ -834,7 +1341,7 @@
         },
         {
           "text": "vdd",
-          "x_um": 100.5,
+          "x_um": 128.5,
           "y_um": 87.735
         },
         {
@@ -855,7 +1362,7 @@
       "device_count": 2,
       "structural_id": null,
       "net_id": 3,
-      "pin_index": 11,
+      "pin_index": 12,
       "label_positions_um": [
         {
           "text": "vref",
@@ -882,10 +1389,10 @@
     {
       "name": "vss",
       "pin": true,
-      "device_count": 15,
+      "device_count": 17,
       "structural_id": null,
-      "net_id": 14,
-      "pin_index": 12,
+      "net_id": 15,
+      "pin_index": 13,
       "label_positions_um": [
         {
           "text": "vss",
@@ -899,23 +1406,33 @@
         },
         {
           "text": "vss",
-          "x_um": 0.0,
-          "y_um": 79.23
+          "x_um": 30.0,
+          "y_um": 107.73
         },
         {
           "text": "vss",
-          "x_um": 20.0,
-          "y_um": 79.23
+          "x_um": 30.0,
+          "y_um": 117.73
         },
         {
           "text": "vss",
-          "x_um": 45.0,
-          "y_um": 79.23
+          "x_um": 55.0,
+          "y_um": 113.5
         },
         {
           "text": "vss",
-          "x_um": 65.0,
-          "y_um": 79.23
+          "x_um": 69.54,
+          "y_um": 80.935
+        },
+        {
+          "text": "vss",
+          "x_um": 80.0,
+          "y_um": 107.73
+        },
+        {
+          "text": "vss",
+          "x_um": 80.0,
+          "y_um": 117.73
         },
         {
           "text": "vss",
@@ -984,11 +1501,6 @@
         },
         {
           "text": "vss",
-          "x_um": 159.0,
-          "y_um": 79.48
-        },
-        {
-          "text": "vss",
           "x_um": 160.0,
           "y_um": 30.0
         },
@@ -1009,7 +1521,12 @@
         },
         {
           "text": "vss",
-          "x_um": 184.0,
+          "x_um": 187.0,
+          "y_um": 79.48
+        },
+        {
+          "text": "vss",
+          "x_um": 212.0,
           "y_um": 79.48
         },
         {
@@ -1026,12 +1543,12 @@
     }
   ],
   "warnings": [
-    "20 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
-    "promoted 7 net(s) to top-level pins from label(s) found only below the top cell (inside instanced sub-cells): d1, d2, det, e2, e3, pn, tail -- these are internal nodes once instanced; pass top_cell_pins_only (--top-cell-pins) to keep them internal (issue #291)",
+    "21 poly-layer shapes not part of any recognised nfet/pfet gate touch contact at 2+ separate points (the resistor-body signature) and carry no resistor-marker layer at all; this deck may not model the device class drawn here, and its terminals have been absorbed into ordinary interconnect as an unintended short -- see docs/cli/extract.md's 'Known limitation: unmodelled device geometry'.",
+    "promoted 8 net(s) to top-level pins from label(s) found only below the top cell (inside instanced sub-cells): d1, d2, det, e2, e3, nb, pn, tail -- these are internal nodes once instanced; pass top_cell_pins_only (--top-cell-pins) to keep them internal (issue #291)",
     "net 'fb|out' merges 2 distinct labels (fb, out) onto one net -- KLayout joins multiple labels found on the same electrical net (as '|' here and in the written netlist, matching NetlistSpiceWriter's own node-name escaping); this usually means two differently-named nets were shorted together in the layout -- see docs/cli/extract.md's 'Merged net labels' section.",
     "net 'in_n|sns1' merges 2 distinct labels (in_n, sns1) onto one net -- KLayout joins multiple labels found on the same electrical net (as '|' here and in the written netlist, matching NetlistSpiceWriter's own node-name escaping); this usually means two differently-named nets were shorted together in the layout -- see docs/cli/extract.md's 'Merged net labels' section.",
     "net 'in_p|sns2' merges 2 distinct labels (in_p, sns2) onto one net -- KLayout joins multiple labels found on the same electrical net (as '|' here and in the written netlist, matching NetlistSpiceWriter's own node-name escaping); this usually means two differently-named nets were shorted together in the layout -- see docs/cli/extract.md's 'Merged net labels' section.",
-    "2 layers (8/25, 63/0) carrying 30 shapes are outside 'sg13cmos5l' deck's connectivity graph -- this geometry is invisible to extraction, so a net routed only through it extracts as multiple disconnected nets instead of one, which will silently mismatch a downstream `klt lvs` reference netlist -- see ignored_layers[] for the full per-layer shape counts. See docs/cli/extract.md's 'ignored_layers' field documentation."
+    "2 layers (8/25, 63/0) carrying 44 shapes are outside 'sg13cmos5l' deck's connectivity graph -- this geometry is invisible to extraction, so a net routed only through it extracts as multiple disconnected nets instead of one, which will silently mismatch a downstream `klt lvs` reference netlist -- see ignored_layers[] for the full per-layer shape counts. See docs/cli/extract.md's 'ignored_layers' field documentation."
   ],
   "black_box_regions": [],
   "abstracted_cells": [],
@@ -1056,73 +1573,55 @@
     },
     {
       "bbox_um": {
-        "left": -12.35,
+        "left": -7.35,
         "bottom": 74.65,
-        "right": -11.65,
-        "top": 100.35
+        "right": -6.65,
+        "top": 132.35
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": -9.35,
+        "left": -4.35,
         "bottom": 69.65,
-        "right": -8.65,
-        "top": 81.12
+        "right": -3.65,
+        "top": 115.35
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": -2.35,
-        "bottom": 99.65,
-        "right": 2.35,
-        "top": 100.35
+        "left": 0.65,
+        "bottom": 80.585,
+        "right": 1.35,
+        "top": 140.35
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 15.65,
-        "bottom": 115.65,
-        "right": 24.35,
-        "top": 116.35
+        "left": 3.65,
+        "bottom": 114.65,
+        "right": 4.35,
+        "top": 149.58
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 29.65,
+        "left": 31.65,
+        "bottom": 137.65,
+        "right": 36.35,
+        "top": 138.35
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 39.65,
         "bottom": 67.15,
-        "right": 30.35,
+        "right": 40.35,
         "top": 77.35
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 62.65,
-        "bottom": 99.65,
-        "right": 67.35,
-        "top": 100.35
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 79.65,
-        "bottom": 64.65,
-        "right": 80.35,
-        "top": 121.12
-      },
-      "reason": "unmarked"
-    },
-    {
-      "bbox_um": {
-        "left": 84.65,
-        "bottom": 72.15,
-        "right": 85.35,
-        "top": 100.35
       },
       "reason": "unmarked"
     },
@@ -1137,28 +1636,37 @@
     },
     {
       "bbox_um": {
-        "left": 94.65,
+        "left": 103.65,
+        "bottom": 114.65,
+        "right": 104.35,
+        "top": 138.35
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 108.65,
         "bottom": 64.65,
-        "right": 95.35,
-        "top": 88.1
+        "right": 109.35,
+        "top": 144.12
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 151.65,
+        "left": 113.65,
         "bottom": 72.15,
-        "right": 152.35,
-        "top": 77.35
+        "right": 114.35,
+        "top": 132.35
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 164.65,
-        "bottom": 67.15,
-        "right": 165.35,
-        "top": 77.35
+        "left": 122.65,
+        "bottom": 64.65,
+        "right": 123.35,
+        "top": 88.1
       },
       "reason": "unmarked"
     },
@@ -1173,18 +1681,36 @@
     },
     {
       "bbox_um": {
-        "left": 183.65,
+        "left": 179.65,
+        "bottom": 72.15,
+        "right": 180.35,
+        "top": 77.35
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 192.65,
+        "bottom": 67.15,
+        "right": 193.35,
+        "top": 77.35
+      },
+      "reason": "unmarked"
+    },
+    {
+      "bbox_um": {
+        "left": 211.65,
         "bottom": 81.65,
-        "right": 184.35,
+        "right": 212.35,
         "top": 84.35
       },
       "reason": "unmarked"
     },
     {
       "bbox_um": {
-        "left": 190.65,
+        "left": 218.65,
         "bottom": 69.65,
-        "right": 191.35,
+        "right": 219.35,
         "top": 86.35
       },
       "reason": "unmarked"
@@ -1277,7 +1803,7 @@
       "released": true
     },
     "input": {
-      "content_hash": "sha256:98109a577cce849182696dfcdb6a918a4bc4f9911d1e0d00ec37a056807bf320",
+      "content_hash": "sha256:6a5b431c668776a382d3ed4043e0b2c39eafca3e1dbbbeb86863bf8f843ffd57",
       "role": "layout"
     },
     "klayout_version_mismatch": false
@@ -1288,23 +1814,23 @@
   "spef_sha256": null,
   "subcircuit": null,
   "metrics": {
-    "extract__device__count": 17,
-    "extract__net__count": 13,
-    "extract__pin__count": 13
+    "extract__device__count": 31,
+    "extract__net__count": 14,
+    "extract__pin__count": 14
   },
   "timing": {
     "stages": {
-      "read_layout": 0.007,
-      "l2n_extract_netlist": 0.01,
-      "device_extraction": 0.207,
+      "read_layout": 0.002,
+      "l2n_extract_netlist": 0.016,
+      "device_extraction": 0.189,
       "diagnostics": 0.0,
       "unsupported_devices": 0.0,
       "unmodeled_marker_diagnostic": 0.0,
-      "netlist_write": 0.002,
+      "netlist_write": 0.001,
       "netlist_hash": 0.0,
       "netlist_normalized_hash": 0.001
     },
-    "total_seconds": 0.254,
-    "unattributed_seconds": 0.027
+    "total_seconds": 0.244,
+    "unattributed_seconds": 0.034
   }
 }
