@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T14:38:00Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T17:58:00Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -78,11 +78,7 @@ Issues carrying `loom:curated`.
 
 ## Proposed (Architect / Hermit)
 
-- **#993**: Return the simulation record path directly from the shell selector *(hermit)* *(held)*
-- **#995**: Use the SG13G2 corner map to validate PEX merges *(hermit)* *(held)*
-- **#1003**: Render the schematic DUT width once in the simulation harness *(hermit)* *(held)*
-- **#1017**: Share the trim and untrimmed Monte Carlo deck renderer *(hermit)*
-- **#1023**: Group PSRR perturbation rows once and remove the unused pert_at lookup *(hermit)*
+_None._
 
 ## Epics
 
@@ -101,6 +97,6 @@ _None._
 | PRs awaiting review | 1 |
 | Approved PRs awaiting merge | 0 |
 | Curated | 11 |
-| Architect / Hermit proposals | 5 |
+| Architect / Hermit proposals | 0 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
