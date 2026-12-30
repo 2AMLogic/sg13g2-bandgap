@@ -144,7 +144,7 @@ klt_sim_read_msense_width() {  # NETLIST
 }
 
 # --- newest record in a records/ dir -------------------------------------------
-# Sets OUT_VAR to the newest primary CSV under RECORDS_DIR and returns 3 --
+# Prints the newest primary CSV under RECORDS_DIR and returns 3 --
 # this preamble's return-not-exit contract -- when there is none. LABEL
 # (default "record") names the missing thing in that diagnostic. Newest is
 # by filename, never mtime: record ids lead with a UTC timestamp, so in byte
@@ -159,7 +159,7 @@ klt_sim_read_msense_width() {  # NETLIST
 # companion can sort after its seed, so an unfiltered `sort | tail -1` can
 # select the companion (#739). Pure shell on purpose: the identity coverage
 # probe runs these runners with a stubbed python3.
-_klt_sim_select_newest_record_csv() {  # RECORDS_DIR [LABEL]
+klt_sim_newest_record_csv() {  # RECORDS_DIR [LABEL]
   local records_dir="$1" label="${2:-record}"
   local cand picked
   local cands=()
@@ -180,27 +180,15 @@ _klt_sim_select_newest_record_csv() {  # RECORDS_DIR [LABEL]
   printf '%s\n' "${picked}"
 }
 
-klt_sim_newest_record_csv() {  # RECORDS_DIR OUT_VAR [LABEL]
-  case "$2" in
-    _klt_sim_picked|_klt_sim_picked\[*)
-      local _klt_sim_picked_alt
-      _klt_sim_picked_alt="$(_klt_sim_select_newest_record_csv "$1" "${3:-record}")" || return $?
-      printf -v "$2" '%s' "${_klt_sim_picked_alt}"
-      ;;
-    *)
-      local _klt_sim_picked
-      _klt_sim_picked="$(_klt_sim_select_newest_record_csv "$1" "${3:-record}")" || return $?
-      printf -v "$2" '%s' "${_klt_sim_picked}"
-      ;;
-  esac
-}
-
 # --- startup seed record --------------------------------------------------------
 # Sets SEED_CSV to sim/closed-loop-startup's newest committed record, where
 # the seeded benches' .nodeset values come from: the shared newest-record
-# lookup (#739/#740) over that experiment's records/.
+# lookup (#739/#740) over that experiment's records/. A failed lookup returns
+# its status and leaves SEED_CSV as it was.
 klt_sim_newest_seed_csv() {
-  klt_sim_newest_record_csv "${SIM_DIR}/closed-loop-startup/records" SEED_CSV "seed record"
+  local picked
+  picked="$(klt_sim_newest_record_csv "${SIM_DIR}/closed-loop-startup/records" "seed record")" || return $?
+  SEED_CSV="${picked}"
 }
 
 # PATH's most recent commit's short SHA (PATH a repo-relative git pathspec,

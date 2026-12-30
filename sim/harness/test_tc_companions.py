@@ -129,7 +129,7 @@ COMPANION_SUFFIXES = ("-tc.csv", "-boxtc.csv", "-vs-schematic.csv",
 #: How each shell helper picks its record (issue #836): the shared
 #: klt_sim_preamble.sh lookup, newest by filename, returning non-zero -- here
 #: 3 -- when the records dir holds no record, which the helper passes on.
-RECORD_LOOKUP = 'klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?'
+RECORD_LOOKUP = 'CSV="$(klt_sim_newest_record_csv "${EXP_DIR}/records")" || return $?'
 
 #: Each companion by method, with everything the method-symmetric tests need
 #: to drive one: the module and its script, the benches with the record each
@@ -485,8 +485,8 @@ class TcCompanionSeamTests(TempDirCase):
                         sorted(p.name for p in records_dir.iterdir()), sorted(files))
 
     def test_newest_record_lookup_propagates_selector_failure(self) -> None:
-        """Selection pipeline failures must propagate instead of being masked
-        by `printf -v`, and must leave the caller's output variable untouched."""
+        """Selection pipeline failures must propagate to the caller's
+        assignment, print no path, and leave SEED_CSV untouched."""
         preamble = HARNESS / "klt_sim_preamble.sh"
         records_dir = self.tmp / "records"
         records_dir.mkdir()
@@ -506,29 +506,18 @@ class TcCompanionSeamTests(TempDirCase):
                 run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
                 self.assertEqual(run.stdout, "2:original\n", run.stderr)
 
-        with self.subTest(caller="klt_sim_newest_record_csv", mode="sort-fails"):
-            script = (
-                f'set -o pipefail; source "{preamble}"; '
-                'sort() { cat >/dev/null; return 2; }; '
-                'OUT=original; '
-                f'klt_sim_newest_record_csv "{records_dir}" OUT; rc=$?; '
-                'printf "%d:%s\\n" "$rc" "$OUT"'
-            )
-            run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-            self.assertEqual(run.stdout, "2:original\n", run.stderr)
-
-        with self.subTest(caller="klt_sim_newest_record_csv", mode="sort-empty"):
-            script = (
-                f'set -o pipefail; source "{preamble}"; '
-                'sort() { cat >/dev/null; return 0; }; '
-                'OUT=original; '
-                f'klt_sim_newest_record_csv "{records_dir}" OUT; rc=$?; '
-                'printf "%d:%s\\n" "$rc" "$OUT"'
-            )
-            run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-            rc_str, out_val = run.stdout.strip().split(":", 1)
-            self.assertNotEqual(int(rc_str), 0, run.stderr)
-            self.assertEqual(out_val, "original")
+        stubs = {"sort-fails": "sort() { cat >/dev/null; return 2; }; ",
+                 "sort-empty": "sort() { cat >/dev/null; return 0; }; "}
+        for mode, stub in stubs.items():
+            with self.subTest(caller="klt_sim_newest_record_csv", mode=mode):
+                script = (
+                    f'set +o pipefail; source "{preamble}"; {stub}'
+                    f'out="$(klt_sim_newest_record_csv "{records_dir}")"; rc=$?; '
+                    'printf "%d:%s\\n" "$rc" "$out"'
+                )
+                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                expected_rc = 2 if mode == "sort-fails" else 1
+                self.assertEqual(run.stdout, f"{expected_rc}:\n", run.stderr)
 
         for method, spec in TC_COMMANDS.items():
             with self.subTest(caller=spec["runner"], method=method):
@@ -548,30 +537,35 @@ class TcCompanionSeamTests(TempDirCase):
                 self.assertEqual([p.name for p in rdir.iterdir()],
                                  ["20261116-024010-dc056b4c.csv"])
 
-    def test_newest_record_lookup_honors_colliding_output_var_names(self) -> None:
-        """Selection locals must stay out of scope when writing OUT_VAR so
-        caller variable names cannot be shadowed by helper temporaries."""
+    def test_newest_record_lookup_prints_only_the_path(self) -> None:
+        """The selector's interface is its stdout: exactly the newest primary
+        CSV on success, nothing when there is no record, with LABEL naming the
+        missing thing on stderr. A records dir with a space stays one path."""
         preamble = HARNESS / "klt_sim_preamble.sh"
-        records_dir = self.tmp / "records-collide"
+        records_dir = self.tmp / "records with space"
         records_dir.mkdir()
+        empty_dir = self.tmp / "records-empty"
+        empty_dir.mkdir()
         (records_dir / "20260101-000000-aaaaaaa.csv").write_text("a\n", encoding="utf-8")
         newest = records_dir / "20261116-024010-dc056b4c.csv"
         newest.write_text("b\n", encoding="utf-8")
 
-        for var_name in (
-            "records_dir", "out_var", "label", "cand", "cands",
-            "picked", "_klt_sim_picked", "_klt_sim_picked_alt",
-        ):
-            with self.subTest(out_var=var_name):
-                script = (
-                    f'set -euo pipefail; source "{preamble}"; '
-                    f'{var_name}=original; '
-                    f'klt_sim_newest_record_csv "{records_dir}" {var_name}; '
-                    f'printf "%s\\n" "${{{var_name}}}"'
-                )
-                run = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
-                self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual(run.stdout, f"{newest}\n")
+        def select(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                ["bash", "-c",
+                 'set -euo pipefail; source "$0"; klt_sim_newest_record_csv "$@"',
+                 str(preamble), *args],
+                capture_output=True, text=True)
+
+        run = select(str(records_dir))
+        self.assertEqual((run.returncode, run.stdout, run.stderr),
+                         (0, f"{newest}\n", ""))
+        for args, label in (((), "record"), (("seed record",), "seed record")):
+            with self.subTest(label=label):
+                run = select(str(empty_dir), *args)
+                self.assertEqual(
+                    (run.returncode, run.stdout, run.stderr),
+                    (3, "", f"run_klt_sim.sh: no {label} in {empty_dir}/\n"))
 
     def test_no_mtime_ordered_record_pick_remains_under_sim(self) -> None:
         """Issue #836: an mtime-ordered pick over a records/ dir was the last
