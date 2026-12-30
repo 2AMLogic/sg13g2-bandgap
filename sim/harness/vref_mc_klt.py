@@ -33,11 +33,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from enrich_pvt_report import closed_loop_verdict_failures  # noqa: E402
-from seed_deck import SEED_FIELDS, fill_deck, seed_row  # noqa: E402
 from trim_mc_klt import (BAD_LOG, Results, add_assemble_args,  # noqa: E402
                          add_prepare_args, add_required_args, add_spec_subparser,
                          build_report, fill_record_spec, make_ctx, op_value,
-                         request_for, sections_for, write_requests)
+                         render_mc_deck, request_for, sections_for, write_requests)
 
 POINTS = ("nominal", "negctrl", "bcs_n40", "bcs_125", "wcs_n40", "wcs_125")
 CORNER_OF = {"nominal": "typ", "negctrl": "typ", "bcs_n40": "bcs", "bcs_125": "bcs",
@@ -75,19 +74,8 @@ def unit_id(point: str, draw: int) -> str:
 
 def render_deck(template: str, ctx: dict, point: str, draw: int) -> str:
     """The template filled exactly as run_mc.sh's pass 1 fills it."""
-    corner, temp = CORNER_OF[point], TEMP_OF[point]
-    row = seed_row(ctx["seeds"], corner, temp, VDD, ctx["seed_csv"])
-    hbt, mos, res = sections(point)
-    mapping = {
-        "@@PDK_ROOT@@": ctx["pdk_root"], "@@PDK@@": ctx["pdk"], "@@OSDI_DIR@@": ctx["osdi_dir"],
-        "@@TEMP_C@@": str(temp), "@@VDD@@": VDD, "@@CORNER_LABEL@@": corner,
-        "@@HBT_SECTION@@": hbt, "@@MOS_SECTION@@": mos, "@@RES_SECTION@@": res,
-        "@@MSENSE_W@@": ctx["msense_w"], "@@SEED@@": str(ctx["seed"] + draw),
-        "@@DRAW_INDEX@@": str(draw), "@@POINT_LABEL@@": point,
-        "@@MISMATCH_MODE@@": MODE_OF[point], "@@DUT_GIT_SHA@@": ctx["dut_sha"],
-    }
-    mapping.update({token: row[field] for token, field in SEED_FIELDS})
-    return fill_deck(template, mapping)
+    return render_mc_deck(template, ctx, point=point, corner=CORNER_OF[point], temp=TEMP_OF[point],
+                          vdd=VDD, mode=MODE_OF[point], draw=draw)
 
 
 def prepare(a: argparse.Namespace) -> None:
