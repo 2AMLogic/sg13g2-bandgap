@@ -2,6 +2,22 @@
 
 Sections moved byte-for-byte from [WORK_LOG.md](../WORK_LOG.md) by `loom-daemon work-docs archive`.
 
+### 2026-10-30
+
+- **PR #434**: measurements: re-mint trim records on the fleet and add the November characterization report
+- **PR #433**: fix: write PEX batch .lib cards under the submitting PDK root
+- **PR #425**: sim: run the trim-domain mismatch Monte Carlo on klt sim decks
+- **Issue #432** (closed): pex_runner.sh: stop emitting absolute /opt/pdk .lib paths in batch requests (klt 0.8.x refuses them)
+- **Issue #427** (closed): Re-mint trim-coverage and trim-mc records and publish a new dated characterization report
+- **Issue #423** (closed): sim: add klt sim decks wrapper for closed-loop-vref-trim-mc (split from #416)
+
+### 2026-10-29
+
+- **Issue #416** (closed): sim: add klt sim wrappers for the Trim benches (trim-mc, trim-coverage) (Part of #412)
+- **PR #422**: sim: add klt sim wrapper and fleet record for the trim-coverage bench
+- **Issue #242** (closed): README: embed the fleet burndown chart (one line)
+- **Issue #426** (closed): Remove legacy run_pvt_sweep.sh loops in the 13 experiments that already have run_klt_sim.sh
+- **PR #428**: docs: describe run_pvt_sweep.sh as a point-definition reference, not an entry point
 ### 2026-10-28
 
 - **PR #421**: sim: add klt sim wrapper for schematic closed-loop-psrr

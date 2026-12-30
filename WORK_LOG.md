@@ -13,8 +13,19 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ## Entries
 
+### 2026-12-30
+
+- **Issue #1025** (closed): sim(sg13cmos5l): re-run the amplifier-compensation PVT grids on the 5 nm-grid resistor cards
+- **PR #1026**: sim(sg13cmos5l): re-run the amplifier-compensation PVT grids on the 5 nm-grid resistor cards
+
 ### 2026-12-29
 
+- **PR #1024**: sim(sg13cmos5l): add recovered MC jobs to the Vref mismatch comparison (16/18 rows)
+- **Issue #1020** (closed): design(sg13cmos5l): restate R1/R2/RPU serpentine cards on the 5 nm grid
+- **PR #1022**: design(sg13cmos5l): restate R1/R2/RPU serpentine cards on the 5 nm grid
+- **PR #1021**: chore(loom): resync installed Loom to v0.20.203
+- **Issue #1002** (closed): layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier
+- **PR #1016**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier
 - **PR #1018**: sim(sg13cmos5l): extend the same-seed Vref mismatch comparison (15/18 rows)
 - **PR #877**: feat(sg13cmos5l): compensate the mirror-loaded bandgap amplifier
 - **PR #1015**: chore(loom): resync installed Loom to v0.20.200
@@ -597,21 +608,4 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 ### 2026-11-01
 
 - **PR #437**: Bump Repo Skills 0.24.7 -> 0.25.1
-
-### 2026-10-30
-
-- **PR #434**: measurements: re-mint trim records on the fleet and add the November characterization report
-- **PR #433**: fix: write PEX batch .lib cards under the submitting PDK root
-- **PR #425**: sim: run the trim-domain mismatch Monte Carlo on klt sim decks
-- **Issue #432** (closed): pex_runner.sh: stop emitting absolute /opt/pdk .lib paths in batch requests (klt 0.8.x refuses them)
-- **Issue #427** (closed): Re-mint trim-coverage and trim-mc records and publish a new dated characterization report
-- **Issue #423** (closed): sim: add klt sim decks wrapper for closed-loop-vref-trim-mc (split from #416)
-
-### 2026-10-29
-
-- **Issue #416** (closed): sim: add klt sim wrappers for the Trim benches (trim-mc, trim-coverage) (Part of #412)
-- **PR #422**: sim: add klt sim wrapper and fleet record for the trim-coverage bench
-- **Issue #242** (closed): README: embed the fleet burndown chart (one line)
-- **Issue #426** (closed): Remove legacy run_pvt_sweep.sh loops in the 13 experiments that already have run_klt_sim.sh
-- **PR #428**: docs: describe run_pvt_sweep.sh as a point-definition reference, not an entry point
 
