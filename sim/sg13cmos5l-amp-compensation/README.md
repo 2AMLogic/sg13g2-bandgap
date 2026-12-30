@@ -3,45 +3,47 @@
 The compensated schematic delivers 66.481 dB DC PSRR at the original failing
 point, wcs / 2.970 V / 125 °C. Its Tian loop gain crosses unity at 791.5 kHz
 with 66.94° phase margin. These are simulated schematic measurements at one
-corner. The export with SHA-256 `bd2df78b…` passed the full PVT grids (next
-section). The current export differs in its resistor cards and has not been
-simulated (see the waiver below). The Vref mismatch comparison is still
-incomplete.
+corner, of the earlier export `d605da8b…`. The current top export
+(SHA-256 `2f0146b4…`) passed the full PVT grids (next section). The Vref
+mismatch comparison is still incomplete and used the earlier export `bd2df78b…`.
 
-## Waiver: these results predate the current resistor cards
-
-Issue #1020 moved `R1`/`R2`/`RPU` onto the 5 nm grid (model length +0.005 %,
-+0.013 %, +0.005 %). The top export is now `2f0146b4…`. Every grid row and spot
-check in `results/` measured an earlier export, and none was re-run. They are
-**waived as stale** for the current netlist, not claimed for it.
-[#1025](https://github.com/2AMLogic/sg13g2-bandgap/issues/1025) tracks the
-re-run. `check_evidence_formats.py` does not scan this experiment's CSVs, so CI
-does not enforce this waiver. The same-seed mismatch comparison is tracked
-separately in [#875](https://github.com/2AMLogic/sg13g2-bandgap/issues/875).
-
-## Full PVT grids on export `bd2df78b…` (2026-12-27)
+## Full PVT grids on export `2f0146b4…` (2026-12-29/30)
 
 Simulated, schematic, ngspice-47 on the Spot batch fleet, PDK `f7bca326`, top
-export SHA-256 `bd2df78b…e6f453`, fixtures at `545c489c`. No point failed,
-errored or was inconclusive. [Per-corner values and job ids](results/2026-12-27-grid-points.csv)
+export SHA-256
+`2f0146b49f6b86404b5c14d241436d3a4dbd550995e6c0a7f9b92861c27d3646` (the
+5 nm-grid `R1`/`R2`/`RPU` cards from #1020), fixtures at `545c489c`. No point
+failed, errored or was inconclusive, and no limit changed.
+[Per-corner values and job ids](results/2026-12-30-grid-points.csv)
 
 | Check | Points | Limiting value and corner | Target |
 | --- | ---: | --- | --- |
-| DC PSRR | 45/45 | min 65.945 dB, bcs / 2.970 V / 125 °C | > 60 dB |
+| DC PSRR | 45/45 | min 65.947 dB, bcs / 2.970 V / 125 °C | > 60 dB |
 | Tian phase margin | 45/45 | min 66.64°, wcs / 2.970 V / −40 °C | > 0° |
-| Tian unity crossing | 45/45 | 790.9 kHz (wcs / 2.970 V / 125 °C) to 1.200 MHz (bcs / 3.630 V / −40 °C) | reported |
-| 1 µV pulse decay | 45/45 | largest late ripple 0.543 nVpp, wcs / 2.970 V / 125 °C; smallest early ripple 0.436 µVpp | late < early |
-| Vref | 45/45 | 1.19319 V (wcs / 2.970 V / 125 °C) to 1.20088 V (bcs / 3.630 V / −40 °C) | reported |
-| Iq | 45/45 | max 41.285 µA, bcs / 3.630 V / 125 °C (8.715 µA margin) | < 50 µA |
-| Endpoint TC | 15/15 | max 25.480 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
-| Box TC | 15/15 | max 27.388 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
+| Tian unity crossing | 45/45 | 791.0 kHz (wcs / 2.970 V / 125 °C) to 1.200 MHz (bcs / 3.630 V / −40 °C) | reported |
+| 1 µV pulse decay | 45/45 | largest late ripple 0.538 nVpp, wcs / 2.970 V / 125 °C; smallest early ripple 0.436 µVpp, bcs / 3.630 V / 125 °C | late < early |
+| Vref | 45/45 | 1.19314 V (wcs / 2.970 V / 125 °C) to 1.20085 V (bcs / 3.630 V / −40 °C) | reported |
+| Iq | 45/45 | max 41.282 µA, bcs / 3.630 V / 125 °C (8.718 µA margin) | < 50 µA |
+| Endpoint TC | 15/15 | max 25.596 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
+| Box TC | 15/15 | max 27.482 ppm/°C, bcs / 2.970 V | < 50 ppm/°C |
 | Self-start release ratio | 45/45 | max 0.00886, wcs / 3.630 V / 125 °C | ≤ 0.2 |
-| Self-start sense error | 45/45 | max 28.15 µV, wcs / 2.970 V / −40 °C | ≤ 20 mV |
+| Self-start sense error | 45/45 | max 27.86 µV, wcs / 2.970 V / −40 °C | ≤ 20 mV |
 | Feedback headroom | 45/45 | min 0.7016 V, bcs / 3.630 V / 125 °C | ≥ 0.05 V |
 | Startup time | 45/45 | max 200 µs, typ / 2.970 V / −40 °C | < 1 ms |
 
-`klt` warned `batch_ngspice_init_unverified` on the DC PSRR run: the worker
-report does not confirm that ngspice applied `options.ngspice_init`.
+`klt` warned `batch_ngspice_init_unverified` on every run except Vref: the
+worker report does not confirm that ngspice applied `options.ngspice_init`. On
+the Tian run it also warned `batch_runner_request_feature_unverified`: the
+client could not check before launch that the runner image supports
+`dual_injection`. The worker checks this at start, and all 45 points returned
+the Tian measurements.
+
+The submitting client was `klt 0.10.16.dev523+ga2ac7af09349` and the runner
+reported `0.10.0`. Earlier submissions of these grids that the fleet refused for
+capacity, or whose launch timed out, were cancelled and produced no results.
+
+The 2026-12-27 grids measured the earlier export `bd2df78b…`
+([values](results/2026-12-27-grid-points.csv)).
 
 The committed layout does not yet implement this amplifier. The redraw is
 tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
@@ -52,8 +54,8 @@ tracked in [#1002](https://github.com/2AMLogic/sg13g2-bandgap/issues/1002).
 Both designs use identical per-sample seeds (request seed 20261113), the same
 fixtures and PDK pin, and the same model sections. Rows use only the draws that
 finished for both. The baseline DUT (SHA-256 `a054eb2d…`) is the pre-#877
-schematic with `mm_ok=1`; the revised DUT is `bd2df78b…`. Neither hash has
-changed since the earlier collections. There are 3,605 of 5,400 pairs: 16 of the
+schematic with `mm_ok=1`; the revised DUT is `bd2df78b…`, an export that predates
+the current resistor cards. Both hashes are the same in all the collections. There are 3,605 of 5,400 pairs: 16 of the
 18 rows have pairs and 7 have all 300. **3.630 V / 27 °C and 3.630 V / 125 °C
 have no pair under `mos_tt_stat`.** The comparison is not complete.
 
@@ -193,6 +195,12 @@ checks for gain returning above unity after the first falling crossing.
 The DC figure uses two operating-point solves, one at each rail endpoint.
 [Per-run scalar results and DUT hashes](results/2026-12-04-spot-checks.csv)
 
+These spot checks are measurements of the earlier export `d605da8b…`. They were
+not re-measured on `2f0146b4…`. The grid table above covers the current export
+at the same process, supply and temperature points, but it does not repeat the
+1 µV pulse comparison with the uncompensated control or the DC rail step's raw
+Vref change.
+
 ## Reproduction
 
 Use ngspice-47, xschem 3.4.7 and klt with series-injection Tian support
@@ -208,11 +216,11 @@ The amplifier cards are unchanged. On 2026-12-27 two single-corner local
 probes of this export at wcs / 2.970 V / 125 C gave 66.454 dB DC PSRR and
 66.96 degrees phase margin at 790.9 kHz (per-unit timeout raised from 60 s to
 240 s on a loaded host). The other figures above have not been re-measured on
-it except as listed in the full-grid table above.
+it except as listed in the full-grid tables above.
 
-`run.py` reads the current netlist by default, which is not the measured
-revision. To repeat the measurements on `bd2df78b…`, export that file and pass
-it with `--dut`:
+`run.py` reads the current netlist by default, which is the export the
+2026-12-29/30 grids measured. To repeat the earlier grids or the mismatch
+comparison on `bd2df78b…`, export that file and pass it with `--dut`:
 
 ```bash
 git show ce619c417c96874fbc7fa38ab7ea8e90cb252021:design/sg13cmos5l/netlist/bandgap_top.spice > /tmp/bandgap_top.bd2df78b.spice
@@ -231,7 +239,7 @@ probe=sim/sg13cmos5l-amp-compensation/run.py
 "$probe" pulse "$CM5_BENCH" /tmp/cm5-pulse-wcs --corner wcs 2.97 125
 ```
 
-Add `--dut /tmp/bandgap_top.bd2df78b.spice` to use the measured revision.
+Add `--dut /tmp/bandgap_top.bd2df78b.spice` to use that earlier revision.
 Omit `--corner` to submit a whole bench to the Spot fleet. Run `tian`,
 `pulse`, `psrr`, `vref`, `iq` and `startup` at all 45 points and
 `tc` at all 15 process/supply pairs. Each TC unit sweeps −40 to 125 °C.
