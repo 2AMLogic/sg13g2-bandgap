@@ -3,7 +3,7 @@
 # `klt sim` runners (issue #414): schematic-DUT PWL-ramp benches whose reports are
 # enriched by sim/harness/enrich_supply_bench_report.py. Source it AFTER
 # pex_runner.sh and call pex_schematic_dut_setup (which renders BODY_TEMPLATE
-# with @@MSENSE_W@@, sets MSENSE_W, and appends the enricher to IDENT_ARGS), with
+# with XMSENSE's width and appends the enricher to IDENT_ARGS), with
 #   ENRICH_BENCH   iq | startup (enrich_supply_bench_report.py --bench)
 #   ANCHORS        array of "measurement=value:tolerance" sanity anchors, read
 #                  on the single local typ/27C/3.30V corner
@@ -30,7 +30,7 @@ check_anchors() {  # $1 = report json
 supply_bench_main() {
   case "${MODE}" in
   --sanity)
-    pex_instantiate_body "${OSDI_DIR}" "unused" VDD=3.30 MSENSE_W="${MSENSE_W}" > "${WORK}/body.spice"
+    pex_instantiate_body "${OSDI_DIR}" "unused" VDD=3.30 > "${WORK}/body.spice"
     pex_sanity_local
     check_anchors "${WORK}/report.json"
     ;;

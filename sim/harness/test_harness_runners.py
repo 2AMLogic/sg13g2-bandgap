@@ -448,10 +448,10 @@ pex_sanity_local || exit $?
 """
 
     #: The family stand-in: each --sanity arm's own call into
-    #: pex_instantiate_body, exactly as the runners make it -- the AC, Vref
-    #: and supply family runners' shared mains over a fixture PEX include,
-    #: the core bench's native-supply call, and the schematic benches'
-    #: pex_schematic_dut_setup width render ahead of it. The enricher is a
+    #: pex_instantiate_body, exactly as the runners make it -- the AC and Vref
+    #: family runners' shared mains over a fixture PEX include, the core
+    #: bench's native-supply call, and the schematic entry points behind
+    #: pex_schematic_dut_setup's width render. The enricher is a
     #: stub and the anchor gate a no-op: neither is under test here.
     FAMILY_STANDIN = """\
 set -euo pipefail
@@ -471,7 +471,7 @@ case "${FAMILY}" in
     source "${HARNESS_DIR}/pex_ac_runner.sh"
     KIND=fixture
     check_anchors() { :; }
-    _ac_main unused schematic_record_mint MSENSE_W="${MSENSE_W}"
+    schematic_ac_main
     ;;
   vref)
     source "${HARNESS_DIR}/pex_vref_runner.sh"
@@ -482,7 +482,7 @@ case "${FAMILY}" in
     pex_schematic_dut_setup --dut-template "${TEMPLATE}"
     source "${HARNESS_DIR}/pex_vref_runner.sh"
     check_anchors() { :; }
-    _vref_main unused schematic_record_mint MSENSE_W="${MSENSE_W}"
+    schematic_vref_main
     ;;
   supply)
     pex_schematic_dut_setup --dut-template "${TEMPLATE}"
@@ -505,8 +505,8 @@ esac
             "XMSENSE det sns1 vss vss sg13_hv_nmos w=@@MSENSE_W@@ l=0.5u\n"
             ".options @@OPTS@@\n")
 
-    #: family -> the committed body templates its --sanity renders: the nine
-    #: distinct templates of the ten PEX/schematic runners (the PEX box-TC
+    #: family -> the committed body templates its --sanity renders: the ten
+    #: distinct templates of the eleven PEX/schematic runners (the PEX box-TC
     #: runner shares the endpoint PEX template) plus the PSRR proposal variant
     FAMILY_TEMPLATES = {
         "ac": ("closed-loop-psrr-pex/testbench/closed_loop_psrr_pex.body.spice.tmpl",
@@ -518,7 +518,8 @@ esac
             "closed-loop-vref-pvt/testbench/closed_loop_vref_pvt.body.spice.tmpl",
             "closed-loop-vref-pvt-boxtc/testbench/closed_loop_vref_pvt_boxtc.body.spice.tmpl"),
         "supply": ("closed-loop-iq/testbench/closed_loop_iq.body.spice.tmpl",
-                   "closed-loop-startup/testbench/closed_loop_startup.body.spice.tmpl"),
+                   "closed-loop-startup/testbench/closed_loop_startup.body.spice.tmpl",
+                   "startup-time-to-release/testbench/startup_time_to_release.body.spice.tmpl"),
         "core": ("core-open-loop-bias-pex/testbench/core_open_loop_bias_pex.body.spice.tmpl",),
     }
 
@@ -665,10 +666,11 @@ pex_sanity_local "$2" || exit $?
                                          TEMPLATE=str(SIM_DIR / rel),
                                          KLT_SIM_WORK=str(work), MOCK_COUNT=str(count))
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-                    source = work / "body.spice.tmpl" if schematic else SIM_DIR / rel
+                    # expected bytes come from the committed template, not from
+                    # the width-rendered WORK copy the runner read
+                    source = SIM_DIR / rel
                     if schematic:
-                        self.assertNotIn("@@MSENSE_W@@", source.read_text())
-                        self.assertIn("@@VDD@@", source.read_text())
+                        self.assertIn("@@MSENSE_W@@", source.read_text())
                     body_ref = "unused" if schematic else f"{work}/pex_body.inc"
                     self.assertEqual((work / "body.spice").read_bytes(),
                                      self.expected_body(source, body_ref, kv_of[family]))
