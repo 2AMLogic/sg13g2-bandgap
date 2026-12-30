@@ -49,7 +49,7 @@ pex_boxtc_companion() {
   # by filename and with every companion kind skipped, through
   # klt_sim_preamble.sh's klt_sim_newest_record_csv (issue #836).
   local CSV
-  klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?
+  CSV="$(klt_sim_newest_record_csv "${EXP_DIR}/records")" || return $?
   python3 "${HARNESS_DIR}/boxtc_companion.py" "${CSV}" "${CSV%.csv}-boxtc.csv"
 }
 
@@ -61,7 +61,7 @@ pex_endpoint_tc_companion() {
   # newest by filename and with every companion kind skipped, through
   # klt_sim_preamble.sh's klt_sim_newest_record_csv (issue #836).
   local CSV
-  klt_sim_newest_record_csv "${EXP_DIR}/records" CSV || return $?
+  CSV="$(klt_sim_newest_record_csv "${EXP_DIR}/records")" || return $?
   python3 "${HARNESS_DIR}/tc_companion.py" "${CSV}" "${CSV%.csv}-tc.csv"
 }
 
