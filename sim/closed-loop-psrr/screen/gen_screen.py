@@ -1017,16 +1017,24 @@ OFFSETS = (-20, -10, -5, -2, -1, 0, 1, 2, 5, 10, 20)
 WINDOWS = (1, 2, 5, 10, 20)
 
 
-def pert_step(rows: list[dict]) -> float:
+def pert_groups(rows: list[dict]) -> dict[str, dict[tuple, list[dict]]]:
+    """Perturbation rows by candidate, then by (corner, temp, vdd), errored
+    rows included, everything in input order."""
+    groups: dict[str, dict[tuple, list[dict]]] = {}
+    for r in rows:
+        corner = (r["corner"], r["temp_c"], r["vdd_v"])
+        groups.setdefault(r["candidate"], {}).setdefault(corner, []).append(r)
+    return groups
+
+
+def pert_step(groups: dict[str, dict[tuple, list[dict]]]) -> float:
     """The perturbation step in % of the nominal: the closest spacing of the
     distinct sizes within one candidate's sweep at one corner."""
-    sweeps: dict[tuple, set] = {}
-    for r in rows:
-        sweeps.setdefault((r["candidate"], r["corner"], r["temp_c"], r["vdd_v"]), set()).add(width_of(r["edits"]))
     steps = []
-    for (cand, *_), sizes in sweeps.items():
-        ordered = sorted(sizes)
-        steps += [100 * (hi - lo) / pert_nominal(cand) for lo, hi in zip(ordered, ordered[1:])]
+    for cand, corners in groups.items():
+        for mine in corners.values():
+            ordered = sorted({width_of(r["edits"]) for r in mine})
+            steps += [100 * (hi - lo) / pert_nominal(cand) for lo, hi in zip(ordered, ordered[1:])]
     return min(steps) if steps else math_nan()
 
 
@@ -1035,15 +1043,9 @@ def pert_nominal(cand: str) -> float:
     return float(parse_edits(CANDIDATES[cand])[(devs[0], param)].rstrip("u"))
 
 
-def pert_at(rows: list[dict], cand: str, corner: tuple, value: float) -> float:
-    hit = [r for r in rows if r["candidate"] == cand and (r["corner"], r["temp_c"], r["vdd_v"]) == corner
-           and abs(width_of(r["edits"]) - value) < 1e-6]
-    return fnum(hit[0], "psrr_dc_db") if hit and is_valid(hit[0]) else math_nan()
-
-
-def pert_cell(rows: list[dict], cand: str, corner: tuple, value: float) -> str:
-    hit = [r for r in rows if r["candidate"] == cand and (r["corner"], r["temp_c"], r["vdd_v"]) == corner
-           and abs(width_of(r["edits"]) - value) < 1e-6]
+def pert_cell(rows: list[dict], value: float) -> str:
+    """The table cell for one size within one candidate's sweep at one corner."""
+    hit = [r for r in rows if abs(width_of(r["edits"]) - value) < 1e-6]
     if not hit:
         return "n/a"
     return f"{fnum(hit[0], 'psrr_dc_db'):.2f}" if is_valid(hit[0]) else failure_kind(hit[0]).split(" (")[0]
@@ -1115,25 +1117,24 @@ def summary(a: argparse.Namespace) -> None:
         if not (res / f"{stage}.tsv").is_file():
             print(f"\n## {title}\n\nnot run: no results/{stage}.tsv\n")
     if (res / "pert.tsv").is_file():
-        rows = read(res / "pert.tsv")  # errored sweeps stay listed
+        groups = pert_groups(read(res / "pert.tsv"))  # errored sweeps stay listed
         print("\n## Changed-size perturbation\n")
         print("PSRR @ DC (dB) at offsets of the finalist's one changed size from its nominal, in steps of "
-              f"{pert_step(rows):g} %:\n")
+              f"{pert_step(groups):g} %:\n")
         print("| candidate | changed size | nominal (µm) | corner | " + " | ".join(f"{k:+d} %" for k in OFFSETS) + " |")
         print("|---|---|---:|---|" + "---:|" * len(OFFSETS))
-        for cand in dict.fromkeys(r["candidate"] for r in rows):
+        for cand, corners in groups.items():
             nominal = pert_nominal(cand)
-            for corner in dict.fromkeys((r["corner"], r["temp_c"], r["vdd_v"]) for r in rows if r["candidate"] == cand):
-                cells = [pert_cell(rows, cand, corner, nominal * (1 + k / 100)) for k in OFFSETS]
+            for corner, mine in corners.items():
+                cells = [pert_cell(mine, nominal * (1 + k / 100)) for k in OFFSETS]
                 ch = CHANGED[cand]
                 print(f"| `{cand}` | {ch[0]} of {', '.join(ch[1])} | {nominal:g} | `{corner[0]}`/{corner[1]} °C/{corner[2]} V | "
                       + " | ".join(cells) + " |")
         print("\nSpread per window around the nominal (all steps inside the window):\n")
         print("| candidate | corner | window | valid steps | PSRR min–max (dB) | at or below 60 dB | invalid steps |")
         print("|---|---|---:|---:|---|---:|---|")
-        for cand in dict.fromkeys(r["candidate"] for r in rows):
-            for corner in dict.fromkeys((r["corner"], r["temp_c"], r["vdd_v"]) for r in rows if r["candidate"] == cand):
-                mine = [r for r in rows if r["candidate"] == cand and (r["corner"], r["temp_c"], r["vdd_v"]) == corner]
+        for cand, corners in groups.items():
+            for corner, mine in corners.items():
                 nominal = pert_nominal(cand)
                 for window in WINDOWS:
                     inside = [r for r in mine if abs(width_of(r["edits"]) / nominal - 1) <= window / 100 + 1e-9]
