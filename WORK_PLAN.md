@@ -3,12 +3,12 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-29T14:22:27Z (snapshot; compare against live labels)_
+_Generated: 2026-12-30T14:38:00Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
 
-- **#1016**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier *(held: champion critical-file hold)*
+_None._
 
 ## Very Important
 
@@ -47,8 +47,6 @@ _None._
 Issues currently being built (`loom:building`).
 
 - **#380**: layout: make draw_hv_mos / draw_npn13g2 recognizable by the IHP PDK LVS runset (single-device runset-LVS fixtures)
-- **#875**: sim(sg13cmos5l): complete the same-seed Vref mismatch comparison for the compensated bandgap_amp
-- **#1002**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier
 
 ## PRs Awaiting Review
 
@@ -60,7 +58,7 @@ PRs waiting on Judge (`loom:review-requested`).
 
 PRs that passed review (`loom:pr`); unmarked PRs are queued for Champion auto-merge, PRs marked `*(held …)*` are not (the hold decides), and PRs marked `*(draft: not queued)*` are drafts the Champion queue skips.
 
-- **#1016**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier — closes #1002 *(held: champion critical-file hold)*
+_None._
 
 ## Proposed
 
@@ -73,11 +71,10 @@ Issues carrying `loom:curated`.
 - **#387**: Re-audit characterization report after PR #383 changed the layout PEX netlists *(curated)* *(held)*
 - **#638**: design: restore PSRR @ DC > 60 dB on the resized-mirror bandgap_amp (p12-w2 alone reads 54.2 dB), re-verify and re-run post-layout *(curated)* *(held)*
 - **#698**: Re-run sim/sg13cmos5l-closed-loop-startup-pex against the parasitic-bearing sg13cmos5l-bandgap_top.pex.spice (post-#480) *(curated)* *(held)*
-- **#875**: sim(sg13cmos5l): complete the same-seed Vref mismatch comparison for the compensated bandgap_amp *(curated)*
+- **#875**: sim(sg13cmos5l): complete the same-seed Vref mismatch comparison for the compensated bandgap_amp *(curated)* *(held)*
 - **#970**: sim: loop-gain solve at wcs/125 °C/2.97 V is rejected on the 40u/4u-mirror bandgap_amp; qualify stability (blocks #638) *(curated)* *(held)*
 - **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(curated)* *(held)*
 - **#988**: Track SG13G2 PEX evidence refresh after the 0.10.9 pin bump (#947) *(curated)* *(held)*
-- **#1002**: layout(sg13cmos5l): redraw bandgap_amp and bandgap_top for the compensated amplifier *(curated)*
 
 ## Proposed (Architect / Hermit)
 
@@ -85,6 +82,7 @@ Issues carrying `loom:curated`.
 - **#995**: Use the SG13G2 corner map to validate PEX merges *(hermit)* *(held)*
 - **#1003**: Render the schematic DUT width once in the simulation harness *(hermit)* *(held)*
 - **#1017**: Share the trim and untrimmed Monte Carlo deck renderer *(hermit)*
+- **#1023**: Group PSRR perturbation rows once and remove the unused pert_at lookup *(hermit)*
 
 ## Epics
 
@@ -94,15 +92,15 @@ _None._
 
 | Bucket | Count |
 |------|-------|
-| Operator merge-risk holds | 1 |
+| Operator merge-risk holds | 0 |
 | Very important | 0 |
 | Important | 9 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
-| In Progress (`loom:building`) | 3 |
+| In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 4 |
 | PRs awaiting review | 1 |
-| Approved PRs awaiting merge | 1 |
-| Curated | 12 |
-| Architect / Hermit proposals | 4 |
+| Approved PRs awaiting merge | 0 |
+| Curated | 11 |
+| Architect / Hermit proposals | 5 |
 | Active epics | 0 |
 <!-- guide:plan-body:end -->
