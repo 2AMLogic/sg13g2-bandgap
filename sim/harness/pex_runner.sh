@@ -270,6 +270,8 @@ pex_schematic_dut_setup() {
   local default_dut="${EXP_DIR}/testbench/${STEM}.body.spice.tmpl"
   local dut_template="${default_dut}"
   local extra_ident=()
+  # Consumed by the render below; no family runner sees it (#1003).
+  local MSENSE_W=""
   # Harness state, not caller environment (#670): the reset keeps an
   # inherited _SCHEMATIC_RECORD_SPEC (or one left by an earlier call) from
   # renaming minted evidence; --record-spec is the only override.

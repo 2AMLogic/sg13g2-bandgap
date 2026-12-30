@@ -6,9 +6,9 @@
 #   ANCHOR_VREF_V / ANCHOR_TOL_V   the sanity band on typ/27C/3.30V vref_3ms
 # set, define `pex_record_companion` (run after the record is minted, to write
 # the experiment's TC companion CSV), then call `pex_vref_main` (or, for the schematic twins that have no
-# extraction, `schematic_vref_main`, which needs MSENSE_W from
-# pex_schematic_dut_setup in sim/harness/pex_runner.sh). The gate
-# itself is sim/harness/sanity_anchors.py (issue #458).
+# extraction, `schematic_vref_main`, after pex_schematic_dut_setup in
+# sim/harness/pex_runner.sh). The gate itself is
+# sim/harness/sanity_anchors.py (issue #458).
 #
 # All four vref benches delegate their companion hook: the two box-method
 # benches to the shared `pex_boxtc_companion` below (issue #465), and the two
@@ -75,22 +75,20 @@ pex_vref_main() {
 # (Shared by the schematic benches, issue #512.) pex_vref_main generates the PEX body and states the extraction; the
 # schematic has neither, so this is its body-less twin.
 schematic_vref_main() {
-  _vref_main "unused" schematic_record_mint MSENSE_W="${MSENSE_W}"
+  _vref_main "unused" schematic_record_mint
 }
 
-# _vref_main BODY_REF RECORD_MINT [EXTRA pex_instantiate_body KEY=VALUE ...]
+# _vref_main BODY_REF RECORD_MINT
 # The shared --sanity | --batch | --record flow behind pex_vref_main and
 # schematic_vref_main, mirroring _ac_main in pex_ac_runner.sh (issues
 # #650/#707): BODY_REF is the DUT include the body template takes ("unused"
-# on the schematic benches), RECORD_MINT the record-side twin (pex_record_mint
-# / schematic_record_mint), and each EXTRA KEY=VALUE pair rides the --sanity
-# instantiation (the schematic's MSENSE_W fill).
+# on the schematic benches) and RECORD_MINT the record-side twin
+# (pex_record_mint / schematic_record_mint).
 _vref_main() {
   local body_ref="$1" record_mint="$2"
-  shift 2
   case "${MODE}" in
   --sanity)
-    pex_instantiate_body "${OSDI_DIR}" "${body_ref}" VDD=3.30 "$@" > "${WORK}/body.spice"
+    pex_instantiate_body "${OSDI_DIR}" "${body_ref}" VDD=3.30 > "${WORK}/body.spice"
     pex_sanity_local
     check_anchors "${WORK}/report.json"
     ;;

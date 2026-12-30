@@ -8,8 +8,8 @@
 #   ANCHOR_DB / ANCHOR_DB_TOL   its sanity band (dB)
 #   ANCHOR_VREF_OP_V / ANCHOR_VREF_TOL_V   the vref_op band (V)
 # set, then call `pex_ac_main` (or, for the schematic twin that has no
-# extraction -- closed-loop-psrr -- `schematic_ac_main`, which needs
-# MSENSE_W from pex_schematic_dut_setup). The gate itself is
+# extraction -- closed-loop-psrr -- `schematic_ac_main`, after
+# pex_schematic_dut_setup). The gate itself is
 # sim/harness/sanity_anchors.py (issue #458); these are its anchor values.
 
 # The enricher below imports its verdict constants and the 3-criteria
@@ -79,21 +79,19 @@ pex_ac_main() {
 
 # (Shared by the schematic twin, issue #650.) No generated body and no
 # extraction: the DUT rides in the body template pex_schematic_dut_setup
-# rendered with @@MSENSE_W@@, so the body reference is "unused" and the
+# rendered with XMSENSE's width, so the body reference is "unused" and the
 # record mints unbound (schematic_record_mint).
 schematic_ac_main() {
-  _ac_main "unused" schematic_record_mint MSENSE_W="${MSENSE_W}"
+  _ac_main "unused" schematic_record_mint
 }
 
-# _ac_main BODY_REF RECORD_MINT [EXTRA pex_instantiate_body KEY=VALUE ...]
+# _ac_main BODY_REF RECORD_MINT
 # The shared --sanity | --batch | --record flow behind pex_ac_main and
 # schematic_ac_main: BODY_REF is the DUT include the template's @@PEX_BODY@@
-# takes ("unused" on the schematic bench), RECORD_MINT the record-side twin
-# (pex_record_mint / schematic_record_mint), and each EXTRA KEY=VALUE pair
-# rides pex_instantiate_body (the schematic's MSENSE_W fill).
+# takes ("unused" on the schematic bench) and RECORD_MINT the record-side twin
+# (pex_record_mint / schematic_record_mint).
 _ac_main() {
   local body_ref="$1" record_mint="$2"
-  shift 2
   case "${MODE}" in
   --sanity)
     local FB S1 S2 VR seeds
@@ -101,7 +99,7 @@ _ac_main() {
     read -r FB S1 S2 VR <<< "${seeds}"
     pex_instantiate_body "${OSDI_DIR}" "${body_ref}" VDD=3.30 \
       FB_SEED="${FB}" SNS1_SEED="${S1}" SNS2_SEED="${S2}" VREF_SEED="${VR}" \
-      "$@" > "${WORK}/body.spice"
+      > "${WORK}/body.spice"
     pex_sanity_local
     ( cd "${WORK}" && python3 "${HARNESS_DIR}/enrich_ac_report.py" report.json \
         --kind "${KIND}" -o report-enriched.json )
