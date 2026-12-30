@@ -15,6 +15,16 @@ Entries are grouped by date, newest first. Each entry references a merged PR or 
 
 ### 2026-12-30
 
+- **Issue #1003** (closed): Render the schematic DUT width once in the simulation harness
+- **PR #1032**: refactor(sim): render the schematic DUT width once in the simulation harness
+- **Issue #993** (closed): Return the simulation record path directly from the shell selector
+- **PR #1030**: refactor(sim): return the newest record path from the shell selector on stdout
+- **Issue #995** (closed): Use the SG13G2 corner map to validate PEX merges
+- **PR #1031**: refactor(sim): validate PEX merges against the SG13G2 corner map
+- **Issue #1017** (closed): Share the trim and untrimmed Monte Carlo deck renderer
+- **PR #1029**: refactor(sim): share the trim and untrimmed Monte Carlo deck renderer
+- **Issue #1023** (closed): Group PSRR perturbation rows once and remove the unused pert_at lookup
+- **PR #1028**: refactor(psrr-screen): group perturbation rows once and remove pert_at
 - **Issue #1025** (closed): sim(sg13cmos5l): re-run the amplifier-compensation PVT grids on the 5 nm-grid resistor cards
 - **PR #1026**: sim(sg13cmos5l): re-run the amplifier-compensation PVT grids on the 5 nm-grid resistor cards
 
