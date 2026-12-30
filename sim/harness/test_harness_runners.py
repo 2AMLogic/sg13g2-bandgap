@@ -752,16 +752,14 @@ class PexMergeShardsTests(TempDirCase):
         return d
 
     def call(self, exp: str, work: Path, *, vdds=SUPPLIES, plan: Path | None = None,
-             native: bool = False, template: Path | None = None,
-             labels=LABELS) -> subprocess.CompletedProcess:
+             native: bool = False, template: Path | None = None) -> subprocess.CompletedProcess:
         """The driver's merge stage on WORK: pex_merge_shards.py with the
         inputs pex_batch_dispatch passes it (native: VDDS unset, no --supplies)."""
         out = self.tmp / "report-merged.json"
         tmpl = template if template is not None else self.template(exp)
         argv = [sys.executable, str(HARNESS / "pex_merge_shards.py"),
                 "--request-template", str(tmpl), "--work", str(work), "-o", str(out),
-                "--plan", str(work / "manifest.tsv" if plan is None else plan),
-                "--labels", *labels]
+                "--plan", str(work / "manifest.tsv" if plan is None else plan)]
         if not native:
             argv += ["--supplies", *vdds]
         return subprocess.run(argv, check=False, capture_output=True, text=True)
@@ -833,7 +831,7 @@ class PexMergeShardsTests(TempDirCase):
                 self.assertEqual(grids[0], grids[1])
                 self.assertEqual(len(grids[0]), len(LABELS) * len(SUPPLIES) * len(self.temps(exp)))
                 for vdds in (short, SUPPLIES):
-                    self.assertEqual(pms.grid_axes(self.template(exp), LABELS, [float(v) for v in vdds])[1],
+                    self.assertEqual(pms.grid_axes(self.template(exp), [float(v) for v in vdds])[1],
                                      [2.97, 3.3, 3.63])
                 # The hint keeps the plan row's own spelling; nothing is rebuilt.
                 self.assertIn(f"typ@3.3={work}/report-typ-{supply_vid('3.3')}-fixed.json",
@@ -848,7 +846,7 @@ class PexMergeShardsTests(TempDirCase):
         work = self.shards(exp, vdds=vdds)
         self.assertEqual(pms.shard_specs(work / "manifest.tsv", work, per_supply=True)[0],
                          f"typ@3.005={work}/report-typ-3p00-fixed.json")
-        self.assertEqual(pms.grid_axes(self.template(exp), LABELS, [3.005])[1], [3.005])
+        self.assertEqual(pms.grid_axes(self.template(exp), [3.005])[1], [3.005])
         r = self.call(exp, work, vdds=vdds)
         self.assertEqual(r.returncode, 0, r.stderr)
         merged = json.loads((self.tmp / "report-merged.json").read_text())
@@ -993,7 +991,8 @@ class PexMergeShardsTests(TempDirCase):
         # generic merger's serialized CLI (#981).
         driver = (SIM_DIR / "harness" / "pex_runner.sh").read_text()
         self.assertIn('python3 "${HARNESS_DIR}/pex_merge_shards.py" "${merge_args[@]}"', driver)
-        self.assertIn('--labels "${CORNER_LABELS[@]}"', driver)
+        self.assertNotIn("--labels", driver)
+        self.assertNotIn("CORNER_LABELS", driver)
         self.assertIn('--supplies "${VDDS[@]}"', driver)
         self.assertNotIn("merge_batch_shards.py", driver)
         self.assertNotIn("--expect-", driver)
@@ -1005,7 +1004,7 @@ class PexMergeShardsTests(TempDirCase):
 
     def test_plan_rows_set_stems_hints_and_order(self) -> None:
         # Stems, supply hints and merge order are the plan's, never rebuilt
-        # from CORNER_LABELS x VDDS: a plan whose rows are reordered merges
+        # from the corner map x VDDS: a plan whose rows are reordered merges
         # the same complete grid with its corners in that order.
         exp = "closed-loop-vref-pvt-pex"
         work = self.shards(exp)
@@ -1023,30 +1022,34 @@ class PexMergeShardsTests(TempDirCase):
         self.assertEqual([c["process"] for c in merged["corners"]][:len(self.temps(exp))],
                          ["fs"] * len(self.temps(exp)))
 
-    def test_template_process_axis_checked_against_runner_labels(self) -> None:
+    def test_template_process_axis_checked_against_corner_map(self) -> None:
         exp = "closed-loop-vref-pvt-pex"
         work = self.shards(exp)
-        for name, labels in (("reordered", ("bcs", "typ", "wcs", "sf", "fs")),
-                             ("short", LABELS[:-1]), ("renamed", ("typ", "bcs", "wcs", "sf", "fast"))):
-            with self.subTest(labels=name):
-                r = self.call(exp, work, labels=labels)
+        request = json.loads(self.template(exp).read_text())
+        for name, processes in (("reordered", ["bcs", "typ", "wcs", "sf", "fs"]),
+                                ("short", list(LABELS[:-1])),
+                                ("renamed", ["typ", "bcs", "wcs", "sf", "fast"])):
+            with self.subTest(processes=name):
+                request["corners"]["process"] = processes
+                tmpl = self.write(f"{name}.request.json.tmpl", json.dumps(request))
+                r = self.call(exp, work, template=tmpl)
                 self.assertNotEqual(r.returncode, 0)
-                self.assertIn("differ from runner CORNER_LABELS", r.stderr)
+                self.assertIn("differ from klt_corner_bundle.CORNER_SECTIONS", r.stderr)
                 self.assertFalse((self.tmp / "report-merged.json").exists())
         self.assertEqual(self.call(exp, work).returncode, 0)
 
     def test_native_supplies_come_from_the_templates_single_rail(self) -> None:
         exp = "closed-loop-vref-pvt-pex"
         with self.assertRaises(SystemExit) as ctx:
-            pms.grid_axes(self.template(exp), LABELS, None)
+            pms.grid_axes(self.template(exp), None)
         self.assertIn("expected exactly one supply_v rail", str(ctx.exception))
         core = SIM_DIR / "core-open-loop-bias-pex/testbench/core_open_loop_bias_pex.request.json.tmpl"
         corners = json.loads(core.read_text())["corners"]
-        self.assertEqual(pms.grid_axes(core, LABELS, None),
+        self.assertEqual(pms.grid_axes(core, None),
                          (list(LABELS), list(corners["supply_v"]["Vvdd"]), list(corners["temperature_c"])))
         # The declared VDDS is the supply axis of a per-supply bench even
         # when its template also carries a rail.
-        self.assertEqual(pms.grid_axes(core, LABELS, [3.005])[1], [3.005])
+        self.assertEqual(pms.grid_axes(core, [3.005])[1], [3.005])
 
     def test_bad_rows_and_wrong_supply_mode_refused(self) -> None:
         work = self.tmp / "work"
@@ -1237,7 +1240,7 @@ class PexShardNamingTests(TempDirCase):
         was handed each report with the manifest's fallback destination and the
         regenerated body as its source and wrote each -fixed report under it,
         and the merge entry point was pointed at that plan and work dir,
-        hearing the runner's labels and (with VDDS) supplies as spelled -- and
+        hearing no --labels and (with VDDS) supplies as spelled -- and
         with no VDDS, no --supplies at all, so the template's rail is its
         axis. Returns the stems, in dispatch order."""
         labels = list(LABELS)
@@ -1276,8 +1279,7 @@ class PexShardNamingTests(TempDirCase):
         self.assertEqual(merge[merge.index("--work") + 1], str(work))
         self.assertEqual(merge[merge.index("--plan") + 1], str(work / "manifest.tsv"))
         self.assertEqual(merge[merge.index("-o") + 1], str(work / "report-merged.json"))
-        after = merge.index("--labels") + 1
-        self.assertEqual(merge[after:after + len(labels)], labels)
+        self.assertNotIn("--labels", merge)
         if vdds is None:
             self.assertNotIn("--supplies", merge)
         else:
@@ -1471,7 +1473,7 @@ class PexShardNamingTests(TempDirCase):
             [sys.executable, str(HARNESS / "pex_merge_shards.py"),
              "--request-template", str(self.tmp / "bench/testbench/bench.request.json.tmpl"),
              "--work", str(work), "--plan", str(work / "manifest.tsv"), "-o", str(out),
-             "--labels", *LABELS, "--supplies", *vdds],
+             "--supplies", *vdds],
             check=False, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("missing", r.stderr)
@@ -1493,7 +1495,9 @@ class PexShardNamingTests(TempDirCase):
         self.assertNotIn('for v in "${VDDS[@]-}"', driver)
         self.assertIn("manifest.tsv", driver)
         self.assertIn('"--plan"', merge_entry)
-        for rebuilt in ("pex_supply_vid", ".2f", "CORNER_SECTIONS", "klt_corner_bundle"):
+        # The merger reads the corner map for grid validation only; stems
+        # stay the plan's.
+        for rebuilt in ("pex_supply_vid", ".2f"):
             self.assertNotIn(rebuilt, merge_entry)
 
     def write_staged_deck(self, work: Path) -> None:

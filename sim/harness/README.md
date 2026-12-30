@@ -398,7 +398,8 @@ deterministically (`sim/harness/merge_batch_shards.py`, the same
 shard-merge contract `remote.hosts > 1` applies one level down; every merge
 states its expected grid -- the SG13G2 PEX driver through
 `pex_merge_shards.py`, which derives the axes from the request template
-against the runner's `CORNER_LABELS`/`VDDS` and takes only stems, supply
+against `klt_corner_bundle.CORNER_SECTIONS` and the runner's `VDDS` and takes
+only stems, supply
 hints and order from the shard plan (#981), the other harnesses through
 `--expect-process/--expect-supplies/--expect-temps` or `--expect-grid FILE`
 -- and empty shards, unknown statuses, duplicate

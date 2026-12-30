@@ -27,7 +27,7 @@
 # Sourcing validates the CLI mode (positional args pass through), resolves
 # klt / the PDK / the OSDI models, and sets: MODE SCRIPT_DIR SIM_DIR REPO_ROOT
 # HARNESS_DIR EXP_DIR KLT_BIN PDK_ROOT OSDI_DIR BATCH_PDK_ROOT BATCH_LIB_ROOT
-# BATCH_PROVISION_SCRIPT IDENT_ARGS FIXUP_UNBOUND WORK CORNER_LABELS.
+# BATCH_PROVISION_SCRIPT IDENT_ARGS FIXUP_UNBOUND WORK.
 # Then the runner defines its anchors and a `case "${MODE}"` using the
 # pex_* helpers below. No simulation is launched from here directly.
 
@@ -35,9 +35,8 @@
 # cmos5l_runner.sh (sim/harness/klt_sim_preamble.sh, issue #481): each block
 # is a sourced function that returns non-zero, and this base -- which runs at
 # source time, top level -- turns a failure into its `exit` here. Only what
-# is genuinely PEX-runner-specific stays in this file: CORNER_LABELS,
-# BATCH_LIB_ROOT, and the PEX --extra/--declare list appended to the shared
-# IDENT_ARGS.
+# is genuinely PEX-runner-specific stays in this file: BATCH_LIB_ROOT and the
+# PEX --extra/--declare list appended to the shared IDENT_ARGS.
 # shellcheck source=klt_sim_preamble.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/klt_sim_preamble.sh"
 
@@ -82,11 +81,6 @@ IDENT_ARGS+=(
   --extra "${SIM_DIR}/tools/gen_pex_netlist_body.py")
 
 klt_sim_work_dir "${MODE}" || exit $?
-
-# The runner's process axis: the generator enumerates its shards in this
-# order (klt_corner_bundle.CORNER_SECTIONS) and the merge checks the request
-# template's own process axis against it.
-CORNER_LABELS=(typ bcs wcs sf fs)
 
 # pex_instantiate_body OSDI_DIR PEX_BODY_REF [KEY=VALUE ...]
 # The body template with @@OSDI_DIR@@, @@PEX_BODY@@ and each @@KEY@@ (split at
@@ -219,8 +213,7 @@ pex_batch_dispatch() {
   done 3< "${manifest}"
 
   local -a merge_args=(--request-template "${EXP_DIR}/testbench/${STEM}.request.json.tmpl"
-    --work "${WORK}" --plan "${manifest}" -o "${WORK}/report-merged.json"
-    --labels "${CORNER_LABELS[@]}")
+    --work "${WORK}" --plan "${manifest}" -o "${WORK}/report-merged.json")
   [[ -n "${VDDS[*]-}" ]] && merge_args+=(--supplies "${VDDS[@]}")
   python3 "${HARNESS_DIR}/pex_merge_shards.py" "${merge_args[@]}"
 }
