@@ -102,13 +102,14 @@ class SharedSeamTests(unittest.TestCase):
 
     #: Names this module is required to take from trim_mc_klt, not define
     #: (the request/report/spec mechanics joined the seam in #702; the
-    #: request-writing loop and the CLI flag registration in #816).
-    IMPORTED = ("sections_for", "make_ctx", "op_value", "Results", "BAD_LOG", "SEED_FIELDS",
+    #: request-writing loop and the CLI flag registration in #816; the deck
+    #: substitutions, seed mapping included, in #1017).
+    IMPORTED = ("sections_for", "make_ctx", "op_value", "Results", "BAD_LOG", "render_mc_deck",
                 "request_for", "build_report", "fill_record_spec", "write_requests",
                 "add_required_args", "add_prepare_args", "add_assemble_args",
                 "add_spec_subparser")
     #: Names it must not hold a copy of; it reaches these through sections_for.
-    NOT_COPIED = IMPORTED + ("HBT", "MOS", "RES", "load_seeds")
+    NOT_COPIED = IMPORTED + ("HBT", "MOS", "RES", "load_seeds", "SEED_FIELDS")
 
     def test_shared_names_are_imported_not_re_implemented(self):
         for name in self.IMPORTED:
@@ -117,7 +118,8 @@ class SharedSeamTests(unittest.TestCase):
 
     def test_no_shared_name_is_shadowed_by_a_local_copy(self):
         # Catches a re-typed definition even for a name this module does not
-        # import today (the HBT/MOS/RES corner->section maps, load_seeds).
+        # import today (the HBT/MOS/RES corner->section maps, load_seeds,
+        # SEED_FIELDS).
         for name in self.NOT_COPIED:
             own = vars(vm).get(name, None)
             if own is not None:

@@ -211,23 +211,39 @@ def verify_id(point: str, draw: int, temp: int, code: int) -> str:
     return f"verify_{point}_{draw}_t{temp}_c{code}"
 
 
-def render_deck(template: str, ctx: dict, point: str, draw: int, temp: int, code: int,
-                stage: str) -> str:
-    """The template filled exactly as run_trim_mc.sh's render_netlist() fills it."""
-    corner = CORNER_OF[point]
-    row = seed_row(ctx["seeds"], corner, temp, VDD, ctx["seed_csv"])
-    hbt, mos, res = sections(point)
+def render_mc_deck(template: str, ctx: dict, *, point: str, corner: str, temp: int, vdd: str,
+                   mode: str, draw: int, after_msense: dict[str, str] | None = None,
+                   after_point: dict[str, str] | None = None) -> str:
+    """One Monte Carlo draw's deck, for this harness and vref_mc_klt.py (#1017).
+
+    The caller resolves its point into corner, temp, supply and mode. The draw
+    seed rule (base seed + draw index) and the startup-seed row -> nodeset token
+    mapping live only here. `after_msense` and `after_point` take a campaign's
+    own substitutions; their positions are kept because fill_deck replaces
+    sequentially.
+    """
+    row = seed_row(ctx["seeds"], corner, temp, vdd, ctx["seed_csv"])
+    hbt, mos, res = sections_for(corner, mode)
     mapping = {
         "@@PDK_ROOT@@": ctx["pdk_root"], "@@PDK@@": ctx["pdk"], "@@OSDI_DIR@@": ctx["osdi_dir"],
-        "@@TEMP_C@@": str(temp), "@@VDD@@": VDD, "@@CORNER_LABEL@@": corner,
+        "@@TEMP_C@@": str(temp), "@@VDD@@": vdd, "@@CORNER_LABEL@@": corner,
         "@@HBT_SECTION@@": hbt, "@@MOS_SECTION@@": mos, "@@RES_SECTION@@": res,
-        "@@MSENSE_W@@": ctx["msense_w"], "@@TRIM_CODE@@": str(code),
+        "@@MSENSE_W@@": ctx["msense_w"], **(after_msense or {}),
         "@@SEED@@": str(ctx["seed"] + draw), "@@DRAW_INDEX@@": str(draw),
-        "@@POINT_LABEL@@": point, "@@STAGE@@": stage, "@@MISMATCH_MODE@@": MODE_OF[point],
+        "@@POINT_LABEL@@": point, **(after_point or {}), "@@MISMATCH_MODE@@": mode,
         "@@DUT_GIT_SHA@@": ctx["dut_sha"],
     }
     mapping.update({token: row[field] for token, field in SEED_FIELDS})
     return fill_deck(template, mapping)
+
+
+def render_deck(template: str, ctx: dict, point: str, draw: int, temp: int, code: int,
+                stage: str) -> str:
+    """The template filled exactly as run_trim_mc.sh's render_netlist() fills it."""
+    return render_mc_deck(template, ctx, point=point, corner=CORNER_OF[point], temp=temp, vdd=VDD,
+                          mode=MODE_OF[point], draw=draw,
+                          after_msense={"@@TRIM_CODE@@": str(code)},
+                          after_point={"@@STAGE@@": stage})
 
 
 def make_ctx(a: argparse.Namespace, local: bool) -> dict:
