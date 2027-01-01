@@ -3,7 +3,7 @@
 Current repository work state, generated from GitHub labels by the Guide role.
 
 <!-- guide:plan-body:start -->
-_Generated: 2026-12-30T17:58:00Z (snapshot; compare against live labels)_
+_Generated: 2027-01-01T07:09:11Z (snapshot; compare against live labels)_
 ## Operator Attention: Merge-Risk-Hold Pileup
 
 Judge-approved PRs under a hold (`loom:blocked` or `loom:operator`) — a human merge decision, or the prerequisite shown, is missing.
@@ -29,6 +29,7 @@ _None._
 - **#946**: sim: re-run the eight amp-bound records made stale by the NMOS mirror resize (#303) and the fresh bandgap_top PEX (#436) *(held)*
 - **#973**: sim: re-run closed-loop-vref-boxtc-trim on the resized-mirror bandgap_amp through klt sim *(held)*
 - **#974**: sim: re-run loop-gain-phase-margin on the resized-mirror bandgap_amp through klt sim *(held)*
+- **#1034**: Cut a tagged release with layout renders and signoff files (Bronze requirement) *(held)*
 
 ## Ready
 
@@ -90,7 +91,7 @@ _None._
 |------|-------|
 | Operator merge-risk holds | 0 |
 | Very important | 0 |
-| Important | 9 |
+| Important | 10 |
 | Ready (`loom:issue`, net of holds/building/open-linked-PRs) | 0 |
 | In Progress (`loom:building`) | 1 |
 | Held, no other bucket | 4 |
