@@ -1,0 +1,2 @@
+REJECT 20.3837 ripple_exceeds_threshold
+FOUND 1.174502e+07 11.2043 55.7367 7 -54.5419 1.560750e+07

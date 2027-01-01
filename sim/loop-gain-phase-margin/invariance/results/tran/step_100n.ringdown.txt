@@ -1,0 +1,11 @@
+RESULT step_a=1e-07 base_fb_v=2.182378 base_vref_v=1.049249 ring_f_hz=1.11111e+07 ring_tau_s=3.0228e-07 ring_extrema=13 dc_fb_v=+5.3929e-03 dc_vref_v=-1.8330e-02 z_dc_ohm=5.3929e+04 first_window_p_p_v=1.4832e-02 last_window_p_p_v=7.9670e-05 sustained=no recover_fb_v=7.106e-05 recover_vref_v=1.613e-04
+window   t0-t1 us        fb p_p (V)    vref p_p (V)
+  1    1.0- 1.5   1.4832e-02    3.6954e-02
+  2    1.5- 2.0   2.8632e-03    7.2774e-03
+  3    2.0- 2.5   5.5458e-04    1.3004e-03
+  4    2.5- 3.0   1.0735e-04    2.4601e-04
+  5    3.0- 3.5   1.4945e-02    3.6348e-02
+  6    3.5- 4.0   3.3451e-03    7.7123e-03
+  7    4.0- 4.5   6.7223e-04    1.5267e-03
+  8    4.5- 5.0   1.3312e-04    3.0228e-04
+wrote /tmp/scratch-970/study/tran/step_100n.every20.txt (252 of 5021 rows)

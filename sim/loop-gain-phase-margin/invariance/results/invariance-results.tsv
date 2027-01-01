@@ -1,0 +1,16 @@
+label	variant	gating	quality	ripple_db	reject_reason	status	crossover_hz	pm_deg	dc_gain_db	n_crossings	notch_db	notch_hz	op_delta_v	dc_gain_delta_db	band_max_dmag_db	band_max_dphase_deg	hf_max_dmag_db	pm_delta_deg	fc_delta_rel	agree
+xmn435		yes	inconclusive	12.6664	ripple_exceeds_threshold	FOUND	1.17363e+07	11.2056	55.7367	2	-27.7883	1.58489e+07	0	0	0	0	0	0	0	yes
+xmn435	klu	yes	inconclusive	12.6664	ripple_exceeds_threshold	FOUND	1.17357e+07	11.2123	55.7367	2	-27.8933	1.58489e+07	0	1e-07	0.242088	0.836778	6.92524	0.0067	4.43071e-05	yes
+xmn435	nol	yes	inconclusive	12.6664	ripple_exceeds_threshold	FOUND	1.17357e+07	11.2123	55.7367	2	-27.8933	1.58489e+07	0	0	0.242088	0.836788	6.92524	0.0067	4.43071e-05	yes
+xmn435	twin_klu	yes	inconclusive	12.6664	ripple_exceeds_threshold	FOUND	1.17357e+07	11.2123	55.7367	2	-27.8933	1.58489e+07	0	1e-07	0.242088	0.836778	6.92524	0.0067	4.43071e-05	yes
+xmn435	twin	no	inconclusive	12.6664	ripple_exceeds_threshold	FOUND	1.17366e+07	11.2028	55.7367	2	-28.1483	1.58489e+07	0	0	0.360054	1.95318	9.54571	0.0028	2.64139e-05	yes
+asbuilt		yes	ok	0.133898	none	FOUND	4.05345e+07	96.0038	46.3857	2	-0.7127	4.64159e+07	0	0	0	0	0	0	0	yes
+asbuilt	klu	yes	ok	0.133898	none	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	0.314263	1.39981	6.8986	0.5134	0.000822509	yes
+asbuilt	nol	yes	ok	0.133898	none	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	0.314263	1.39981	6.8986	0.5134	0.000822509	yes
+asbuilt	twin_klu	yes	ok	0.133898	none	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	0.314263	1.39981	6.8986	0.5134	0.000822509	yes
+asbuilt	twin	no	ok	0.133898	none	FOUND	3.7227e+07	100.023	46.3857	22	-18.9248	8.57696e+08	0	0	13.4012	147.39	24.5278	4.0192	0.0815979	no
+np		yes	inconclusive	15.0336	ripple_exceeds_threshold	FOUND	3.01647e+07	36.3046	46.3857	20	-21.5902	5.84341e+08	0	0	0	0	0	0	0	yes
+np	klu	yes	inconclusive	15.0336	ripple_exceeds_threshold	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	13.6402	93.0799	29.0234	59.1858	0.34267	no
+np	nol	yes	inconclusive	15.0336	ripple_exceeds_threshold	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	13.6402	93.0799	29.0234	59.1858	0.34267	no
+np	twin_klu	yes	inconclusive	15.0336	ripple_exceeds_threshold	FOUND	4.05012e+07	95.4904	46.3857	2	-0.6936	4.64159e+07	0	0	13.6402	93.0799	29.0234	59.1858	0.34267	no
+np	twin	no	inconclusive	15.0336	ripple_exceeds_threshold	FOUND	3.81098e+07	-42.5918	46.3857	22	-15.1462	5.84341e+08	0	0	13.3742	147.712	27.4425	78.8964	0.263393	no
